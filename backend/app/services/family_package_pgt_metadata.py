@@ -15,6 +15,7 @@ a manifest's only indication also the member's own statuses (under ``family.memb
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from ..schemas import FamilyImportValidationIssue
@@ -28,6 +29,10 @@ from .family_package_manifest import (
     _ped_is_carrier,
     _ped_records_not_carrier,
 )
+from .family_package_members import _known_member_value
+
+# The carrier statuses a test gives, as a warning names them.
+_AS_TESTED = {"carrier": "a carrier", "not_carrier": "not a carrier"}
 
 
 def _affected_parent_status(inheritance_model: str, *, is_father: bool) -> dict[str, str] | None:
@@ -46,9 +51,8 @@ def _affected_parent_status(inheritance_model: str, *, is_father: bool) -> dict[
 def _index_status(inheritance_model: str, *, sex: str) -> dict[str, str] | None:
     """The status an index has under an inheritance model: affected, as the relative whose
     haplotypes the risk haplotype is read from (under a recessive model, the affected child
-    or relative; one recorded with a carrier status is not affected, and gets none); under X-linked
-    recessive inheritance affected if male and a proven carrier if female, and none while its sex is
-    not recorded. Mitochondrial inheritance gives none."""
+    or relative); under X-linked recessive inheritance affected if male and a proven carrier if
+    female, and none while its sex is not recorded. Mitochondrial inheritance gives none."""
     if inheritance_model in {"AD", "XLD", "AR"}:
         return {"clinical_status": "affected"}
     if inheritance_model == "XLR":
@@ -87,14 +91,16 @@ def _recorded_statuses(
 
 
 def _indication_derived_statuses(
-    manifest: PackageManifest, ped: ParsedPed, position: int
+    manifest: PackageManifest, ped: ParsedPed, position: int, *, overrides: dict[str, dict[str, Any]]
 ) -> tuple[dict[str, dict[str, Any]], list[FamilyImportValidationIssue], list[FamilyImportValidationIssue]]:
     """The status each affected parent and each index of the indication at ``position`` gets
     from its inheritance model, with the errors and warnings that explain it.
 
     A status recorded for the member (``_recorded_statuses``) wins: a derived value only fills
-    what none states, and where a recorded status contradicts the model, a warning says so. Each
-    status derived is reported as a warning too, so the user sees it before the import."""
+    what none states, and where a recorded status contradicts the model, a warning says so. So under
+    no model is affected derived for a parent recorded as not a carrier, or for an index recorded with
+    a carrier status: a relative who was tested, and the disease haplotype may be read from it as such.
+    Each status derived is reported as a warning too, so the user sees it before the import."""
     indication = manifest.indications[position]
     where = f"indications[{position}]"
     number = position + 1
@@ -122,7 +128,6 @@ def _indication_derived_statuses(
     fathers = {member.pid for member in ped.members if member.pid not in {"", "0"}}
     mothers = {member.mid for member in ped.members if member.mid not in {"", "0"}}
     inheritance_model = indication.inheritance_model
-    overrides = _manifest_member_overrides(manifest)
     derived: dict[str, dict[str, Any]] = {}
     warnings: list[FamilyImportValidationIssue] = []
 
@@ -130,44 +135,35 @@ def _indication_derived_statuses(
         sample_id: str, member: PedMember, status: dict[str, str], *, role: str, code: str, key: str, hint: str = ""
     ) -> None:
         clinical, carrier = _recorded_statuses(manifest, member, position=position, overrides=overrides)
-        kept: dict[str, Any] = {}
-        if "clinical_status" in status:
-            if clinical is None:
-                kept["clinical_status"] = status["clinical_status"]
-            elif clinical != status["clinical_status"]:
-                warnings.append(
-                    _issue(
-                        f"{code}_status_conflict",
-                        f"{sample_id} is recorded as {clinical} for indication {number}, though the "
-                        f"{role} is affected under {inheritance_model} inheritance; the recorded "
-                        "status is kept.",
-                        sample_id=sample_id,
-                    )
-                )
-        elif carrier is None:
-            kept.update(status)
-            kept["carrier_evidence"] = {"derived_from": f"{where}.{key}", "inheritance_model": inheritance_model}
-        elif carrier != "carrier":
+        asked = "affected" if "clinical_status" in status else "carrier"
+        recorded = carrier if asked == "carrier" or (clinical is None and carrier == "not_carrier") else clinical
+        if recorded == asked:
+            return
+        if recorded is not None:
             warnings.append(
                 _issue(
                     f"{code}_status_conflict",
-                    f"{sample_id} is recorded as {carrier.replace('_', ' ')} for indication {number}, "
-                    f"though the {role} is a carrier under {inheritance_model} inheritance; the "
+                    f"{sample_id} is recorded as {_AS_TESTED.get(recorded, recorded)} for indication {number}, though "
+                    f"the {role} is {_AS_TESTED.get(asked, asked)} under {inheritance_model} inheritance; the "
                     "recorded status is kept.",
                     sample_id=sample_id,
                 )
             )
-        if kept:
-            derived[sample_id] = kept
-            description = "affected" if "clinical_status" in kept else "a proven carrier"
-            warnings.append(
-                _issue(
-                    f"{code}_status",
-                    f"{sample_id} is recorded as {description} for indication {number}: the {role} "
-                    f"under {inheritance_model} inheritance.{hint}",
-                    sample_id=sample_id,
-                )
+            return
+        derived[sample_id] = dict(status)
+        if asked == "carrier":
+            derived[sample_id]["carrier_evidence"] = {
+                "derived_from": f"{where}.{key}",
+                "inheritance_model": inheritance_model,
+            }
+        warnings.append(
+            _issue(
+                f"{code}_status",
+                f"{sample_id} is recorded as {'a proven carrier' if asked == 'carrier' else asked} for "
+                f"indication {number}: the {role} under {inheritance_model} inheritance.{hint}",
+                sample_id=sample_id,
             )
+        )
 
     for sample_id in parents:
         member = members.get(sample_id)
@@ -263,8 +259,8 @@ def _indication_derived_statuses(
             )
             continue
         clinical, carrier = _recorded_statuses(manifest, member, position=position, overrides=overrides)
-        tested = {"carrier": "a carrier", "not_carrier": "not a carrier"}.get(carrier or "")
-        if inheritance_model == "AR" and tested and not is_affected(clinical):
+        tested = _AS_TESTED.get(carrier or "")
+        if "clinical_status" in status and tested and not is_affected(clinical):
             # Read as affected, a relative who was tested would name the haplotype it shares as the disease haplotype.
             warnings.append(
                 _issue(
@@ -320,12 +316,16 @@ def _indication_derived_statuses(
 
 
 def _carrier_test_errors(
-    manifest: PackageManifest, ped: ParsedPed, position: int, derived: dict[str, dict[str, Any]]
+    manifest: PackageManifest,
+    ped: ParsedPed,
+    position: int,
+    derived: dict[str, dict[str, Any]],
+    *,
+    overrides: dict[str, dict[str, Any]],
 ) -> list[FamilyImportValidationIssue]:
     """The tests the indication at ``position`` states that it cannot hold (``carrier_test_refusal``):
     read with the carrier status recorded for the member, or derived."""
     indication = manifest.indications[position]
-    overrides = _manifest_member_overrides(manifest)
     errors: list[FamilyImportValidationIssue] = []
     for member in ped.members:
         stated = indication.members.get(member.iid)
@@ -346,17 +346,25 @@ def _carrier_test_errors(
 
 
 def _manifest_indication_statuses(
-    manifest: PackageManifest, ped: ParsedPed
+    manifest: PackageManifest, ped: ParsedPed, *, own: Mapping[str, Mapping[str, Any]] | None = None
 ) -> tuple[list[dict[str, dict[str, Any]]], list[FamilyImportValidationIssue], list[FamilyImportValidationIssue]]:
     """The statuses each of the manifest's indications derives for its members, in its order
-    (``_indication_derived_statuses``), with the errors and warnings of all of them."""
+    (``_indication_derived_statuses``), with the errors and warnings of all of them. ``own``: the members'
+    own statuses as the import left them, which hold what the family knew where the package states none
+    (``merge_member_values``)."""
+    overrides = _manifest_member_overrides(manifest)
+    for sample_id, statuses in (own or {}).items():
+        known = {field: value for field, value in statuses.items() if _known_member_value(value)}
+        overrides[sample_id] = {**overrides.get(sample_id, {}), **known}
     derived: list[dict[str, dict[str, Any]]] = []
     errors: list[FamilyImportValidationIssue] = []
     warnings: list[FamilyImportValidationIssue] = []
     for position in range(len(manifest.indications)):
-        statuses, indication_errors, indication_warnings = _indication_derived_statuses(manifest, ped, position)
+        statuses, indication_errors, indication_warnings = _indication_derived_statuses(
+            manifest, ped, position, overrides=overrides
+        )
         derived.append(statuses)
         errors.extend(indication_errors)
-        errors.extend(_carrier_test_errors(manifest, ped, position, statuses))
+        errors.extend(_carrier_test_errors(manifest, ped, position, statuses, overrides=overrides))
         warnings.extend(indication_warnings)
     return derived, errors, warnings

@@ -416,8 +416,8 @@ indication, the status it asks:
 - the parent: affected under AD or XLD, or as a father under XLR; a proven carrier under AR, or as a
   mother under XLR;
 - the index: affected under AD, XLD or AR, or as a male index under XLR; a proven carrier as a female
-  index under XLR. Under AR an index recorded as a carrier or as not a carrier is not made affected: it is
-  a relative who was tested.
+  index under XLR. An index recorded as a carrier or as not a carrier is not made affected under any
+  model: it is a relative who was tested. Record it as affected if it has the disorder.
 
 Under XLR, an indication tested for with an egg or sperm donor can state that the donor is without the
 disorder (`clear_donor`: `egg`, not a carrier, or `sperm`, unaffected). A package that states it under

@@ -2180,9 +2180,13 @@ its inheritance model asks, which the haplotype analysis reads to find the risk 
 - A status recorded for the parent or the index wins: under the indication's `members`, and for a
   manifest's only indication also under `family.members` or in the PED (for the index also a
   `clinical_status` given in `family.add_members`). Where it contradicts the model, validation warns.
-- Under AR an index recorded with a carrier status, as a carrier or as not a carrier, is not recorded as affected
+- An index recorded with a carrier status, as a carrier or as not a carrier, is not recorded as affected
   unless its clinical status says so: it is a relative who was tested, and read as affected it would name the
-  haplotype it has as the disease haplotype. Validation says so (`pgt_index_tested_relative`).
+  haplotype it has as the disease haplotype. Validation says so (`pgt_index_tested_relative`). Nor is an affected
+  parent recorded as not a carrier (`pgt_affected_parent_status_conflict`).
+- Validation reads the package alone. A family that holds another analysis keeps each status it knows and the
+  package leaves out, and for a manifest's only indication the import derives over those too: where that changes
+  what validation announced, the import's result says so.
 - Without an inheritance model the indication derives no status, and validation says the model is
   missing.
 - `clear_donor` gives no member a status: a donor is no member. Validation refuses it under a model other

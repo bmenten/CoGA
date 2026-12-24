@@ -378,6 +378,38 @@ def test_an_indication_names_its_label_and_its_members_statuses_for_the_indicati
     assert not any(sql.startswith("UPDATE family_members") for sql, _params in session.statements)
 
 
+@pytest.mark.parametrize(("carrier_status", "clinical_status"), [("not_carrier", "unknown"), ("unknown", "affected")])
+def test_an_index_the_family_knows_as_tested_is_not_made_affected(carrier_status: str, clinical_status: str) -> None:
+    # The package of a second analysis states no status of the grandmother; the family holds her test, which the
+    # import kept (``merge_member_values``). The validation, which reads the package alone, announced her as affected.
+    session = _Session(
+        {
+            "FROM family_members": [
+                {"sample_id": "PGM", "clinical_status": "unknown", "carrier_status": carrier_status,
+                 "carrier_type": None, "carrier_evidence": {}},
+            ],
+        }
+    )
+
+    issues = _apply(
+        session,
+        None,
+        indication={"inheritance_model": "AD", "indexes": ["PGM"]},
+        ped=(
+            "FAM001 PGM 0 0 2 -9\nFAM001 FATHER1 0 PGM 1 -9\nFAM001 MOTHER1 0 0 2 -9\n"
+            "FAM001 EMB1 FATHER1 MOTHER1 1 -9\n"
+        ),
+    )
+
+    [members] = [params for sql, params in session.statements if sql.startswith("INSERT INTO family_indication_members")]
+    assert [(member["sample_id"], member["clinical_status"], member["carrier_status"]) for member in members] == [
+        ("PGM", clinical_status, carrier_status)
+    ]
+    assert [(issue.code, issue.sample_id) for issue in issues] == (
+        [("pgt_index_tested_relative", "PGM")] if clinical_status == "unknown" else []
+    )
+
+
 def test_beside_another_indication_none_takes_the_members_own_statuses() -> None:
     # The mother is affected by indication 2's disorder (her own status, as the PED gives it).
     # Indication 1, for another disorder, does not read her as affected: with more than one

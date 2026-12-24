@@ -582,8 +582,8 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
     is named, if at all, as one who was not sequenced is, by its status alone. `frontend/src/lib/pgtRelativeReadings.ts` words them for
     the family page, the live report, the signed view and the tracks (*M1 (recessive, the mother's side): MGF is not
     a carrier and has M2*), and says what would tell a side that is not told (`recessiveRemedies`).
-  - The package import gives an index a status under a recessive model only where none was recorded for the
-    disorder: one recorded as a carrier or as not a carrier is not made affected, and the import says so
+  - The package import makes an index affected, under this model or another, only where no status was recorded for
+    the disorder: one recorded as a carrier or as not a carrier is not made affected, and the import says so
     (`pgt_index_tested_relative`).
 
   CoGA cannot see a status that is wrong, a relative tested for another variant than the partner's, or two samples

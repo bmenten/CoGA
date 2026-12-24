@@ -494,7 +494,8 @@ async def _apply_manifest_indications(
     members with its statuses for it and its role (``_indication_members``). The manifest's only
     indication takes the members' own statuses, and none does beside another
     (``takes_members_own_statuses``); the statuses an indication's model derives
-    (``_manifest_indication_statuses``) go into the indication only, never into the members' own. The
+    (``_manifest_indication_statuses``, over the members' own as the import left them) go into the
+    indication only, never into the members' own. The
     causal variants and carrier tests the family's indication of that number holds stay in place of the
     manifest's (``with_the_familys``).
     The indications are the manifest's whole: one whose region does not resolve, or that names
@@ -516,10 +517,12 @@ async def _apply_manifest_indications(
     before = await read_family_indications(session, context.family_uuid)
     earlier = {item.position: item for item in before}
     own = await _member_statuses(session, family_uuid=context.family_uuid, bundle=bundle)
-    derived, _errors, _warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped)
+    derived, _errors, warnings = _manifest_indication_statuses(bundle.manifest, bundle.ped, own=own)
+    _derived, _errors, validated = _manifest_indication_statuses(bundle.manifest, bundle.ped)
     base = own if takes_members_own_statuses(len(bundle.manifest.indications)) else {sample_id: {} for sample_id in own}
     indications: list[Indication] = []
-    issues: list[FamilyImportValidationIssue] = []
+    # What the statuses the family knew change in those the validation announced from the package alone.
+    issues = [warning for warning in warnings if warning not in validated]
     for number, (indication, statuses) in enumerate(zip(bundle.manifest.indications, derived, strict=True), start=1):
         roi_query = (indication.roi or "").strip() or None
         roi = await resolve_roi(session, assembly_id=context.assembly_id, query=roi_query) if roi_query else None

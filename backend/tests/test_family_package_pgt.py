@@ -1037,7 +1037,7 @@ def test_a_ped_that_says_not_a_carrier_wins_over_the_derived_carrier_status() ->
 
     assert (derived, errors) == ({}, [])
     assert [warning.code for warning in warnings] == ["pgt_affected_parent_status_conflict"]
-    assert "not carrier" in warnings[0].message
+    assert "is recorded as not a carrier" in warnings[0].message
 
 
 @pytest.mark.parametrize(
@@ -1284,7 +1284,7 @@ def test_a_status_recorded_for_the_other_parent_wins_over_the_obligate_carrier()
 
     assert errors == [] and FATHER not in derived
     conflict = next(warning for warning in warnings if warning.code == "pgt_index_parent_status_conflict")
-    assert conflict.sample_id == FATHER and "not carrier" in conflict.message
+    assert conflict.sample_id == FATHER and "is recorded as not a carrier" in conflict.message
 
 
 @pytest.mark.parametrize(
@@ -1354,6 +1354,53 @@ def test_under_ar_an_index_recorded_with_a_carrier_status_is_a_tested_relative_a
         "disorder, record it as affected under indications[0].members."
     )
     assert _listed_in_indication(manifest, _sibling_index_ped())[INDEX].clinical_status != "affected"
+
+
+@pytest.mark.parametrize(
+    ("inheritance_model", "index_sex", "carrier_status"),
+    [
+        ("AD", "2", "not_carrier"),
+        # A proven carrier does not count in dominant disease (the owner's decision of 2026-12-23): made affected, it
+        # would.
+        ("AD", "1", "carrier"),
+        ("XLD", "2", "not_carrier"),
+        ("XLR", "1", "not_carrier"),
+    ],
+)
+def test_under_no_model_is_an_index_recorded_with_a_carrier_status_made_affected(
+    inheritance_model: str, index_sex: str, carrier_status: str
+) -> None:
+    # The healthy, tested grandparent a dominant haplotype is read from: affected, every call would be exchanged.
+    recorded = {"carrier_status": carrier_status, **({"carrier_type": "proven"} if carrier_status == "carrier" else {})}
+    manifest = _pgt_manifest(
+        {"inheritance_model": inheritance_model, "indexes": [INDEX], "members": {INDEX: recorded}}
+    )
+    ped = _index_ped(index_sex)
+
+    derived, errors, warnings = _first_indication_statuses(manifest, ped)
+
+    assert (derived, errors) == ({}, [])
+    assert [(warning.code, warning.sample_id) for warning in warnings] == [("pgt_index_tested_relative", INDEX)]
+    listed = _listed_in_indication(manifest, ped)[INDEX]
+    assert (listed.clinical_status, listed.carrier_status, listed.pgt_role) == ("unknown", carrier_status, "index")
+
+
+@pytest.mark.parametrize("inheritance_model", ["AD", "XLD", "XLR"])
+def test_an_affected_parent_recorded_as_not_a_carrier_is_not_made_affected(inheritance_model: str) -> None:
+    manifest = _pgt_manifest(
+        {"inheritance_model": inheritance_model, "affected_parents": [FATHER],
+         "members": {FATHER: {"carrier_status": "not_carrier"}}}
+    )
+
+    derived, errors, [warning] = _first_indication_statuses(manifest, _couple_ped())
+
+    assert (derived, errors) == ({}, [])
+    assert (warning.code, warning.message) == (
+        "pgt_affected_parent_status_conflict",
+        f"{FATHER} is recorded as not a carrier for indication 1, though the affected parent is affected under "
+        f"{inheritance_model} inheritance; the recorded status is kept.",
+    )
+    assert _listed_in_indication(manifest, _couple_ped())[FATHER].clinical_status == "unknown"
 
 
 def test_under_ar_an_affected_index_stays_affected_whatever_its_carrier_status() -> None:
