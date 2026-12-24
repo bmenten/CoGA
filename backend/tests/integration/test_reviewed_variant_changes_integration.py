@@ -5,12 +5,14 @@ A family's rows are written, reviewed, copied as an import copies them and repla
 overwrite does. The rows as they were and as they are are read by the module's own SQL:
 
 - a tagged variant whose genotype, filter and impact changed, a classified one that is gone, an SV
-  whose copy number changed, an insertion of another length under its ID and an SV now called a
+  whose copy number and filter changed, an insertion of another length under its ID and an SV now called a
   little beside its place are each on the clinical audit trail and on the family's list; an
   unchanged one (phase and depth aside), one nobody reviewed and one whose review is empty are not;
 - a variant leaves the list when its review is saved again, or an import or an upload brings its rows
   back;
 - a NIPT plasma's call and an mtDNA call are compared by their share of alt reads;
+- each member's own FILTER is compared, whatever another member's call failed, and the site's where
+  a call keeps none;
 - when the rows before the import cannot be read, every reviewed variant is listed as not compared;
 - the change marks the family's submission for sign-out as changed;
 - of a family with two analyses, each is told of its own callers' changes, and of theirs alone where
@@ -33,6 +35,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -82,7 +85,8 @@ def _snv(
 
 
 def _sv(
-    variant_id: str, sv_type: str, copy_number: int | None = None, *, source: str = "sniffles", length: int | None = None
+    variant_id: str, sv_type: str, copy_number: int | None = None, *, source: str = "sniffles", length: int | None = None,
+    call_filter: str | None = "PASS",
 ) -> Any:
     from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 
@@ -93,7 +97,7 @@ def _sv(
         gene_symbols=["GENE1"], annotations=[{}],
         calls=[
             StructuralVariantCall(
-                sample="PROBAND", gt="0/1", qual=30.0, read_support=10, filter="PASS", copy_number=copy_number
+                sample="PROBAND", gt="0/1", qual=30.0, read_support=10, filter=call_filter, copy_number=copy_number
             )
         ],
     )
@@ -102,7 +106,7 @@ def _sv(
 def _before() -> Rows:
     genotypes = {_CHANGED: "0/1", _GONE: "0/1", _SAME: "0|1", _UNREVIEWED: "0/1", _EMPTY: "0/1"}
     return [_snv(*row) for row in genotypes.items()], [
-        _sv(_OLD_DEL, "DEL"), _sv(_CNV, "DUP", 3), _sv(_INS, "INS", length=300),
+        _sv(_OLD_DEL, "DEL"), _sv(_CNV, "DUP", 3, call_filter=None), _sv(_INS, "INS", length=300),
     ]
 
 
@@ -114,7 +118,7 @@ def _after() -> Rows:
             _snv(_UNREVIEWED, "1/1"),
             _snv(_EMPTY, "1/1"),
         ],
-        [_sv(_NEW_DEL, "DEL"), _sv(_CNV, "DUP", 4), _sv(_INS, "INS", length=5000)],
+        [_sv(_NEW_DEL, "DEL"), _sv(_CNV, "DUP", 4, call_filter="LowQual"), _sv(_INS, "INS", length=5000)],
     )
 
 
@@ -342,11 +346,11 @@ def test_the_reviewed_variants_an_overwrite_changed_are_recorded_and_listed() ->
         _OLD_DEL: ("sv", "gone"),
         _INS: ("sv", "changed"),
     }
-    assert listed[_CHANGED].changes == ["clair3: PROBAND 0/1 → 1/1; filter PASS → LowGQ; impact moderate → high"]
+    assert listed[_CHANGED].changes == ["clair3: PROBAND 0/1 → 1/1; PROBAND filter PASS → LowGQ; impact moderate → high"]
     assert listed[_CHANGED].tags == ["report"] and listed[_CHANGED].class_shown is None
     assert listed[_GONE].changes == ["clair3: no longer called (was PROBAND 0/1)"]
     assert listed[_GONE].class_shown == "Likely pathogenic - class 4" and listed[_GONE].now_as == []
-    assert listed[_CNV].changes == ["sniffles: PROBAND copy number 3 → 4"]
+    assert listed[_CNV].changes == ["sniffles: PROBAND copy number 3 → 4; PROBAND filter PASS → LowQual"]
     assert listed[_INS].changes == ["sniffles: length 300 → 5000"] and listed[_INS].now_as == []
     assert [call.model_dump() for call in listed[_OLD_DEL].now_as] == [_MOVED]
 
@@ -361,8 +365,8 @@ def test_the_reviewed_variants_an_overwrite_changed_are_recorded_and_listed() ->
         f"(was PROBAND 0/1). It is no longer in the data. The same SV is called as {_NEW_DEL} (sniffles)"
     )
     assert events[_CHANGED]["before"]["clair3"] == {
-        "genotypes": {"PROBAND": "0/1"}, "copy_numbers": {}, "filters": [], "genes": ["GENE1"], "impact": "moderate",
-        "length": None,
+        "genotypes": {"PROBAND": "0/1"}, "copy_numbers": {}, "failed_filters": {"PROBAND": []}, "genes": ["GENE1"],
+        "impact": "moderate", "length": None,
     }
 
     assert [change.variant_id for change in out["after a save"]] == [_GONE, _CNV, _OLD_DEL, _INS]
@@ -370,7 +374,7 @@ def test_the_reviewed_variants_an_overwrite_changed_are_recorded_and_listed() ->
     recorded, back, changed = out["brought back"]
     assert (recorded, changed) == ((5, 0), True)
     assert [(change.variant_id, change.changes) for change in back] == [
-        (_CHANGED, ["clair3: PROBAND 1/1 → 0/1; filter LowGQ → PASS; impact high → moderate"])
+        (_CHANGED, ["clair3: PROBAND 1/1 → 0/1; PROBAND filter LowGQ → PASS; impact high → moderate"])
     ]
     assert {change.variant_id: change.status for change in out["after an upload"]} == {
         _CHANGED: "changed", _GONE: "gone", _OLD_DEL: "gone", _CNV: "gone", _INS: "gone",
@@ -421,6 +425,48 @@ def test_a_call_whose_genotype_says_no_share_is_compared_by_its_reads(
     recorded, [change] = out["another class"]
     assert (recorded, change.status) == ((1, 0), "changed")
     assert change.changes == [f"{source}: PROBAND alt reads {was} → alt reads 20 to 80 %"]
+
+
+_Filters = tuple[str, ...]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "said"),
+    [
+        # One file per sample. The site joins both calls' values: the father's failed one is there
+        # before and after.
+        ({"PROBAND": ("LowQual",), "FATHER1": ("LowQual",)}, {"PROBAND": ("PASS",), "FATHER1": ("LowQual",)},
+         "PROBAND filter LowQual → PASS"),
+        ({"PROBAND": ("LowQual",), "FATHER1": ("PASS",)}, {"PROBAND": (".",), "FATHER1": ("LowQual",)},
+         "FATHER1 filter PASS → LowQual; PROBAND filter LowQual → PASS"),
+        ({"PROBAND": ("PASS",), "FATHER1": ("LowQual",)}, {"PROBAND": (".",), "FATHER1": ("LowQual",)}, None),
+        # A family VCF: the site's FILTER is every member's.
+        (("PASS",), ("LowQual",), "FATHER1, PROBAND filter PASS → LowQual"),
+    ],
+    ids=["one passes now", "they change places", "no filter is a pass", "a family VCF"],
+)
+def test_the_filter_is_compared_per_member(
+    before: dict[str, _Filters] | _Filters, after: dict[str, _Filters] | _Filters, said: str | None
+) -> None:
+    def rows(filters: dict[str, _Filters] | _Filters) -> Rows:
+        own = filters if isinstance(filters, dict) else {}
+        site = filters if isinstance(filters, tuple) else tuple(dict.fromkeys(name for of in own.values() for name in of))
+        record = _snv(_CHANGED, "0/1", filters=site)
+        [call] = record.calls
+        record.calls = [
+            replace(call, sample=sample, filters=list(own.get(sample, ()))) for sample in ("PROBAND", "FATHER1")
+        ]
+        return [record], []
+
+    async def scenario(family: _Family) -> dict[str, Any]:
+        await family.write(rows(before))
+        await family.review_small_variant(_CHANGED, ["report"])
+        return {"recorded": await family.overwrite(rows(after)), "listed": await family.listed()}
+
+    out = _run(scenario, {})
+
+    assert out["recorded"] == ((1, 0) if said else (0, 0))
+    assert [change.changes for change in out["listed"]] == ([[f"clair3: {said}"]] if said else [])
 
 
 def _two_analyses() -> dict[str, Any]:

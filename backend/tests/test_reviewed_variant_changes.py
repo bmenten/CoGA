@@ -28,10 +28,11 @@ _TWO_ANALYSES = {
 
 
 def _row(genotypes: dict[str, str], **values: Any) -> dict[str, Any]:
-    return {"genotypes": genotypes, "copy_numbers": {}, "filters": [], "genes": ["GENE1"], "impact": None, "length": None, **values}
+    return {"genotypes": genotypes, "copy_numbers": {}, "failed_filters": {sample: [] for sample in genotypes}, "genes": ["GENE1"], "impact": None, "length": None, **values}
 
 
 _HET = {"clair3": _row({"PROBAND": "0/1", "MOTHER": "0/0"})}
+_TRIO = {"PROBAND": "0/1", "MOTHER": "0/1", "FATHER1": "0/1"}
 
 
 @pytest.mark.parametrize(
@@ -51,8 +52,23 @@ _HET = {"clair3": _row({"PROBAND": "0/1", "MOTHER": "0/0"})}
         # Each callset on a line of its own.
         (
             {**_HET, "deepvariant": _row({"PROBAND": "0/1"})},
-            {**_HET, "deepvariant": _row({"PROBAND": "0/1"}, filters=["LowQual", "RefCall"])},
-            ["deepvariant: filter PASS → LowQual, RefCall"],
+            {**_HET, "deepvariant": _row({"PROBAND": "0/1"}, failed_filters={"PROBAND": ["LowQual", "RefCall"]})},
+            ["deepvariant: PROBAND filter PASS → LowQual, RefCall"],
+        ),
+        # The members whose filter changed alike are named together, the others not.
+        (
+            {"mito": _row(_TRIO, failed_filters={"PROBAND": [], "MOTHER": ["LowQual"], "FATHER1": []})},
+            {"mito": _row(_TRIO, failed_filters={"PROBAND": ["LowQual"], "MOTHER": ["LowQual"], "FATHER1": ["LowQual"]})},
+            ["mito: FATHER1, PROBAND filter PASS → LowQual"],
+        ),
+        # A call that is new says the filter it failed, and none when it passed; one that is gone, nothing.
+        (
+            {"mito": _row({"PROBAND": "0/1", "SIB1": "0/1"}, failed_filters={"PROBAND": [], "SIB1": ["LowQual"]})},
+            {"mito": _row(_TRIO, failed_filters={"PROBAND": [], "MOTHER": [], "FATHER1": ["LowQual"]})},
+            [
+                "mito: FATHER1 no call → 0/1; MOTHER no call → 0/1; SIB1 0/1 → no call; "
+                "FATHER1 filter no call → LowQual"
+            ],
         ),
         (
             {"sniffles": _row({"PROBAND": "0/1"}, genes=["GENE1", "GENE2"])},
@@ -91,8 +107,8 @@ _NUCLEAR, _CHRM = "1-1000-A-G", "MT-1000-A-G"
 
 
 def test_a_phase_flip_and_a_pass_filter_are_no_difference() -> None:
-    kept = changes._row_state(_NUCLEAR, "clair3", ["PROBAND"], ["0|1"], [], [], ["PASS"], ["GENE1"], "high", None)
-    again = changes._row_state(_NUCLEAR, "clair3", ["PROBAND"], ["1|0"], [], [], [], ["GENE1"], "high", None)
+    kept = changes._row_state(_NUCLEAR, "clair3", ["PROBAND"], ["0|1"], [], [], [["PASS"]], [], ["GENE1"], "high", None)
+    again = changes._row_state(_NUCLEAR, "clair3", ["PROBAND"], ["1|0"], [], [], [[]], ["."], ["GENE1"], "high", None)
     assert kept == again == _row({"PROBAND": "0/1"}, impact="high")
 
 
@@ -134,8 +150,19 @@ def test_a_phase_flip_and_a_pass_filter_are_no_difference() -> None:
 def test_a_call_whose_genotype_says_no_share_is_read_from_its_reads(
     variant_id: str, source: str, genotype: str, reads: tuple[Any, ...], said: str
 ) -> None:
-    state = changes._row_state(variant_id, source, ["PROBAND"], [genotype], [reads], [], [], [], "", None)
+    state = changes._row_state(variant_id, source, ["PROBAND"], [genotype], [reads], [], [[]], [], [], "", None)
     assert state["genotypes"] == {"PROBAND": said}
+
+
+def test_a_call_without_a_filter_of_its_own_is_read_by_its_sites() -> None:
+    state = changes._row_state(
+        _CHRM, "mito", ["PROBAND", "MOTHER", "FATHER1"], ["0/1"] * 3, [], [],
+        [["strand_bias", "LowQual"], ["."], []], ["LowQual;strand_bias", "PASS"], [], "", None,
+    )
+    # A site holds a record's FILTER whole, a call its values: the same filters read alike.
+    assert state["failed_filters"] == {
+        "PROBAND": ["LowQual", "strand_bias"], "MOTHER": [], "FATHER1": ["LowQual", "strand_bias"],
+    }
 
 
 def _event(day: int, before: dict | None, after: dict | None, **values: Any) -> dict[str, Any]:
