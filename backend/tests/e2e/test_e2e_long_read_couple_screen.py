@@ -17,8 +17,9 @@ per-sample SNV callsets. Here it goes through the front door end to end:
 * sample-integrity QC reads the couple as a couple, sexes both partners, and says that
   the call set was made one sample at a time;
 * the sign-out asks what the screen concludes, in a couple's words, and names the class 5 variants
-  that are not on the report and put a child at risk, never the one the mother carries alone; "no
-  increased risk" is signed beside them only with a reason (REQ-TRACE-031).
+  that are not on the report and put a child at risk, never the one the mother carries alone, and the genes
+  the *Carrier couple* page lists as at risk; "no increased risk" is signed beside them only with a reason
+  (REQ-TRACE-031), and the record freezes the page.
 
 Everything runs in ONE event loop, with an in-process ``httpx.ASGITransport`` client for
 the API (see test_e2e_api_contract.py for why). All samples and values are synthetic.
@@ -32,6 +33,7 @@ import gzip
 import json
 import random
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -270,32 +272,40 @@ async def _exercise(base: Path, suffix: str) -> dict:
         panel = await ac.post("/api/panels", json={"name": "BeGECS v3", "genes": ["GENE1", "GENE2", "GENEX", "GENEY"]})
         assert panel.status_code in (200, 201), panel.text
         try:
-            couple = await ac.get(f"/api/families/{family_id}/couple-screen")
-            out["couple"] = {"status": couple.status_code, "json": couple.json()}
+            await _screened_and_signed(ac, family_id, out)
         finally:
             await ac.delete(f"/api/panels/{panel.json()['panel']['id']}")
-        qc = await ac.get(f"/api/families/{family_id}/qc/sample-integrity")
-        out["qc"] = {"status": qc.status_code, "json": qc.json()}
-        svs = await ac.get(f"/api/families/{family_id}/structural-variants", params=[("page_size", "10")])
-        out["svs"] = {"status": svs.status_code, "json": svs.json()}
-
-        reviews = [("small-variants", variant_id) for variant_id in _CLASSIFIED]
-        reviews.append(("structural-variants", svs.json()["variants"][0]["id"]))
-        out["reviews"] = [
-            (await ac.put(f"/api/families/{family_id}/{kind}/{key}/review", json={"tags": ["acmg_class_5"]})).status_code
-            for kind, key in reviews
-        ]
-        sign_out = f"/api/families/{family_id}/report/sign-out"
-        for key, outcome in (
-            ("asked", None),
-            ("without_reason", {"code": "no_finding"}),
-            ("signed", {"code": "no_finding", "reason": _REASON}),
-        ):
-            out[key] = _harness.capture(
-                await _harness.sign_out(ac, sign_out, {**_ACKNOWLEDGED, "outcome": outcome})
-            )
-        out["check"] = _harness.capture(await ac.get(f"/api/families/{family_id}/report/sign-out-check"))
     return out
+
+
+async def _screened_and_signed(ac: Any, family_id: str, out: dict) -> None:
+    """What the couple's pages and its sign-out say while CoGA holds the panel."""
+    from backend.tests.e2e import _harness
+
+    couple = await ac.get(f"/api/families/{family_id}/couple-screen")
+    out["couple"] = {"status": couple.status_code, "json": couple.json()}
+    qc = await ac.get(f"/api/families/{family_id}/qc/sample-integrity")
+    out["qc"] = {"status": qc.status_code, "json": qc.json()}
+    svs = await ac.get(f"/api/families/{family_id}/structural-variants", params=[("page_size", "10")])
+    out["svs"] = {"status": svs.status_code, "json": svs.json()}
+
+    reviews = [("small-variants", variant_id) for variant_id in _CLASSIFIED]
+    reviews.append(("structural-variants", svs.json()["variants"][0]["id"]))
+    out["reviews"] = [
+        (await ac.put(f"/api/families/{family_id}/{kind}/{key}/review", json={"tags": ["acmg_class_5"]})).status_code
+        for kind, key in reviews
+    ]
+    out["couple_reviewed"] = (await ac.get(f"/api/families/{family_id}/couple-screen")).json()
+    sign_out = f"/api/families/{family_id}/report/sign-out"
+    for key, outcome in (
+        ("asked", None),
+        ("without_reason", {"code": "no_finding"}),
+        ("signed", {"code": "no_finding", "reason": _REASON}),
+    ):
+        out[key] = _harness.capture(
+            await _harness.sign_out(ac, sign_out, {**_ACKNOWLEDGED, "outcome": outcome})
+        )
+    out["check"] = _harness.capture(await ac.get(f"/api/families/{family_id}/report/sign-out-check"))
 
 
 @pytest.fixture(scope="module")
@@ -482,7 +492,9 @@ def test_the_sign_out_names_the_class_5_variants_that_put_a_child_at_risk(run) -
     assert (detail["gate"], detail["reported"]) == ("outcome", [])
     options = {option["code"]: option for option in detail["options"]}
     assert options["no_finding"]["label"] == "No increased risk found for the couple"
-    [named] = options["no_finding"]["contradicted_by"]
+    named, at_risk = options["no_finding"]["contradicted_by"]
+    # The page lists GENE1, the father's X-linked GENEY, and SMN1 by Paraphase; the SV of GENEX was not read.
+    assert at_risk == "At risk on the Carrier couple page: GENE1, GENEY, SMN1."
     # GENE1, which both partners carry one in, and the X-linked genes; never GENE2, the mother's alone.
     assert [gene in named for gene in ("GENE1", "GENEX", "GENEY", "GENE2")] == [True, True, True, False]
     assert options["inconclusive"] == {
@@ -491,6 +503,11 @@ def test_the_sign_out_names_the_class_5_variants_that_put_a_child_at_risk(run) -
         "contradicted_by": [],
         "asks_reason": True,
     }
+
+
+def test_the_record_freezes_the_couple_as_its_page_shows_it(run) -> None:
+    assert run["signed"]["json"]["snapshot"]["carrier_couple"] == run["couple_reviewed"]
+    assert [gene["gene"] for gene in run["couple_reviewed"]["at_risk"]] == ["GENE1", "GENEY", "SMN1"]
 
 
 def test_no_increased_risk_is_signed_beside_them_only_with_a_reason(run) -> None:

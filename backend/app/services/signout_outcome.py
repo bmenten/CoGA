@@ -15,7 +15,9 @@ report or left off it does not fit it:
   variant (``signed_record_unreported``), a repeat locus reviewed as a pathogenic expansion or a
   Paraphase region reviewed as affected, or while CoGA could not read which variants it leaves off;
   in a carrier screen also a locus reviewed as a premutation (*FMR1*, X-linked) or a region reviewed as
-  a carrier's: its review does not say whether one partner carries it or both.
+  a carrier's: its review does not say whether one partner carries it or both;
+* in a carrier screen, no increased risk, or only an uncertain one, while the *Carrier couple* page lists
+  a gene as at risk, or while the couple could not be read (the record's section ``carrier_couple``).
 
 An outcome that does not fit is never refused: it asks for a reason, which the record holds with what
 did not fit. An inconclusive outcome always asks for one. The choice carries the fingerprint of what
@@ -151,11 +153,22 @@ def _left_off(body: ReportSnapshotBody, *, couple: bool) -> list[str]:
     return [*unread, *([f"Classified but not on the report: {'; '.join(named)}."] if named else [])]
 
 
+def _couple_at_risk(body: ReportSnapshotBody) -> list[str]:
+    """What the record's carrier couple says against an outcome that calls the couple at no or an
+    uncertain risk, in sentences; none for another application."""
+    couple = body.carrier_couple
+    if isinstance(couple, Unavailable):
+        return [couple.unavailable]
+    if couple is None or not couple.at_risk:
+        return []
+    return [f"At risk on the Carrier couple page: {', '.join(gene.gene for gene in couple.at_risk)}."]
+
+
 def _contradictions(body: ReportSnapshotBody, reported: Sequence[tuple[str, bool]]) -> dict[OutcomeCode, list[str]]:
     """What does not fit each outcome, in sentences (this module's docstring)."""
     couple = is_carrier_screen(body.analysis_type, body.sample_qc.application)
     nothing = [] if reported else ["Nothing is on the report."]
-    left_off = _left_off(body, couple=couple)
+    says_more = [*_left_off(body, couple=couple), *_couple_at_risk(body)]
 
     def on_the_report(names: list[str]) -> list[str]:
         return [f"On the report: {'; '.join(names)}."] if names else []
@@ -165,9 +178,9 @@ def _contradictions(body: ReportSnapshotBody, reported: Sequence[tuple[str, bool
         "uncertain": [
             *nothing,
             *on_the_report([name for name, pathogenic in reported if pathogenic and not couple]),
-            *left_off,
+            *says_more,
         ],
-        "no_finding": [*on_the_report([name for name, _ in reported]), *left_off],
+        "no_finding": [*on_the_report([name for name, _ in reported]), *says_more],
         "inconclusive": [],
     }
 

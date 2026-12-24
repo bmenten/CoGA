@@ -1413,6 +1413,181 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h2
         class="report-audit-heading"
       >
+        Carrier couple
+      </h2>
+      <p
+        class="section-copy"
+      >
+        BeGECS v3
+         version 
+        2
+        , 
+        1,252
+         genes.
+      </p>
+      <div
+        aria-label="Not read"
+        class="status-note status-note--warning"
+        role="note"
+      >
+        <strong>
+          Not everything was read.
+        </strong>
+         A gene that was not read is not a gene without a finding.
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            MAN: no depth per gene loaded.
+          </li>
+        </ul>
+      </div>
+      <section
+        aria-label="At risk"
+      >
+        <h3
+          class="section-title"
+        >
+          At risk
+           (
+          1
+          )
+        </h3>
+        <div
+          class="data-table-shell"
+        >
+          <table
+            aria-label="At risk"
+            class="analysis-table couple-screen-table"
+          >
+            <thead>
+              <tr>
+                <th>
+                  Gene
+                </th>
+                <th>
+                  WOMAN (female)
+                </th>
+                <th>
+                  MAN (male)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <strong>
+                    GENE1
+                  </strong>
+                  <p
+                    class="table-subtle"
+                  >
+                    Both partners carry a disease-causing finding
+                  </p>
+                </td>
+                <td>
+                  <ul
+                    class="report-signed-list"
+                  >
+                    <li>
+                      <span
+                        class="table-chip table-chip--critical"
+                      >
+                        Disease-causing
+                      </span>
+                       
+                      DEL 1:2100-2900
+                       0/1
+                       
+                      <span
+                        class="table-subtle"
+                      >
+                        ClinVar Pathogenic
+                        ; in 3 other families in CoGA
+                      </span>
+                    </li>
+                  </ul>
+                </td>
+                <td>
+                  <ul
+                    class="report-signed-list"
+                  >
+                    <li>
+                      <span
+                        class="table-chip table-chip--critical"
+                      >
+                        Disease-causing
+                      </span>
+                       
+                      GENEA c.1A&gt;G
+                       0/1
+                       
+                      <span
+                        class="table-subtle"
+                      >
+                        ClinVar Pathogenic
+                      </span>
+                    </li>
+                  </ul>
+                  <p>
+                    <span
+                      class="table-chip table-chip--warning"
+                    >
+                      Not fully read
+                    </span>
+                     
+                    <span
+                      class="table-subtle"
+                    >
+                      depth per gene not loaded
+                    </span>
+                  </p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section
+        aria-label="To assess"
+      >
+        <h3
+          class="section-title"
+        >
+          To assess
+           (
+          0
+          )
+        </h3>
+        <p
+          class="section-copy"
+        >
+          No gene is left to assess.
+        </p>
+      </section>
+      <section
+        aria-label="Criteria"
+      >
+        <h3
+          class="section-title"
+        >
+          Criteria
+        </h3>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            At risk: both partners carry a disease-causing finding in the gene.
+          </li>
+        </ul>
+      </section>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
         PGT embryo results
       </h2>
       <p

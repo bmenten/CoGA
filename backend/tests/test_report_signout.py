@@ -2022,6 +2022,28 @@ _QC_GAP = {
 }
 
 
+@pytest.mark.parametrize("projects", [None, frozenset({"project-uuid", "another-project"})])
+def test_the_snapshot_reads_no_review_of_the_readers_other_projects(monkeypatch, projects: frozenset[str] | None) -> None:
+    """A superuser (None) and a user of several projects may open reviews that another reader of the same
+    record may not: the record reads none of them."""
+    _patch_common(monkeypatch, drifted_count=0)
+    family, sections, read_for = rss.build_family_metadata_context, rss.build_record_sections, []
+
+    async def _context(*args, **kwargs):
+        context = await family(*args, **kwargs)
+        context.user_project_ids = projects
+        return context
+
+    async def _sections(session, *, context, **read):
+        read_for.append(context.user_project_ids)
+        return await sections(session, context=context, **read)
+
+    monkeypatch.setattr(rss, "build_family_metadata_context", _context)
+    monkeypatch.setattr(rss, "build_record_sections", _sections)
+    asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    assert read_for == [frozenset()]
+
+
 def test_snapshot_gaps_list_what_the_record_could_not_capture() -> None:
     snapshot = built(
         ReportSnapshotBody,

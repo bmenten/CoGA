@@ -41,6 +41,7 @@ import { isNiptRecord, type SignedReport } from './signedReportRecord';
 import { describeSignedQcMetric, qcStatusLabel } from './signedQcWording';
 import { describeCountCorrections, describeCountUnitMargin, describeParentalFits } from './signedRepeatWording';
 import GeneCoverageSection from './SignedGeneCoverageSection';
+import SignedCoupleSection from './SignedCoupleSection';
 import SignedMitoSection from './SignedMitoSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
 import SignedRepeatLocus from './SignedRepeatLocus';
@@ -211,6 +212,7 @@ const IntakeDeliveryLines: React.FC<{ delivery: SnapshotIntakeDelivery }> = ({ d
  */
 export const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({ record, version }) => (
   <>
+    <SignedCoupleSection record={record} version={version} />
     <PgtAnalysisSection record={record} version={version} />
 
     <RecordSectionBlock

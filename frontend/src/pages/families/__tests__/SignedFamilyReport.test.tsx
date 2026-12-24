@@ -6,7 +6,7 @@ import type { ReportSnapshot } from '../../../lib/apiSchema.generated';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { markedSearch } from '../../../test/markedSearch';
-import { COMPLETE_SNAPSHOT } from './fixtures/completeSnapshot';
+import { COMPLETE_SNAPSHOT, COUPLE } from './fixtures/completeSnapshot';
 import { SIGNED_GENE_PANELS } from '../../../test/signedAnalysisFixture';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
@@ -175,6 +175,23 @@ describe('SignedFamilyReport', () => {
     ],
   ])('says which searches were marked for the analysis, and when none was', async (marked_searches, words) => {
     expect(await signedSection({ marked_searches }, 'Marked searches')).toHaveTextContent(words);
+  });
+
+  it.each([
+    [COUPLE, 'GENE1Both partners carry a disease-causing findingDisease-causing DEL 1:2100-2900'],
+    [
+      { unavailable: 'The gene panel BeGECS v3 is not in CoGA, so the couple was not read.' },
+      'Not captured: what the partners carry together could not be read when version 2 was signed (The gene panel BeGECS v3 is not in CoGA, so the couple was not read.).',
+    ],
+  ])('shows a carrier couple as frozen, without a link', async (carrier_couple, words) => {
+    const section = await signedSection({ carrier_couple }, 'Carrier couple');
+    expect(section).toHaveTextContent(words);
+    expect(within(section!).queryByRole('link')).toBeNull();
+  });
+
+  it('shows no carrier couple in another application’s record', async () => {
+    await signedSection({ carrier_couple: null }, 'Class 4 and 5 variants not on the report');
+    expect(screen.queryByRole('heading', { name: 'Carrier couple' })).toBeNull();
   });
 
   describe('a version that amends an earlier one', () => {

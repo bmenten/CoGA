@@ -28,6 +28,7 @@ from backend.app.schemas import (
     PgtRulesOut,
     VariantPage,
 )
+from backend.app.schemas.couple_screen import CoupleScreenOut
 from backend.app.schemas.pgt import PgtCombinedCallOut, PgtIndicationOut
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
@@ -45,6 +46,7 @@ from backend.tests._signed_record_fixture import (
     NOTHING_REPORTED,
     built,
     cnipt_section,
+    couple_section,
     freeze_no_gene_coverage_or_mtdna,
     json_of,
     nipt_section,
@@ -558,8 +560,49 @@ def test_a_pgt_analysis_that_cannot_be_read_is_frozen_as_unavailable_and_named(m
     ]
 
 
-def test_only_the_pgt_nipt_and_cnipt_sections_belong_to_one_application() -> None:
+def test_a_carrier_screen_alone_holds_what_its_couple_carries_together(monkeypatch) -> None:
+    asked: list[Any] = []
+
+    async def _couple(_session, context, scope):
+        asked.append((context.family_id, scope))
+        return built(CoupleScreenOut, couple_section())
+
+    _stub_other_sections(monkeypatch)
+    monkeypatch.setattr(srs, "couple_screen_record", _couple)
+
+    def _sections(carrier_screen: bool) -> dict[str, Any]:
+        return json_of(asyncio.run(
+            srs.build_record_sections(
+                _Session(), context=_context(), **{**NOTHING_REPORTED, "carrier_screen": carrier_screen}
+            )
+        ))
+
+    assert _sections(False)["carrier_couple"] is None and asked == []
+    assert _sections(True)["carrier_couple"] == couple_section()
+    # Read in the scope of the analysis signed out.
+    assert asked == [("FAM1", srs.WHOLE_FAMILY)]
+
+
+def test_a_couple_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkeypatch) -> None:
+    async def _fails(_session, _context, _scope):
+        raise RuntimeError("SELECT ... WHERE sample = 'WOMAN_SECRET'")
+
+    _stub_other_sections(monkeypatch)
+    monkeypatch.setattr(srs, "couple_screen_record", _fails)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_context(), **{**NOTHING_REPORTED, "carrier_screen": True})
+    ))
+    reason = "The carrier couple could not be read."
+    assert sections["carrier_couple"] == {"unavailable": reason}
+    assert "SECRET" not in str(sections)
+    assert {"section": "carrier_couple", "item": "Carrier couple", "reason": reason} in srs.record_section_gaps(
+        _record(**sections)
+    )
+
+
+def test_only_the_couple_pgt_nipt_and_cnipt_sections_belong_to_one_application() -> None:
     assert {section.key: section.application for section in srs.RECORD_SECTIONS if section.application} == {
+        "carrier_couple": "couple",
         "pgt_analysis": "pgt",
         "nipt": "nipt",
         "cnipt": "cnipt",

@@ -986,6 +986,275 @@
       "title": "CnvAcmgCriterion",
       "type": "object"
     },
+    "CoupleFindingOut": {
+      "additionalProperties": false,
+      "description": "A finding of one partner, and why it has its weight.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "small_variant",
+            "structural_variant",
+            "paraphase",
+            "repeat"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "genotype": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Genotype"
+        },
+        "weight": {
+          "enum": [
+            "known",
+            "uncertain",
+            "not_counted"
+          ],
+          "title": "Weight",
+          "type": "string"
+        },
+        "basis": {
+          "title": "Basis",
+          "type": "string"
+        },
+        "locus": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Locus"
+        },
+        "other_families": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Other Families"
+        }
+      },
+      "required": [
+        "kind",
+        "key",
+        "name",
+        "genotype",
+        "weight",
+        "basis",
+        "locus",
+        "other_families"
+      ],
+      "title": "CoupleFindingOut",
+      "type": "object"
+    },
+    "CoupleGeneOut": {
+      "additionalProperties": false,
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "on_panel": {
+          "title": "On Panel",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "partners": {
+          "items": {
+            "$ref": "#/$defs/CouplePartnerReadingOut"
+          },
+          "title": "Partners",
+          "type": "array"
+        }
+      },
+      "required": [
+        "gene",
+        "on_panel",
+        "reason",
+        "partners"
+      ],
+      "title": "CoupleGeneOut",
+      "type": "object"
+    },
+    "CouplePanelOut": {
+      "additionalProperties": false,
+      "properties": {
+        "panel_id": {
+          "title": "Panel Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "gene_count": {
+          "title": "Gene Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "panel_id",
+        "name",
+        "version",
+        "gene_count"
+      ],
+      "title": "CouplePanelOut",
+      "type": "object"
+    },
+    "CouplePartnerOut": {
+      "additionalProperties": false,
+      "description": "A partner, by the samples the analysis read of them.",
+      "properties": {
+        "samples": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Samples",
+          "type": "array"
+        },
+        "sex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sex"
+        }
+      },
+      "required": [
+        "samples",
+        "sex"
+      ],
+      "title": "CouplePartnerOut",
+      "type": "object"
+    },
+    "CouplePartnerReadingOut": {
+      "additionalProperties": false,
+      "description": "What one partner carries in a gene, and what could not be read of it in them.",
+      "properties": {
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/CoupleFindingOut"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Read",
+          "type": "array"
+        }
+      },
+      "required": [
+        "findings",
+        "not_read"
+      ],
+      "title": "CouplePartnerReadingOut",
+      "type": "object"
+    },
+    "CoupleScreenOut": {
+      "additionalProperties": false,
+      "description": "The genes that put the couple's children at risk, and those still to assess.",
+      "properties": {
+        "panel": {
+          "$ref": "#/$defs/CouplePanelOut"
+        },
+        "partners": {
+          "items": {
+            "$ref": "#/$defs/CouplePartnerOut"
+          },
+          "title": "Partners",
+          "type": "array"
+        },
+        "criteria": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Criteria",
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Read",
+          "type": "array"
+        },
+        "at_risk": {
+          "items": {
+            "$ref": "#/$defs/CoupleGeneOut"
+          },
+          "title": "At Risk",
+          "type": "array"
+        },
+        "to_assess": {
+          "items": {
+            "$ref": "#/$defs/CoupleGeneOut"
+          },
+          "title": "To Assess",
+          "type": "array"
+        },
+        "unmatched": {
+          "items": {
+            "$ref": "#/$defs/CoupleGeneOut"
+          },
+          "title": "Unmatched",
+          "type": "array"
+        },
+        "set_aside": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Set Aside",
+          "type": "array"
+        }
+      },
+      "required": [
+        "panel",
+        "partners",
+        "criteria",
+        "not_read",
+        "at_risk",
+        "to_assess",
+        "unmatched",
+        "set_aside"
+      ],
+      "title": "CoupleScreenOut",
+      "type": "object"
+    },
     "GeneSourceReleaseOut": {
       "description": "The release of a gene-reference source: the label the source states (None: it states none)\nand the SHA-256 of the file that was read.",
       "properties": {
@@ -12740,6 +13009,20 @@
       ],
       "title": "Package Intake"
     },
+    "carrier_couple": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/CoupleScreenOut"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Carrier Couple"
+    },
     "pgt_analysis": {
       "anyOf": [
         {
@@ -12950,6 +13233,7 @@
     "coverage_tracks",
     "gene_coverage",
     "package_intake",
+    "carrier_couple",
     "pgt_analysis",
     "nipt",
     "cnipt",

@@ -14,7 +14,8 @@ stores them. One gene per case:
 - FMR1: the man's premutation, the woman's file without a call there.
 
 The page names the panel version, records its use, and says what was not read. A family outside the
-caller's projects answers as an unknown one; without the panel the page refuses.
+caller's projects answers as an unknown one; without the panel the page refuses. A sign-out freezes the
+same screen, and keeps the locks of its transaction while it reads it.
 
 Synthetic data only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
 """
@@ -126,12 +127,13 @@ async def _exercise() -> dict[str, Any]:
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,
     )
-    from backend.app.services.couple_screen import CARRIER_PANEL, family_couple_screen
+    from backend.app.services.couple_screen import CARRIER_PANEL, couple_screen_record, family_couple_screen
     from backend.app.services.family_metadata_context import build_family_metadata_context
     from backend.app.services.family_package_variants import _replace_sample_paraphase_rows
     from backend.app.services.panel_metadata_service import create_panel_data
     from backend.app.services.panel_use_audit import applied_gene_panels
     from backend.app.services.repeat_expansion_pg import ingest_trgt_text, seed_builtin_repeat_catalog
+    from backend.app.services.signout_scope import signout_scope
     from backend.app.services.small_variant_review_pg import upsert_small_variant_review
     from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
 
@@ -222,6 +224,22 @@ async def _exercise() -> dict[str, Any]:
                 )
             out["page"] = await page()
             out["applied"] = await applied_gene_panels(session, context)
+            async with get_postgres_sessionmaker()() as signing, get_postgres_sessionmaker()() as another:
+                await signing.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": label})
+                # The SV index is out of date, so the record's read builds it.
+                await signing.execute(
+                    text("DELETE FROM family_sv_gene_index_status WHERE family_id = CAST(:f AS uuid)"), {"f": family}
+                )
+                async with signing.begin_nested():
+                    signed_as = await build_family_metadata_context(
+                        signing, family_identifier=label, user=user, analysis="expanded_carrier_screening"
+                    )
+                    out["record"] = await couple_screen_record(
+                        signing, signed_as, signout_scope(signed_as.family_metadata, "expanded_carrier_screening")
+                    )
+                out["lock_let_go"] = (
+                    await another.execute(text("SELECT pg_try_advisory_xact_lock(hashtext(:k))"), {"k": label})
+                ).scalar_one()
             with pytest.raises(HTTPException) as hidden:
                 await page(user.model_copy(update={"role": "viewer"}))
             out["outside_the_projects"] = hidden.value.status_code
@@ -328,6 +346,11 @@ def test_the_panel_version_is_named_and_its_use_recorded(run: dict[str, Any]) ->
     panel = run["page"].panel
     assert (panel.name, panel.version, panel.gene_count) == ("BeGECS v3", 1, len(_PANEL))
     assert [(used["name"], used["version"]) for used in run["applied"]] == [("BeGECS v3", 1)]
+
+
+def test_a_sign_out_freezes_the_page_and_keeps_its_locks(run: dict[str, Any]) -> None:
+    assert run["record"] == run["page"]
+    assert run["lock_let_go"] is False
 
 
 def test_the_page_refuses_without_the_panel_and_for_a_family_the_caller_cannot_see(run: dict[str, Any]) -> None:

@@ -264,12 +264,14 @@ const FINDING_SECTIONS: readonly ReportContentSection[] = [
 
 /** What a section is not compared by, as in the sign-out check (`_NOT_COMPARED` in
  * `signout_check.py`): who found a package folder's change and when, the release of ClinGen's dosage
- * file a conventional NIPT's genes were looked up in, and whether the whole family's variants or
- * pedigree changed since a search was marked, which another analysis's import changes too. */
+ * file a conventional NIPT's genes were looked up in, whether the whole family's variants or pedigree
+ * changed since a search was marked, which another analysis's import changes too, and how many other
+ * families have an SV of a carrier couple. */
 const NOT_COMPARED: Partial<Record<ReportContentSection, readonly string[]>> = {
   package_source_changes: ['detected_at', 'found_at_sign_out'],
   cnipt: ['dosage_releases'],
   marked_searches: ['variants_changed', 'pedigree_changed'],
+  carrier_couple: ['other_families'],
 };
 
 /** The indications whose PGT embryo calls differ, or that only one of the two records holds. */

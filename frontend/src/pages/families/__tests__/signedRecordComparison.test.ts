@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type {
   CniptFindingGenesOut,
+  CoupleFindingOut,
   ReportSnapshot,
   SnapshotMarkedSearch,
   SnapshotReportedVariant,
@@ -17,7 +18,7 @@ import {
   SMALL_VARIANT_PARTS,
   STRUCTURAL_VARIANT_PARTS,
 } from '../signedRecordComparison';
-import { CNIPT, COMPLETE_SNAPSHOT } from './fixtures/completeSnapshot';
+import { CNIPT, COMPLETE_SNAPSHOT, COUPLE } from './fixtures/completeSnapshot';
 
 // Two signed versions of one analysis, compared from their frozen records alone (REQ-TRACE-028).
 
@@ -217,6 +218,19 @@ describe('signedVersionChanges', () => {
     const before = marked({ variants_changed: false, pedigree_changed: false });
     expect(changes(before, marked({ variants_changed: true, pedigree_changed: true })).sections).toBe('');
     expect(changes(before, marked({ name: 'Another search' })).sections).toBe('marked searches');
+  });
+
+  it('leaves out how many other families have an SV of the couple', () => {
+    const [gene] = COUPLE.at_risk;
+    const [woman, man] = gene.partners;
+    const withSv = (sv: Partial<CoupleFindingOut>): Partial<ReportSnapshot> => ({
+      carrier_couple: {
+        ...COUPLE,
+        at_risk: [{ ...gene, partners: [{ ...woman, findings: [{ ...woman.findings[0], ...sv }] }, man] }],
+      },
+    });
+    expect(changes(withSv({}), withSv({ other_families: 4 })).sections).toBe('');
+    expect(changes(withSv({}), withSv({ weight: 'uncertain' })).sections).toBe('carrier couple');
   });
 });
 

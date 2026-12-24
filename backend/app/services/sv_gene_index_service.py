@@ -215,6 +215,9 @@ async def store_sv_gene_index(
     Two page loads can find the index out of date at once; the transaction lock makes the
     second rebuild wait for the first and replace it, instead of colliding on its rows. Nothing else
     deletes an index, so a page that found one current never reads none.
+
+    A page's index is committed at once. Inside a savepoint the transaction is the caller's: a sign-out
+    freezing its record, whose locks a commit would let go. The index is then kept or dropped with it.
     """
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
@@ -260,7 +263,8 @@ async def store_sv_gene_index(
                 for gene_sv in gene_svs
             ],
         )
-    await session.commit()
+    if not session.in_nested_transaction():
+        await session.commit()
 
 
 # The gene reference as it is now, by the loads recorded for the assembly, and whether the family's

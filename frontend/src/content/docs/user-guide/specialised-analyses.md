@@ -604,6 +604,10 @@ with the reason. The number of other families in CoGA with an SV is shown and le
 *HBA2* have four copies together and are read as one gene: two partners who each miss one copy are no
 finding, so one of them must have at most two, or carry another finding there.
 
+Sign-out freezes this page into the signed version, with the panel version, the criteria and what was not
+read. A small variant under *At risk* that nobody reviewed is then listed under *Unfinished reviews*, and an
+outcome of no or an uncertain risk asks for a reason while a gene is *At risk*.
+
 > **What this page cannot exclude.** Two copies of *SMN1* on one chromosome read as a normal copy number
 > while the person is a carrier (2+0). A condition from one variant in each of two genes, such as *GJB2*
 > with a deletion of *GJB6*, is not read as a pair. Mitochondrial DNA is not part of the screen. The page

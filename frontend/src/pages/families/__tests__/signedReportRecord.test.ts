@@ -78,6 +78,7 @@ import {
   structuralDriftEntry,
   structuralEvidence,
 } from '../../../test/signedAnalysisFixture';
+import { COUPLE } from './fixtures/completeSnapshot';
 
 // The evidence a small-variant classification freezes: the annotation identity,
 // ClinVar, and the primary transcript's frequencies and in-silico scores
@@ -302,6 +303,7 @@ const SNAPSHOT: ReportSnapshot = {
       note: 'CNV note.',
     }),
   ],
+  carrier_couple: null,
   pgt_analysis: null,
   nipt: null,
   cnipt: null,
@@ -1510,6 +1512,19 @@ describe('the delivered package and its corrections at intake', () => {
       }).packageIntake,
     ).toEqual({ state: 'unavailable', reason: 'The delivered package and its corrections could not be read.' });
     expect(describeReportSections(changed(['package_intake']))).toBe('delivered package and its corrections');
+  });
+});
+
+describe('the carrier couple', () => {
+  it('is read as frozen, absent from another application’s record and unavailable with its reason', () => {
+    const couple = (carrier_couple: ReportSnapshot['carrier_couple']) =>
+      parseSignedReport({ ...SNAPSHOT, carrier_couple }).carrierCouple;
+    expect(couple(COUPLE)).toEqual({ state: 'recorded', value: COUPLE });
+    expect(couple(null)).toEqual({ state: 'absent' });
+    expect(couple({ unavailable: 'The carrier couple could not be read.' })).toEqual({
+      state: 'unavailable',
+      reason: 'The carrier couple could not be read.',
+    });
   });
 });
 

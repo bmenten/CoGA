@@ -245,6 +245,9 @@ async def _report_snapshot(
     # callsets (analysis_scope.py) and its own reviews, else the shared ones (analysis_reviews);
     # every review of a family that holds no analysis.
     context.scope = analysis_scope(await _family_metadata(session, context.family_uuid), analysis)
+    # The record is the same for every reader: it reads no review of another family or analysis,
+    # which one reader may open and another not.
+    context.user_project_ids = frozenset()
     # The analysis's own annotation and pipeline versions, never another analysis's: a family
     # sequenced short-read and then long-read keeps each analysis's manifest apart.
     manifest = await analysis_annotation_manifest(session, context, analysis=analysis)
@@ -284,8 +287,9 @@ async def _report_snapshot(
     # What the analysis looked at: the members it read, each reported variant's description,
     # the class 4 and 5 variants that are not reported, the searches marked for it, the gene-panel
     # versions its searches applied, the reference-data releases, the family's repeat expansions and
-    # Paraphase results, what each coverage track holds, a PGT family's embryo calls and a monogenic
-    # NIPT family's NIPT results (signed_record_sections, one key each).
+    # Paraphase results, what each coverage track holds, what a carrier screen's couple carries
+    # together, a PGT family's embryo calls and a monogenic NIPT family's NIPT results
+    # (signed_record_sections, one key each).
     sections = await build_record_sections(
         session,
         context=context,
@@ -365,6 +369,7 @@ async def _report_snapshot(
         coverage_tracks=sections.coverage_tracks,
         gene_coverage=sections.gene_coverage,
         package_intake=sections.package_intake,
+        carrier_couple=sections.carrier_couple,
         pgt_analysis=sections.pgt_analysis,
         nipt=sections.nipt,
         cnipt=sections.cnipt,
@@ -412,7 +417,7 @@ async def read_signable_report(
     # snapshot, so neither a concurrent sign-out nor a concurrent pedigree edit can change
     # the family between snapshot assembly and the signed insert. Global lock order:
     # family-variant-writes -> rs:<family_id> -> fsv:<family_id> -> clinvar-current-release
-    # -> report-code -> cae:<family_id>.
+    # -> sv_gene_index:<family_uuid> -> report-code -> cae:<family_id>.
     # Partition the chain on the IMMUTABLE family_identifier (not the mutable family_id,
     # which an ON DELETE SET NULL cascade nulls), so a deleted family's signed history
     # stays verifiable. One family ID can name several family rows over time (a family

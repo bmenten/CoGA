@@ -31,6 +31,7 @@ from backend.tests._signed_record_fixture import (
     cnipt_section,
     complete_body,
     complete_snapshot,
+    couple_section,
     nipt_section,
     quiet_body,
     reported_structural_variant,
@@ -257,6 +258,34 @@ def test_a_repeat_or_paraphase_finding_that_is_not_reported_counts_by_its_class(
     left_off = [f"Classified but not on the report: {named}."] if named else []
     assert options["no_finding"]["contradicted_by"] == left_off
     assert options["uncertain"]["contradicted_by"] == [_NOTHING, *left_off]
+
+
+_AT_RISK = "At risk on the Carrier couple page: GENE1, SMN1."
+
+
+@pytest.mark.parametrize(
+    ("couple", "said"),
+    [
+        (couple_section(), [_AT_RISK]),
+        # What is still to assess, or not read, is no risk found.
+        (couple_section(at_risk=[], to_assess=couple_section()["at_risk"]), []),
+        (
+            {"unavailable": "The gene panel BeGECS v3 is not in CoGA, so the couple was not read."},
+            ["The gene panel BeGECS v3 is not in CoGA, so the couple was not read."],
+        ),
+    ],
+    ids=["genes at risk", "none at risk", "not read"],
+)
+def test_no_increased_risk_does_not_fit_a_couple_its_page_lists_as_at_risk(couple: dict[str, Any], said: list[str]) -> None:
+    body = _body(analysis_type="expanded_carrier_screening", carrier_couple=couple)
+    options = _options(body)
+    assert options["no_finding"]["contradicted_by"] == said
+    assert options["uncertain"]["contradicted_by"] == [_NOTHING, *said]
+    assert options["finding"]["contradicted_by"] == [_NOTHING]
+    # It is signed with a reason all the same, which the record holds beside what did not fit.
+    assert options["no_finding"]["asks_reason"] is bool(said)
+    signed = confirm_outcome(body, _choice(body, "no_finding", "GENE1 is a pseudogene call." if said else None))
+    assert signed is not None and signed.contradicted_by == said
 
 
 def test_unreported_variants_that_could_not_be_read_ask_for_a_reason_too() -> None:

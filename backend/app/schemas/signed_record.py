@@ -16,10 +16,11 @@ section added to the writer without its model is a failure, not a silent omissio
 Every value is JSON as the record stores it: timestamps are ISO 8601 strings, a number is the
 number the writer froze (``Number``: an integer stays an integer through the round trip), and
 a section that could not be read is the fixed sentence frozen in its place
-(:class:`Unavailable`). No field has a default: a value the writer always writes is required. A section only one application's families hold (``pgt_analysis``,
-``nipt``, ``cnipt``) is null in every other record. The PGT section is the live PGT analysis's
-own model (``schemas/pgt.py``); the ACMG and CNV scorings and a ClinVar value are the review's
-own models, frozen as the review saved them.
+(:class:`Unavailable`). No field has a default: a value the writer always writes is required. A
+section only one application's families hold (``carrier_couple``, ``pgt_analysis``, ``nipt``,
+``cnipt``) is null in every other record. The carrier couple and the PGT section are the live page's
+own models (``schemas/couple_screen.py``, ``schemas/pgt.py``); the ACMG and CNV scorings and a
+ClinVar value are the review's own models, frozen as the review saved them.
 
 The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
 the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
@@ -35,6 +36,7 @@ from pydantic import JsonValue
 
 from ..services.sample_tissue import Tissue
 from .common import CopyChange
+from .couple_screen import CoupleScreenOut
 from .families import (
     CarrierStatus,
     CarrierType,
@@ -687,6 +689,7 @@ class ReportSnapshotBody(SnapshotModel):
     gene_coverage: Union[Unavailable, SnapshotGeneCoverage]
     package_intake: Union[Unavailable, SnapshotPackageIntake]
     # One application's section each: null in every other family's record.
+    carrier_couple: Union[Unavailable, CoupleScreenOut, None]
     pgt_analysis: Union[Unavailable, PgtAnalysisOut, None]
     nipt: Union[Unavailable, SnapshotNipt, None]
     cnipt: Union[Unavailable, SnapshotCnipt, None]

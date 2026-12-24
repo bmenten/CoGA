@@ -93,10 +93,10 @@ an ISO 15189-accredited laboratory.
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma
   without a result or a result that rests on a provisional bound); an incomplete import; a
   package folder changed after its import; a finding whose review is not finished (or finish it):
-  an abnormal repeat or Paraphase call or a NIPT diagnostic candidate nobody reviewed, a
-  conventional NIPT's target that is not low risk and nobody assessed, a finding
-  still tagged *Review* or sent for validation without an outcome, or a reported one whose
-  validation did not confirm it.
+  an abnormal repeat or Paraphase call, a NIPT diagnostic candidate, or a small variant that puts a
+  screened couple at risk, that nobody reviewed; a conventional NIPT's target that is not low risk and
+  nobody assessed; a finding still tagged *Review* or sent for validation without an outcome; or a
+  reported one whose validation did not confirm it.
 - Mark the searches the analysis rests on (**Mark this search for the analysis**, on the small-variant
   and the SV page) and read them on the report before you sign out. CoGA marks nothing by itself and
   does not ask for a marked search. A marked search says what was searched and how many variants that
@@ -104,9 +104,10 @@ an ISO 15189-accredited laboratory.
   after it was marked, open it, look again and mark it again.
 - Choose the outcome of the analysis yourself: CoGA proposes none. It is the analytical outcome; the
   medical conclusion is made in the EPD. When CoGA names something that does not fit your choice, such
-  as a class 4 or 5 variant that is not on the report, check it before you give a reason. *No reportable
-  finding* does not exclude a disease: read it with the gene coverage and the gene panels. When the data
-  do not support a conclusion, choose *Inconclusive*. A PGT and a conventional NIPT are not asked.
+  as a class 4 or 5 variant that is not on the report, or a gene *At risk* on the *Carrier couple* page,
+  check it before you give a reason. *No reportable finding* does not exclude a disease: read it with the
+  gene coverage and the gene panels. When the data do not support a conclusion, choose *Inconclusive*. A
+  PGT and a conventional NIPT are not asked.
 - Signing an analysis out again makes a new version, for which you give a category and a reason. Its
   page lists what changed since the version before it: use the list to see what to revise in the EPD
   report, and refer there to the new report code.

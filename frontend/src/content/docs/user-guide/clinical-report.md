@@ -152,6 +152,8 @@ stops for eight things:
      a Paraphase call reading *Pathogenic*, *Carrier* or *Review*;
    - a NIPT diagnostic candidate nobody assessed (of the mother's alleles, only those ClinVar calls
      pathogenic);
+   - in carrier screening, a small variant under *At risk* on the **Carrier couple** page that nobody
+     reviewed;
    - a conventional NIPT's target that is high risk, inconclusive or without a result, not assessed
      yet or assessed on an earlier result.
 
@@ -173,7 +175,8 @@ in the EPD.
 
 - A choice that does not fit the report is never refused: the dialog says what does not fit, such as a
   class 4 or 5 variant that is not on the report, and asks for a reason. In carrier screening a variant
-  that only one partner carries asks for none, unless it is X-linked.
+  that only one partner carries asks for none, unless it is X-linked. *No increased risk* and *Uncertain
+  risk* do not fit while the **Carrier couple** page lists a gene under *At risk*: the dialog names it.
 - **Inconclusive** always asks for a reason.
 - *No reportable finding* does not say that there is no disease: read it with the gene coverage and the
   panels.
