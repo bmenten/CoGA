@@ -21,6 +21,7 @@ export type ConfirmedIndication = Pick<
   | 'inheritance_model'
   | 'clear_donor'
   | 'causal_variants'
+  | 'causal_variants_outside'
   | 'carrier_tests_of'
 > & { members: StatedMember[] };
 
@@ -72,7 +73,7 @@ const IndicationsConfirmationDialog: React.FC<{
             {roi ? ` — region of interest ${roi.label} (${describeRoiSpan(roi)})` : ''}
             , inheritance model {indication.inheritance_model}.
             {indication.clear_donor ? ` ${describeClearDonor(indication.clear_donor)}` : ''}
-            {` ${describeCausalVariants(indication.causal_variants)}.`}
+            {` ${describeCausalVariants(indication)}.`}
             {members ? ` Members and their statuses for it: ${members}.` : ' It lists no member’s status.'}
             {indication.carrier_tests_of.length ? ` ${describeWhoseTests(indication.carrier_tests_of)}` : ''}
           </li>

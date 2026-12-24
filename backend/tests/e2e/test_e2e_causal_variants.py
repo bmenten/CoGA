@@ -211,7 +211,8 @@ def test_the_package_states_the_variants_and_the_embryos_are_called_at_once(coup
     )
     assert (couple["read"]["causal_variants"], couple["read"]["causal_variants_outside"]) == (HELD, [2])
     at = _at(_ok(couple, "analysis"))
-    assert at["causal_variants"] == HELD
+    # The second lies outside the region the embryos are called at: whoever reads the calls is told.
+    assert (at["causal_variants"], at["causal_variants_outside"]) == (HELD, [2])
     # The healthy child without either variant tells which homolog of each parent has the disorder's.
     assert at["disease_haplotype_resolved"] is True
     assert {embryo["sample"]: embryo["call"] for embryo in at["embryos"]} == {
@@ -261,7 +262,7 @@ def test_the_signed_record_holds_the_variants_and_whose_tests_the_calls_rest_on(
         names["MOTHER"]: {"variants": [2], "report": "R-2"},
         names["INDEX"]: {"variants": [1, 2], "report": "R-3"},
     }
-    assert (at["causal_variants"], at["carrier_tests_of"]) == (HELD, sorted(tests))
+    assert (at["causal_variants"], at["causal_variants_outside"], at["carrier_tests_of"]) == (HELD, [2], sorted(tests))
     assert _tests(at["members"], "sample") == tests
     [asked] = detail["snapshot"]["clinical_question"]["indications"]
     assert (asked["causal_variants"], _tests(asked["members"], "sample_id")) == (HELD, tests)

@@ -21,7 +21,8 @@ const INDICATIONS = [
     region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 1_000, end: 2_000 },
     inheritance_model: 'AD',
     clear_donor: null,
-    causal_variants: [{ chr: '7', pos: 1_500, ref: 'G', alt: 'A', name: 'c.10G>A', carried_by: 'mother' }],
+    causal_variants: [{ chr: '7', pos: 9_000, ref: 'G', alt: 'A', name: 'c.10G>A', carried_by: 'mother' }],
+    causal_variants_outside: [1],
     carrier_tests_of: ['MGF'],
     members: [
       { sample: 'MOTHER', role: 'mother', sex: 'female', affected: true, clinical_status: 'affected' },
@@ -35,6 +36,7 @@ const INDICATIONS = [
     inheritance_model: 'XLR',
     clear_donor: 'egg',
     causal_variants: [],
+    causal_variants_outside: [],
     carrier_tests_of: [],
     members: [],
   },
@@ -91,7 +93,7 @@ describe('the sign-out of a PGT family’s embryo calls', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Confirm the indications' });
     const items = within(within(dialog).getByRole('list', { name: 'Indications' })).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'Indication 1: Disorder A — region of interest GENE1 (7:1,000–2,000), inheritance model AD. Causal variant: c.10G>A, 7:1,500 G>A, carried by the mother. Members and their statuses for it: MOTHER (mother, affected), MGF (relative, not a carrier, carrier test: causal variant 1, report R-1). The calls rest on the carrier test of MGF.',
+      'Indication 1: Disorder A — region of interest GENE1 (7:1,000–2,000), inheritance model AD. Causal variant: c.10G>A, 7:9,000 G>A (⚠ outside the region of interest), carried by the mother. Members and their statuses for it: MOTHER (mother, affected), MGF (relative, not a carrier, carrier test: causal variant 1, report R-1). The calls rest on the carrier test of MGF.',
       'Indication 2: Disorder B — region of interest GENE2 (X:5,000–6,000), inheritance model XLR. Egg donor: not a carrier, as stated on the indication. Causal variant: not recorded. It lists no member’s status.',
     ]);
     expect(posted()[0].indications_confirmation_fingerprint).toBeUndefined();

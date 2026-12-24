@@ -1257,8 +1257,9 @@ analysis at each of the family's indications, the object the family page reads i
     `sperm`: the sperm donor is unaffected). Null where it states nothing, and where the embryos have a
     parent recorded on that side, whose status counts instead (the owner's decision of 2026-12-22);
   - its causal variants (`causal_variants`, at most two; REQ-PGT-016): the place and alleles as in a VCF, or a
-    name in words, and the parent who carries it when known. No call reads them, and CoGA gives no genotype of
-    an embryo at one;
+    name in words, and the parent who carries it when known; and the numbers of those that lie outside the
+    region of interest (`causal_variants_outside`), as the embryos are called at the region. No call reads them,
+    and CoGA gives no genotype of an embryo at one;
   - each member's role, sex, the person it is a sample of (`person_id`), whether it is the embryos'
     father or mother (`parent_side`), the samples of its recorded parents (`parents`), whether it may be a
     relative of the embryos' other parent too
@@ -1883,9 +1884,9 @@ other passes it unasked (`services/signout_indications.py`).
 - Otherwise the signer confirms the indications as exactly those of the request: CoGA cannot know
   whether one is missing. The 409 (`gate: "pgt_indications_confirmation"`) lists each indication
   as the embryo calls read it (`position`, `label`, `region_of_interest`, `inheritance_model`,
-  `clear_donor`, `causal_variants`, `members` with their statuses and carrier tests for its disorder, and
-  `carrier_tests_of`), with its `concerns_fingerprint`. The sign-out
-  dialog lists them, and its *Confirm and sign out* sends the fingerprint back as
+  `clear_donor`, `causal_variants`, `causal_variants_outside`, `members` with their statuses and carrier tests
+  for its disorder, and `carrier_tests_of`), with its `concerns_fingerprint`. The sign-out
+  dialog lists them, with **⚠** at a causal variant outside the region, and its *Confirm and sign out* sends the fingerprint back as
   `indications_confirmation_fingerprint`, as an acknowledgement does (*An acknowledgement covers
   the concerns its dialog showed*, below). The record freezes `indications_confirmed`, and the
   audit event the fingerprint.

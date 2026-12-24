@@ -88,6 +88,16 @@ describe('an indication’s causal variants beside its embryos', () => {
     );
   });
 
+  it('warns of a variant outside the region the embryos are called at, on the live report and in the signed view', async () => {
+    const outside = analysisOf([FATHERS, { ...MOTHERS, pos: 9_000 }], { causal_variants_outside: [2] });
+    const warned = '2. 7:9,000 A>T (⚠ outside the region of interest), carried by the mother';
+    renderCard(outside);
+    const line = await row('Causal variants');
+    expect(line).toHaveTextContent(warned);
+    expect(line).toHaveTextContent('1. c.10_11del, 7:1,500 GTC>G, carried by the father');
+    expect(renderSigned(outside)).toHaveTextContent(warned);
+  });
+
   it('has no link to reads at a variant named in words, and says when none is recorded', async () => {
     renderCard(analysisOf([IN_WORDS]));
     expect(await row('Causal variants')).toHaveTextContent('Deletion of exons 2 and 3, carried by the mother');

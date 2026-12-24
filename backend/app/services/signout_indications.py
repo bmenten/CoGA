@@ -20,7 +20,8 @@ for (the owner's decisions of 2026-12-17, 2026-12-23 and 2026-12-24):
   calls rest on affected relatives alone.
 - **The signer confirms the indications** as exactly those of the request, each with its region,
   model, stated donor, causal variants and members' statuses and tests as the calls read them: CoGA
-  cannot know whether one is missing. A causal variant that is not recorded is said, never refused.
+  cannot know whether one is missing. A causal variant that is not recorded, or lies outside the region,
+  is said, never refused.
   The confirmation carries the fingerprint of the indications its dialog listed
   (``concerns_fingerprint``); a sign-out whose indications are no longer those is refused with
   them as they are now.
@@ -139,6 +140,7 @@ def _confirmed_item(indication: PgtIndicationOut) -> dict[str, Any]:
             "inheritance_model",
             "clear_donor",
             "causal_variants",
+            "causal_variants_outside",
             "members",
             "carrier_tests_of",
         },

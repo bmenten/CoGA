@@ -118,8 +118,9 @@ An administrator enters both in the indication's **Edit** on the family page:
 
 - **Causal variants**, at most two: the chromosome, position, reference and alternate allele as in a VCF, the HGVS name
   and the parent who carries it, when known. Name a variant without a single position, such as a large deletion or a
-  repeat expansion, in words alone. A variant on another chromosome than the region of interest is refused; one
-  outside the region gets **⚠**: check both.
+  repeat expansion, in words alone. A variant on another chromosome than the region of interest is refused. One
+  outside the region gets **⚠** here, on the report, at sign-out and in the signed version: the embryos are called at
+  the region, so check the variant and the region.
 - **Tested for** and **Report number** of each member with a carrier status: which of the variants was looked for, and
   the number of the report. A healthy child can have been tested for both.
 

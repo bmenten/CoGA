@@ -53,7 +53,7 @@ export const describeSignedIndication = (indication: SnapshotIndication): string
         : 'no region of interest',
     indication.inheritance_model ?? 'no inheritance model',
     ...(indication.clear_donor ? [CLEAR_DONOR_LABELS[indication.clear_donor]] : []),
-    ...(indication.causal_variants.length ? [describeCausalVariants(indication.causal_variants)] : []),
+    ...(indication.causal_variants.length ? [describeCausalVariants(indication)] : []),
     ...indication.members.map(describeStatuses).filter(Boolean),
   ].join('; ');
 

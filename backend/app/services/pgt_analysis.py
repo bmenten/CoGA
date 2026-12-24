@@ -507,6 +507,7 @@ async def _indication_analysis(
         inheritance_model=indication.inheritance_model,
         clear_donor=indication.clear_donor if len(members) > len(rows) else None,
         causal_variants=indication.causal_variants,
+        causal_variants_outside=indication.causal_variants_outside,
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
     )

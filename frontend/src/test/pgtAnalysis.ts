@@ -62,6 +62,7 @@ export const pgtIndication = (embryos: PgtEmbryoOut[], overrides: Partial<PgtInd
   inheritance_model: 'AD',
   clear_donor: null,
   causal_variants: [],
+  causal_variants_outside: [],
   members: [],
   disease_haplotype_resolved: true,
   disease_haplotypes: [{ origin: 'paternal', homolog: '1', kind: 'dominant', read_from: [] }],

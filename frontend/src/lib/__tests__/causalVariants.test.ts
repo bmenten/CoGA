@@ -17,15 +17,25 @@ const FATHERS: CausalVariant = { chr: '7', pos: 1_500, ref: 'GTC', alt: 'G', nam
 const MOTHERS: CausalVariant = { name: 'Deletion of exons 2 and 3', carried_by: 'mother' };
 
 describe('what is said of an indication’s causal variants', () => {
+  const described = (causal_variants: CausalVariant[], causal_variants_outside: number[] = []) =>
+    describeCausalVariants({ causal_variants, causal_variants_outside });
+
   it('gives each variant with its name, place and carrier, numbered where there are two', () => {
-    expect(describeCausalVariants([FATHERS])).toBe('Causal variant: c.10_11del, 7:1,500 GTC>G, carried by the father');
-    expect(describeCausalVariants([FATHERS, MOTHERS])).toBe(
+    expect(described([FATHERS])).toBe('Causal variant: c.10_11del, 7:1,500 GTC>G, carried by the father');
+    expect(described([FATHERS, MOTHERS])).toBe(
       'Causal variants: 1. c.10_11del, 7:1,500 GTC>G, carried by the father; 2. Deletion of exons 2 and 3, carried by the mother',
     );
-    expect(describeCausalVariants([{ ...FATHERS, name: null, carried_by: 'both' }])).toBe(
+    expect(described([{ ...FATHERS, name: null, carried_by: 'both' }])).toBe(
       'Causal variant: 7:1,500 GTC>G, carried by both parents',
     );
-    expect(describeCausalVariants([])).toBe('Causal variant: not recorded');
+    expect(described([])).toBe('Causal variant: not recorded');
+  });
+
+  it('warns of the one the server found outside the region of interest', () => {
+    const second = { ...FATHERS, pos: 9_000 };
+    expect(described([MOTHERS, second], [2])).toBe(
+      'Causal variants: 1. Deletion of exons 2 and 3, carried by the mother; 2. c.10_11del, 7:9,000 GTC>G (⚠ outside the region of interest), carried by the father',
+    );
   });
 
   it('gives the read viewer the span of those with a position, by their number', () => {

@@ -385,6 +385,7 @@ def _analysis() -> PgtAnalysisOut:
                     query="GENE1", label="GENE1", source="gene", chrom="7", start=10, end=20
                 ),
                 inheritance_model="AD",
+                causal_variants_outside=[],
                 disease_haplotype_resolved=True,
                 disease_haplotypes=[
                     PgtDiseaseHaplotypeOut(origin="paternal", homolog="1", kind="dominant", read_from=[])

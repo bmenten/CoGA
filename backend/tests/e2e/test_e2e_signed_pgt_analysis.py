@@ -478,7 +478,8 @@ def test_the_sign_out_waits_for_the_signer_to_confirm_the_indication_and_the_rec
     # The calls rest on the affected father and index alone, so no carrier test is asked for.
     assert at["carrier_tests_of"] == []
     confirmed = (
-        "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants", "carrier_tests_of"
+        "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants",
+        "causal_variants_outside", "carrier_tests_of",
     )
     # The members with their statuses, not the state the analysis read of them.
     members = [{key: value for key, value in member.items() if key != "risk_state"} for member in at["members"]]

@@ -21,25 +21,40 @@ export const CARRIED_BY_LABELS: Record<CarriedBy, string> = {
 export const NO_GENOTYPE_NOTE =
   'CoGA gives no genotype of an embryo at a causal variant: each call is read from the haplotypes.';
 
+/** An indication's causal variants, and the numbers of those the server found outside its region of interest
+ * (`causal_variants.variants_outside`): none for the question a signed analysis was asked, which gives no numbers. */
+type StatedVariants = Pick<PgtIndicationOut, 'causal_variants'> &
+  Partial<Pick<PgtIndicationOut, 'causal_variants_outside'>>;
+
 /** "c.10G>A, 7:1,500 G>A, carried by the father", or its name in words where it has no single position. */
-const describeCausalVariant = ({ chr, pos, ref, alt, name, carried_by: carriedBy }: CausalVariant): string =>
+const describeCausalVariant = (
+  { chr, pos, ref, alt, name, carried_by: carriedBy }: CausalVariant,
+  outside: boolean,
+): string =>
   [
     name,
-    pos ? `${chr}:${pos.toLocaleString()} ${ref}>${alt}` : null,
+    pos ? `${chr}:${pos.toLocaleString()} ${ref}>${alt}${outside ? ' (⚠ outside the region of interest)' : ''}` : null,
     carriedBy ? `carried by ${CARRIED_BY_LABELS[carriedBy].toLowerCase()}` : null,
   ]
     .filter(Boolean)
     .join(', ');
 
-/** A line for each variant, numbered where there are two, or one that says none is recorded. */
-export const causalVariantLines = (variants: CausalVariant[]): string[] =>
-  variants.length > 1
-    ? variants.map((variant, index) => `${index + 1}. ${describeCausalVariant(variant)}`)
-    : [variants.length ? describeCausalVariant(variants[0]) : 'not recorded'];
+/** A line for each variant, numbered where there are two and with a warning where it lies outside the region, or one
+ * that says none is recorded. */
+export const causalVariantLines = ({
+  causal_variants: variants,
+  causal_variants_outside: outside = [],
+}: StatedVariants): string[] => {
+  const lines = variants.map(
+    (variant, index) =>
+      `${variants.length > 1 ? `${index + 1}. ` : ''}${describeCausalVariant(variant, outside.includes(index + 1))}`,
+  );
+  return lines.length ? lines : ['not recorded'];
+};
 
 /** "Causal variant: c.10G>A", "Causal variants: 1. c.10G>A; 2. a deletion of exon 2", "Causal variant: not recorded". */
-export const describeCausalVariants = (variants: CausalVariant[]): string =>
-  `Causal variant${variants.length > 1 ? 's' : ''}: ${causalVariantLines(variants).join('; ')}`;
+export const describeCausalVariants = (stated: StatedVariants): string =>
+  `Causal variant${stated.causal_variants.length > 1 ? 's' : ''}: ${causalVariantLines(stated).join('; ')}`;
 
 /** The variants with a position, by their number, each with its span as the read viewer takes it (`chr` is held
  * without its prefix). */

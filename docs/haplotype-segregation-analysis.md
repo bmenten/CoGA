@@ -732,7 +732,10 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
   - `PgtIndicationOut.carrier_tests_of` gives them by sample. A sign-out is refused until each one's test is
     recorded (`services/signout_indications.py`); the calls are made and shown without it.
   - The indication's causal variants (`family_indications.causal_variants`,
-    `backend/app/schemas/causal_variants.py`) are named beside them, and no rule reads them. **Reads** beside an
+    `backend/app/schemas/causal_variants.py`) are named beside them, and no rule reads them. One outside the region
+    of interest (`causal_variants.variants_outside`, `PgtIndicationOut.causal_variants_outside`) is marked **⚠**
+    on the family page, the live report, the sign-out's confirmation and the signed record: the calls hold at the
+    region, and a crossover is warned of only within `ROI_RECOMBINATION_FLANK` of it. **Reads** beside an
     embryo's call opens that embryo's reads at one (`EmbryoReadsLinks.tsx`, the read viewer's `sample`); CoGA
     gives no genotype of an embryo there, imputed or read.
   - `test_pgt_carrier_tests.py` holds whose tests count, over the families of

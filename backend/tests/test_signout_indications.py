@@ -60,6 +60,7 @@ def _indication(position: int, label: str, *, region: bool = True, model: str | 
         ),
         "inheritance_model": model,
         "clear_donor": None,
+        "causal_variants_outside": [],
         "members": [
             {
                 "sample": "MOTHER",
@@ -274,6 +275,13 @@ def test_calls_whose_tests_are_recorded_go_to_the_confirmation_that_lists_them()
         assert _refusal(_analysis(changed), shown)["concerns_changed"] is True
 
 
+def test_the_confirmation_says_which_causal_variant_lies_outside_the_region() -> None:
+    beside = {**_indication(1, "Disorder A"), "causal_variants": [_DELETION, {**_DELETION, "pos": 9_000}]}
+    detail = _refusal(_analysis({**beside, "causal_variants_outside": [2]}))
+    assert detail["gate"] == INDICATIONS_CONFIRMATION_GATE
+    assert detail["indications"][0]["causal_variants_outside"] == [2]
+
+
 def test_nothing_is_asked_of_a_member_no_call_rests_on() -> None:
     # A causal variant that is not recorded, and a carrier status without its test, do not block.
     indication = _indication(1, "Disorder A", model="AR")
@@ -294,7 +302,7 @@ def test_the_signer_confirms_the_indications_listed_with_their_regions_models_an
         key: expected[key]
         for key in (
             "position", "label", "region_of_interest", "inheritance_model", "clear_donor", "causal_variants",
-            "members", "carrier_tests_of",
+            "causal_variants_outside", "members", "carrier_tests_of",
         )
     }
 

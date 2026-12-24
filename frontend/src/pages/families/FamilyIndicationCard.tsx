@@ -183,14 +183,7 @@ export default function FamilyIndicationCard({
         )}
         {(hasEmbryos || indication.causal_variants.length > 0) && (
           <span className="family-workspace-card-subtitle family-causal-variants">
-            {describeCausalVariants(indication.causal_variants)}
-            {indication.causal_variants_outside.length > 0 && (
-              <strong>
-                {' '}
-                ⚠ Causal variant {indication.causal_variants_outside.join(' and ')} outside the region of interest:
-                check the variant and the region.
-              </strong>
-            )}
+            {describeCausalVariants(indication)}
           </span>
         )}
       </>

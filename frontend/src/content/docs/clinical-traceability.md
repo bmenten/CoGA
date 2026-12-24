@@ -359,8 +359,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   partner and why they count or not; what was not read; the panel version and the criteria read by;
 - in a PGT family, the **embryo calls** at each of the family's indications, as the family page shows
   them:
-  - for each indication: its ROI, the inheritance model, its causal variants (CoGA gives no genotype of an embryo
-    at them), the members' statuses it lists with their carrier tests, whose tests the calls rest on, what it
+  - for each indication: its ROI, the inheritance model, its causal variants (with **⚠** at one outside the ROI;
+    CoGA gives no genotype of an embryo at them), the members' statuses it lists with their carrier tests, whose tests the calls rest on, what it
     states of an egg or sperm donor where the calls read it, and the disease haplotype with the members it was
     read from; for a recessive disorder, the members whose statuses and haplotypes contradict each other;
   - for each embryo there: its call, the haplotypes it inherited at the ROI, and its warnings (missing

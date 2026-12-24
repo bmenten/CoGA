@@ -370,6 +370,9 @@ class PgtIndicationOut(BaseModel):
     # The indication's causal variants (none: not recorded). No call reads them, and CoGA states no
     # genotype of an embryo at one.
     causal_variants: List[CausalVariant] = Field(default_factory=list)
+    # The numbers of those that lie outside the region of interest (``causal_variants.variants_outside``): the
+    # embryos are called at the region, so whoever reads the calls is warned.
+    causal_variants_outside: List[int]
     # The members with their statuses for this indication's disorder, as its calls read them.
     members: List[PgtMemberOut] = Field(default_factory=list)
     # Whether a disease haplotype was resolved at the ROI; without one every call is

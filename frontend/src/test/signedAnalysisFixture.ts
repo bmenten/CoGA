@@ -818,6 +818,7 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
   inheritance_model: 'AD',
   clear_donor: null,
   causal_variants: [{ chr: '7', pos: 30550000, ref: 'G', alt: 'A', name: 'c.10G>A', carried_by: 'father' }],
+  causal_variants_outside: [],
   members: [
     { sample: 'E1', person_id: 'E1', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'female', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null },
     { sample: 'E2', person_id: 'E2', role: 'embryo', parent_side: null, parents: ['FATHER', 'MOTHER'], open_sides: [], parents_related: null, sex: 'und', affected: false, clinical_status: 'unknown', carrier_status: 'unknown', carrier_type: null, carrier_test: null, risk_state: null },
