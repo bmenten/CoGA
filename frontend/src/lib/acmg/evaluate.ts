@@ -18,10 +18,11 @@ import {
   SPLICEAI_PP3_SUPPORTING,
   describeClinvar,
   inSilicoSuggestions,
+  isStartLoss,
   pp2MissenseZ,
   pp4NotAssessed,
   pp4Suggestion,
-  pvs1Caution,
+  pvs1Doubts,
 } from './inSilico';
 import type { MissenseZSource } from './inSilico';
 import { evaluatePopulationCriteria, fmtAf, gnomadAbsence } from './population';
@@ -52,7 +53,7 @@ export {
   gnomadAbsence,
   pp2MissenseZ,
   pp4NotAssessed,
-  pvs1Caution,
+  pvs1Doubts,
 };
 export type { MissenseZSource };
 
@@ -158,6 +159,15 @@ const NOT_APPLICABLE: Record<MolecularClass, { codes: AcmgCriterionCode[]; reaso
   other: { codes: [], reason: '' },
 };
 
+// ClinGen's dosage score for sufficient evidence.
+const SUFFICIENT_EVIDENCE = 3;
+
+/** ClinGen's haploinsufficiency curation of the gene in its own words, or its score without them. */
+export function haploinsufficiencyText(gene: AcmgGeneContext | undefined): string | null {
+  const score = gene?.dosage?.haploinsufficiency_score;
+  return gene?.dosage?.haploinsufficiency ?? (score == null ? null : `score ${score}`);
+}
+
 // ---- Evaluator ----
 
 export function evaluateAcmg(
@@ -184,36 +194,24 @@ export function evaluateAcmg(
   // ---- PVS1: predicted null in a LOF-mechanism gene ----
   if (effectIncludes(effect, LOF_EFFECTS)) {
     const hc = variant.lof === 'HC';
-    const haplo = (gene?.clingenDosageHaploinsufficiency ?? '').toLowerCase();
-    const lofMechanism = haplo.includes('sufficient evidence');
-    const caution = pvs1Caution(variant);
+    const predicted = `${effect} predicted null${hc ? ' (LOFTEE high-confidence)' : ''}`;
+    const haploinsufficiency = haploinsufficiencyText(gene);
+    const curation = haploinsufficiency ? `; ClinGen haploinsufficiency: ${haploinsufficiency}` : '';
+    const doubts = pvs1Doubts(variant);
     if (gene?.unavailable) {
+      doubts.unshift('the gene profile could not be loaded, so its LOF mechanism (ClinGen haploinsufficiency) is not assessed');
+    } else if (gene?.dosage?.haploinsufficiency_score !== SUFFICIENT_EVIDENCE) {
+      doubts.unshift('LOF disease mechanism is unconfirmed');
+    }
+    if (doubts.length) {
       add(
         'PVS1',
-        'strong',
-        `${effect} predicted null${hc ? ' (LOFTEE high-confidence)' : ''}; the gene profile could not be loaded, so its LOF mechanism (ClinGen haploinsufficiency) is not assessed — review before applying.`,
+        isStartLoss(effect) ? 'moderate' : 'strong',
+        `${predicted}, but ${doubts.join(' and ')}${curation} — review before applying.`,
         'consider',
-      );
-    } else if (lofMechanism && caution) {
-      add(
-        'PVS1',
-        'strong',
-        `${effect} predicted null${hc ? ' (LOFTEE high-confidence)' : ''}, but ${caution}; ClinGen haploinsufficiency: ${gene?.clingenDosageHaploinsufficiency} — review before applying.`,
-        'consider',
-      );
-    } else if (lofMechanism) {
-      add(
-        'PVS1',
-        hc ? 'very_strong' : 'strong',
-        `${effect} predicted null${hc ? ' (LOFTEE high-confidence)' : ''}; ClinGen haploinsufficiency: ${gene?.clingenDosageHaploinsufficiency}.`,
       );
     } else {
-      add(
-        'PVS1',
-        'strong',
-        `${effect} predicted null${hc ? ' (LOFTEE high-confidence)' : ''}, but LOF disease mechanism is unconfirmed — review gene mechanism before applying.`,
-        'consider',
-      );
+      add('PVS1', hc ? 'very_strong' : 'strong', `${predicted}${curation}.`);
     }
   }
 

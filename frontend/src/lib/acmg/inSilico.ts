@@ -127,15 +127,24 @@ export function pp4Suggestion(
   return [];
 }
 
-// What casts doubt on a predicted null effect, for PVS1: LOFTEE's flags (SINGLE_EXON,
-// NAGNAG_SITE, PHYLOCSF_WEAK …) and VEP's NMD plugin predicting an escape from
-// nonsense-mediated decay. Null when neither.
-export function pvs1Caution(variant: Pick<AcmgVariantInput, 'lof_flags' | 'nmd'>): string | null {
+export const isStartLoss = (effect: string | null | undefined): boolean =>
+  (effect ?? '').toLowerCase().includes('start_lost');
+
+// What casts doubt on a predicted null effect, for PVS1: LOFTEE's low-confidence call, its flags
+// (SINGLE_EXON, NAGNAG_SITE, PHYLOCSF_WEAK …), VEP's NMD plugin predicting an escape from
+// nonsense-mediated decay, and a lost start codon, which LOFTEE does not judge.
+export function pvs1Doubts(
+  variant: Pick<AcmgVariantInput, 'effect' | 'lof' | 'lof_flags' | 'nmd'>,
+): string[] {
   const reasons: string[] = [];
+  if (isStartLoss(variant.effect)) {
+    reasons.push('a lost start codon counts at most Moderate (check the next in-frame start codon)');
+  }
+  if (variant.lof === 'LC') reasons.push('LOFTEE calls it low confidence');
   const flags = (variant.lof_flags ?? '').trim();
   if (flags) reasons.push(`LOFTEE flags it (${flags.replace(/&/g, ', ')})`);
   if ((variant.nmd ?? '').toLowerCase().includes('escap')) reasons.push('it is predicted to escape nonsense-mediated decay');
-  return reasons.length ? reasons.join(' and ') : null;
+  return reasons;
 }
 
 // ClinVar's assertion as the PP5 / BP6 evidence says it: the classification in CoGA's release,

@@ -158,7 +158,8 @@ class GeneInheritanceOut(BaseModel):
 
 
 class GeneDosageSensitivityOut(BaseModel):
-    """ClinGen's dosage sensitivity curation of the gene, as a variant card shows it.
+    """ClinGen's dosage sensitivity curation of the gene, as a variant card shows it and the ACMG
+    dialog reads it for PVS1.
 
     A score is ClinGen's: 3 sufficient evidence, 2 emerging evidence, 1 little evidence, 0 no
     evidence, 30 gene associated with an autosomal recessive phenotype, 40 dosage sensitivity
@@ -257,6 +258,8 @@ class GeneProfileOut(BaseModel):
     source_status: Dict[str, GeneInfoSourceStatusOut] = Field(default_factory=dict)
     external_links: List[GeneExternalLinkOut] = Field(default_factory=list)
     monarch_associations: List[GeneMonarchAssociationOut] = Field(default_factory=list)
+    # None where the gene reference holds no dosage curation of the gene.
+    dosage: Optional[GeneDosageSensitivityOut]
     extra: Dict[str, Any] = Field(default_factory=dict)
     updated_at: Optional[datetime] = None
 
