@@ -84,17 +84,18 @@ const geneProfile = (dosage: GeneDosageSensitivityOut | null) => ({
   extra: { gencc_assertions: [], hpo_terms: [] },
 });
 
+// What each lookup of the dialog answers unless a test says otherwise.
+const answerLookup = (url: string): Promise<{ data: unknown }> => {
+  if (url.includes('/hpo')) return Promise.resolve({ data: [] });
+  if (url.includes('/qc/sample-integrity')) return Promise.resolve({ data: NO_SAMPLE_QC_CHECKS });
+  if (url.includes('/gene-phenotype-score')) return Promise.resolve({ data: NO_PHENOTYPE_SCORE });
+  return Promise.resolve({ data: geneProfile(HAPLOINSUFFICIENT) });
+};
+
 describe('AcmgClassificationModal', () => {
   beforeEach(() => {
     mockedGet.mockReset();
-    mockedGet.mockImplementation((url: string) => {
-      if (url.includes('/hpo')) {
-        return Promise.resolve({ data: [] });
-      }
-      if (url.includes('/qc/sample-integrity')) return Promise.resolve({ data: NO_SAMPLE_QC_CHECKS });
-      if (url.includes('/gene-phenotype-score')) return Promise.resolve({ data: NO_PHENOTYPE_SCORE });
-      return Promise.resolve({ data: geneProfile(HAPLOINSUFFICIENT) });
-    });
+    mockedGet.mockImplementation(answerLookup);
   });
 
   it('offers the criteria another review applied unchecked, and saves one only once confirmed', async () => {
@@ -604,6 +605,89 @@ describe('AcmgClassificationModal', () => {
     await screen.findByRole('link', { name: /PubMed \(gene \+ HPO\)/ });
     // ...and the analyst's edit survived it.
     expect(screen.getByRole('checkbox', { name: /PVS1/ })).not.toBeChecked();
+  });
+
+  // The LOF variant as an analyst classified it (VUS, 2 points) when CoGA suggested PP4 and BS3.
+  // Today it suggests neither, but PVS1 and PM2.
+  const classified = smallVariant({
+    ...variant,
+    review: review({
+      variant_id: variant.id,
+      classification: 'VUS - class 3',
+      tags: ['acmg_class_3', 'acmg_vus_cool'],
+      acmg: {
+        criteria: [
+          { code: 'PM2', strength: 'supporting', accepted: true, evidence: 'Rare.', note: null, pmids: [], auto_suggested: false },
+          { code: 'PP4', strength: 'supporting', accepted: true, evidence: 'Fits.', note: 'Seen in clinic.', pmids: ['12345678'], auto_suggested: true },
+          { code: 'BS3', strength: 'supporting', accepted: false, evidence: 'Assay.', note: null, pmids: [], auto_suggested: true },
+        ],
+        point_total: 2,
+        classification: 'VUS - class 3',
+        vus_tier: 'cool',
+      },
+    }),
+  });
+  const savedPayload = async (onSave: (payload: SmallVariantReviewSavePayload) => Promise<void>) => {
+    await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    return vi.mocked(onSave).mock.calls[0][0];
+  };
+
+  it('marks a reopened classification by what CoGA suggests now, and saves it unchanged otherwise', async () => {
+    const onSave = renderModal(undefined, classified);
+
+    // PVS1 applies today: offered beside the saved classification, never checked for the analyst.
+    const pvs1 = await screen.findByRole('checkbox', { name: /^PVS1/ });
+    await waitFor(() =>
+      expect(within(pvs1.closest('.acmg-criterion') as HTMLElement).getByLabelText('Consider')).toBeInTheDocument(),
+    );
+    expect(pvs1).not.toBeChecked();
+
+    const payload = await savedPayload(onSave);
+    expect(payload.classification).toBe('VUS - class 3');
+    expect(payload.tags).toEqual(['acmg_class_3', 'acmg_vus_cool']);
+    expect(payload.acmg?.point_total).toBe(2);
+    const sent = Object.fromEntries(payload.acmg!.criteria.map((criterion) => [criterion.code, criterion]));
+    expect(payload.acmg!.criteria.filter((criterion) => criterion.accepted).map(({ code }) => code)).toEqual(['PM2', 'PP4']);
+    // Suggested now, not when it was saved; and the reverse, of a checked and of an unchecked one.
+    const [pm2, pp4, bs3] = classified.review!.acmg!.criteria;
+    expect(sent.PM2).toEqual({ ...pm2, auto_suggested: true });
+    expect(sent.PP4).toEqual({ ...pp4, auto_suggested: false });
+    expect(sent.BS3).toEqual({ ...bs3, auto_suggested: false });
+    expect(sent.PVS1).toMatchObject({ accepted: false, auto_suggested: true });
+  });
+
+  // PVS1 rests on the gene profile: until each lookup has loaded, CoGA does not know what it suggests.
+  it('keeps the marks as saved until the lookups have loaded, and refreshes them under an edit', async () => {
+    let resolveProfile: (value: { data: unknown }) => void = () => {};
+    const profile = new Promise<{ data: unknown }>((resolve) => {
+      resolveProfile = resolve;
+    });
+    mockedGet.mockImplementation((url: string) => (url === '/genes/profile' ? profile : answerLookup(url)));
+    const onSave = renderModal(undefined, classified);
+    const marksSent = (call: number) =>
+      Object.fromEntries(
+        vi.mocked(onSave).mock.calls[call][0].acmg!.criteria.map((criterion) => [criterion.code, criterion.auto_suggested]),
+      );
+    const save = screen.getByRole('button', { name: /save classification/i });
+
+    await screen.findByRole('checkbox', { name: /^PP4/ });
+    await userEvent.click(save);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(marksSent(0)).toEqual({ PM2: false, PP4: true, BS3: true });
+
+    // The analyst sets a strength first; the lookup that loads after it changes the marks alone.
+    await userEvent.selectOptions(screen.getByLabelText('PP4 strength'), 'moderate');
+    resolveProfile({ data: geneProfile(HAPLOINSUFFICIENT) });
+    const pvs1 = screen.getByRole('checkbox', { name: /^PVS1/ });
+    await waitFor(() =>
+      expect(within(pvs1.closest('.acmg-criterion') as HTMLElement).getByLabelText('Consider')).toBeInTheDocument(),
+    );
+    expect(pvs1).not.toBeChecked();
+    expect(screen.getByLabelText('PP4 strength')).toHaveValue('moderate');
+    await userEvent.click(save);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(marksSent(1)).toEqual({ PM2: true, PP4: false, BS3: false, PVS1: true });
   });
 
   // A deleted custom tag stays on the reviews that hold it: the dialog lists it, marked,
