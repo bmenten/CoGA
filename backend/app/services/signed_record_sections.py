@@ -11,6 +11,9 @@ of its own:
   which sample of whom, and of which tissue, each result is of (``analysis_members``);
 * ``variant_descriptions`` — each reported variant as the analyst reviewed it, one entry per
   callset or caller that calls it (``signed_record_variants``, REQ-TRACE-007);
+* ``second_hits`` — the reported variants that hit the two copies of one gene, or may, one of them an
+  SV: each pair with its phase and what the phase rests on, and the cut-offs both passed
+  (``signed_record_second_hits``, REQ-DIAG-003);
 * ``unreported_pathogenic`` — each variant the review classifies as class 4 or 5 that is not on the
   report; in a carrier screen, those that put the couple's children at risk
   (``signed_record_unreported``, REQ-TRACE-031);
@@ -83,8 +86,9 @@ every section (a section of one application, that application's families' record
 Adding a section (as the PGT and NIPT results were added):
 
 1. write its model in ``schemas/signed_record.py`` and its builder here (or in a module of its
-   own beside this one, as ``signed_record_variants``, ``signed_record_unreported``,
-   ``signed_record_known_pathogenic``, ``signed_record_findings``, ``signed_record_mito``,
+   own beside this one, as ``signed_record_variants``, ``signed_record_second_hits``,
+   ``signed_record_unreported``, ``signed_record_known_pathogenic``, ``signed_record_findings``,
+   ``signed_record_mito``,
    ``signed_record_nipt`` and ``signed_record_cnipt``), ``async (session, inputs) -> <its model>``, deterministic (lists
    sorted, no clock, no random order), reading what the analysis showed the analyst;
 2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
@@ -142,6 +146,7 @@ from ..schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from ..schemas.signed_record_mito import SnapshotMitochondrial
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from ..schemas.signed_record_searches import SnapshotMarkedSearches
+from ..schemas.signed_record_second_hits import SnapshotSecondHits
 from .clinvar_releases import current_clinvar_release
 from .couple_screen import couple_screen_record
 from .coverage_content import COVERAGE_CONTENT_KEY
@@ -166,6 +171,7 @@ from .signed_record_findings import (
     repeat_expansion_calls,
 )
 from .signed_record_nipt import is_nipt_family, nipt_results
+from .signed_record_second_hits import second_hits
 from .signed_record_unreported import unreported_pathogenic
 from .signed_record_variants import described_genes, variant_descriptions
 from .signout_scope import (
@@ -208,6 +214,10 @@ VARIANT_DESCRIPTIONS = RecordSection(
     "variant_descriptions",
     "Variant descriptions",
     "The reported variants' descriptions could not be read.",
+)
+# Every family's: one without a reported SV beside another reported variant holds no pair.
+SECOND_HITS = RecordSection(
+    "second_hits", "Second hits", "The second hits of the reported variants could not be read."
 )
 # Every family's: what was classified as class 4 or 5 and left off the report.
 UNREPORTED_PATHOGENIC = RecordSection(
@@ -291,6 +301,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     MEMBERS,
     CLINICAL_QUESTION,
     VARIANT_DESCRIPTIONS,
+    SECOND_HITS,
     UNREPORTED_PATHOGENIC,
     MARKED_SEARCHES,
     KNOWN_PATHOGENIC,
@@ -656,6 +667,7 @@ class RecordSections:
     members: SnapshotMembers | Unavailable
     clinical_question: SnapshotClinicalQuestion | Unavailable
     variant_descriptions: SnapshotVariantDescriptions | Unavailable
+    second_hits: SnapshotSecondHits | Unavailable
     unreported_pathogenic: SnapshotUnreportedPathogenic | Unavailable
     marked_searches: SnapshotMarkedSearches | Unavailable
     known_pathogenic: SnapshotKnownPathogenic | Unavailable | None
@@ -735,6 +747,11 @@ async def build_record_sections(
             session, CLINICAL_QUESTION.unavailable, lambda: clinical_question(session, context)
         ),
         variant_descriptions=descriptions,
+        second_hits=await _guarded(
+            session,
+            SECOND_HITS.unavailable,
+            lambda: second_hits(session, context, reported_ids=reported_ids, structural_ids=structural_ids),
+        ),
         unreported_pathogenic=await _guarded(
             session,
             UNREPORTED_PATHOGENIC.unavailable,

@@ -24,8 +24,9 @@ and CNV scorings and a ClinVar value are the review's own models, frozen as the 
 
 The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
 the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
-``signed_record_nipt``, the marked searches in ``signed_record_searches``, the check for ClinVar
-pathogenic variants in ``signed_record_known_pathogenic``; what all of them are built on in
+``signed_record_nipt``, the second hits in ``signed_record_second_hits``, the marked searches in
+``signed_record_searches``, the check for ClinVar pathogenic variants in
+``signed_record_known_pathogenic``; what all of them are built on in
 ``signed_record_base``.
 """
 
@@ -65,6 +66,7 @@ from .signed_record_mito import SnapshotMitochondrial
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .signed_record_qc import SnapshotSampleQc, SnapshotSequencingQc
 from .signed_record_searches import SnapshotMarkedSearches
+from .signed_record_second_hits import SnapshotSecondHits
 from .sv_parents import SvParentOut
 from .variants import ClinvarCogaOut, SvGeneLocationKind
 
@@ -680,6 +682,7 @@ class ReportSnapshotBody(SnapshotModel):
     members: Union[Unavailable, SnapshotMembers]
     clinical_question: Union[Unavailable, SnapshotClinicalQuestion]
     variant_descriptions: Union[Unavailable, SnapshotVariantDescriptions]
+    second_hits: Union[Unavailable, SnapshotSecondHits]
     unreported_pathogenic: Union[Unavailable, SnapshotUnreportedPathogenic]
     marked_searches: Union[Unavailable, SnapshotMarkedSearches]
     # A rare-disease analysis's; null in every other record.

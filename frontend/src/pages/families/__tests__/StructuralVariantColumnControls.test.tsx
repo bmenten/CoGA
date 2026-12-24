@@ -9,7 +9,7 @@ test('offers each column by name, checked as shown, and toggles the one clicked'
   const onToggleColumn = vi.fn();
   render(
     <StructuralVariantColumnControls
-      visible={{ gene: true, read_support: false, remote_chr: true, control_af: false, cytoband: true }}
+      visible={{ gene: true, read_support: false, remote_chr: true, control_af: false, cytoband: true, second_hits: true }}
       onToggleColumn={onToggleColumn}
     />,
   );
@@ -20,6 +20,7 @@ test('offers each column by name, checked as shown, and toggles the one clicked'
   expect(screen.getByLabelText('Remote chr')).toBeChecked();
   expect(screen.getByLabelText('Control AF')).not.toBeChecked();
   expect(screen.getByLabelText('Band')).toBeChecked();
+  expect(screen.getByLabelText('Second hits')).toBeChecked();
 
   fireEvent.click(screen.getByLabelText('Read support'));
   expect(onToggleColumn).toHaveBeenCalledWith('read_support');

@@ -37,6 +37,7 @@ common, the known regions and the reviews.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain
@@ -124,11 +125,14 @@ class SecondHitSv:
     # How many other families in CoGA have the same SV; None where that was not read, as the SV does
     # not count for another reason.
     other_families: int | None = None
+    # The keys of the family's rows that are this SV: the first row's, and those its caller gave it in
+    # another file.
+    rows: frozenset[int | None] = frozenset()
 
     @property
-    def review_ids(self) -> frozenset[str]:
-        """The IDs a review may name the SV by: the place of the row it was made on, which may be
-        another file's."""
+    def variant_ids(self) -> frozenset[str]:
+        """What a review may name it by: the place of its row in each file its caller gave it in, which is
+        also that of any other caller's SV at the same place."""
         return frozenset({self.record.variant_id, *(call.variant_id for call in self.record.relative_calls)})
 
 
@@ -289,7 +293,7 @@ async def _known_or_classed(
         if region.covered * denominator >= numerator
     }
     # A review holds for every caller's SV at its place.
-    asked = sorted(set(chain.from_iterable(sv.review_ids for sv in svs)))
+    asked = sorted(set(chain.from_iterable(sv.variant_ids for sv in svs)))
     own = await get_structural_variant_review_map(
         session, family_uuid=context.family_uuid, scope=context.scope, variant_ids=asked
     )
@@ -297,7 +301,7 @@ async def _known_or_classed(
     classes = [(name, review_class_label(review.classification, review.tags)) for name, review in own.items()]
     classes += [(name, review.out.classification) for name, reviews in others.items() for review in reviews]
     classed = {name for name, label in classes if label in PATHOGENIC_CLASS_LABELS}
-    return known | {sv.record.variant_key for sv in svs if sv.review_ids & classed}
+    return known | {sv.record.variant_key for sv in svs if sv.variant_ids & classed}
 
 
 async def _judged_by_frequency(
@@ -347,6 +351,10 @@ async def read_second_hit_svs(
         [sv for sv in in_view if _carrying_calls(sv.record, shown)], set(chain.from_iterable(carriers))
     )
 
+    rows_of: dict[int | None, set[int | None]] = defaultdict(set)
+    for key, one in one_row.items():
+        rows_of[one.record.variant_key].add(key)
+
     found: dict[str, list[SecondHitSv]] = {}
     for gene, hits in stored.items():
         overlaps: dict[int | None, list[SvGeneOverlapBase]] = {}
@@ -356,7 +364,10 @@ async def read_second_hit_svs(
                 overlaps.setdefault(sv.record.variant_key, []).append(hit.overlap)
         if overlaps:
             found[gene] = [
-                _read_in_gene(one_row[key], in_gene, use=use, carriers=carriers, pedigree=pedigree)
+                replace(
+                    _read_in_gene(one_row[key], in_gene, use=use, carriers=carriers, pedigree=pedigree),
+                    rows=frozenset(rows_of[key]),
+                )
                 for key, in_gene in overlaps.items()
             ]
     passing = {sv.record.variant_key: sv for sv in chain.from_iterable(found.values()) if sv.not_counted is None}

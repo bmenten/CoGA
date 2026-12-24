@@ -13,6 +13,7 @@ const COLUMN_LABELS: Record<string, string> = {
   recurrence: 'In CoGA',
   region_flags: 'Regions',
   gene_location: 'Gene location',
+  second_hits: 'Second hits',
   cytoband: 'Band',
 };
 

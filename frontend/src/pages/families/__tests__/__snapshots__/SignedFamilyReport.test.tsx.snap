@@ -1244,6 +1244,91 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       </p>
     </article>
     <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Second hits
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Two reported variants of one gene, one of them an SV, that lie on different copies of it, or may
+        :
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            GENE1
+          </strong>
+           — 
+          DEL 1:50-500 (GENE1)
+           and 
+          GENE1 c.10A&gt;G
+           
+          <span
+            class="variant-card-chip variant-card-chip--success"
+          >
+            In trans · by segregation
+          </span>
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        The cut-offs both variants of a pair passed:
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            Small variant
+          </strong>
+           — 
+          HIGH or MODERATE
+           impact
+           on the canonical transcript
+          , or SpliceAI at least
+           
+          0.2
+          ; gnomAD frequency at most 
+          0.02
+          , and 
+          0.02
+           in any population; 
+          in at most 1 other family in CoGA
+          ; or (likely) pathogenic in ClinVar, whatever its impact and frequency
+          . In every affected member GQ at least 
+          15
+          , depth at least 
+          6
+          , allele fraction at least 
+          0.18
+           and at least 
+          3
+           ALT reads.
+        </li>
+        <li>
+          <strong>
+            SV
+          </strong>
+           — population frequency below 
+          0.01
+           and
+           
+          in at most 3 other families in CoGA
+          , but for an SV that this analysis’s review puts in class 4 or 5 and a known CNV syndrome; passed by its caller’s own filter, not seen by depth alone, and at least
+           
+          4
+           supporting reads where the caller counts them.
+        </li>
+      </ul>
+    </section>
+    <section
       aria-label="Reported repeat expansions and Paraphase findings"
       class="surface-card report-findings"
     >

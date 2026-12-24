@@ -2,7 +2,8 @@
 
 The small-variant page gives a small variant a badge when a structural variant (SV) overlaps its gene:
 the cross-type "second hit". It lists a small variant and an SV as a compound-het pair, offers an "Also hit
-by an SV" filter and gives each SV a trans / cis verdict. What lab users see (the badge, the pair, which SVs
+by an SV" filter and gives each SV a trans / cis verdict. The SV page names the same pairs from the SV's side,
+and the signed record holds those of the reported variants. What lab users see (the badge, the pair, which SVs
 count, the filter, the phase rules and their limits) is in the in-app reference [`frontend/src/content/docs/sv-second-hit.md`](../frontend/src/content/docs/sv-second-hit.md)
 (shown at `/docs/reference/sv-second-hit`). That page is the canonical home of the rules; this note covers
 the implementation.
@@ -114,8 +115,42 @@ it pairs with, their phase, and the parent the SV comes from.
   (reason `svs-not-read`).
 - **New genes.** The list of newly linked genes ([clinical-traceability.md](clinical-traceability.md)) reads
   the same function and names the families whose SVs could not be read.
-- **Review.** The pair has none: the small variant and the SV each keep their own, and the signed analysis
-  freezes the two apart.
+- **Review.** The pair has none: the small variant and the SV each keep their own.
+
+## From the SV's side
+
+`sv_second_hit_pairs.py` reads the second hits of an SV, once for the SV page, its ranking, its CSV and the
+signed record (`read_sv_pairs`):
+
+- **Small variants.** Those that pass the cut-offs of the *Compound het* preset, one definition in
+  `second_hit_small_variants.py`, which a test holds to the preset. They pair by `small_variant_sv_pairs`, so
+  the same two variants pair on both pages. A search on the small-variant page can use other cut-offs, and then
+  lists other pairs.
+- **Other SVs.** Two SVs that count in one gene pair by the same conditions (`structural_variant_pairs`): every
+  affected person has both, no unaffected person has both, no single copy, not in cis. An SV inside a deletion
+  is read by its place, as a small variant is. A breakend is read at both places it joins, as its record can
+  name the one outside the gene.
+- **One SV found by two callers** is one hit and no pair with itself (`_is_one_sv`): the rule of
+  `sv_cohort_recurrence`, 80 % overlap or breakpoints within 1 kb. The two callers may name it differently: a
+  breakend is held against any other type by its two breakpoints, an insertion against a duplication of a like
+  length.
+
+What each place does with them:
+
+- **Page and CSV.** `attach_page_second_hits` reads the genes of the page's SVs only and gives each row
+  `second_hit_genes`: empty for an SV without one, null when they could not be read, with
+  `sv_second_hit_unavailable` on the page. The CSV column *Second hits* then says *not read*. The genome track
+  reads none.
+- **Ranking.** `_prioritized_structural_variants_page` reads every gene once. An SV with a second hit weighs as
+  compound heterozygous, whatever the phase, as the small variant of the pair does.
+- **Signed record.** `signed_record_second_hits.py` makes the section `second_hits`
+  ([clinical-traceability.md](clinical-traceability.md)). It reads no review of another family or analysis, which
+  not every reader may open: only this analysis's own class lets a common SV count there.
+- **Links.** A link to a partner names the analysis whose SVs the list holds (`listedAnalysis`), also where the
+  page names none, as the family can hold small variants of another analysis too.
+
+A sign-out reads the index inside its own transaction. `store_sv_gene_index` commits only outside a savepoint, so
+an index built during a sign-out is kept or dropped with it and the sign-out's locks hold.
 
 ## Phase
 

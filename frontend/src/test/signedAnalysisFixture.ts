@@ -654,6 +654,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'members'
   | 'clinical_question'
   | 'variant_descriptions'
+  | 'second_hits'
   | 'unreported_pathogenic'
   | 'marked_searches'
   | 'known_pathogenic'
@@ -671,6 +672,7 @@ export const SIGNED_ANALYSIS: Pick<
   members: SIGNED_MEMBERS,
   clinical_question: SIGNED_QUESTION,
   variant_descriptions: SIGNED_VARIANT_DESCRIPTIONS,
+  second_hits: { cut_offs: null, pairs: [] },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
   known_pathogenic: null,

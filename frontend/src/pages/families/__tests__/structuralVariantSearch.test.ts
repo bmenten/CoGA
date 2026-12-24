@@ -107,6 +107,39 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
   });
 });
 
+// The analysis whose SVs the list holds, which a link to a small variant of theirs names: the family can hold
+// small variants of a second analysis, which the small-variant page would open on instead.
+describe('listedAnalysis', () => {
+  const record = (small: string[], structural: string[], registered_at: string) => ({
+    sources: { small_variants: small, structural_variants: structural },
+    registered_at,
+  });
+  const LONG_READ = record(['clair3'], ['sniffles'], '2026-11-01T10:00:00');
+  const listed = (package_imports: Record<string, unknown>, locationSearch = '?gene=BRCA1') => {
+    const metadata = { analyses: Object.keys(package_imports), package_imports };
+    const withAnalyses = { ...(family as object), metadata } as never;
+    const { result } = renderHook(() =>
+      useStructuralVariantSearchState({
+        family: withAnalyses,
+        locationSearch,
+        navigate: () => {},
+      }),
+    );
+    return [result.current.analysis, result.current.listedAnalysis];
+  };
+
+  it('is the only analysis with SVs, which the page itself does not name', () => {
+    const screening = record(['carrier'], [], '2026-11-02T10:00:00');
+    expect(listed({ long_read_wgs: LONG_READ, expanded_carrier_screening: screening })).toEqual([null, 'long_read_wgs']);
+  });
+
+  it('is the one the page reads where several have SVs, and none in a family without an analysis', () => {
+    const both = { long_read_wgs: LONG_READ, short_read_wgs: record(['dragen'], ['manta'], '2026-11-02T10:00:00') };
+    expect(listed(both, '?analysis=long_read_wgs')).toEqual(['long_read_wgs', 'long_read_wgs']);
+    expect(listed({})).toEqual([null, null]);
+  });
+});
+
 // Every preset asks for a rare SV: below 1% in the population, in at most 3 other families of CoGA.
 describe('the SV presets', () => {
   it.each(['dominant', 'recessive', 'any_affected', 'mendeliome'] as const)(

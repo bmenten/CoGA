@@ -284,12 +284,12 @@ async def _report_snapshot(
         if include_package_source_changes
         else []
     )
-    # What the analysis looked at: the members it read, each reported variant's description,
-    # the class 4 and 5 variants that are not reported, the searches marked for it, the ClinVar
-    # pathogenic variants a rare-disease analysis holds, the gene-panel versions its searches applied,
-    # the reference-data releases, the family's repeat expansions and Paraphase results, what each
-    # coverage track holds, what a carrier screen's couple carries together, a PGT family's embryo
-    # calls and a monogenic NIPT family's NIPT results
+    # What the analysis looked at: the members it read, each reported variant's description, which
+    # of them are each other's second hit, the class 4 and 5 variants that are not reported, the
+    # searches marked for it, the ClinVar pathogenic variants a rare-disease analysis holds, the
+    # gene-panel versions its searches applied, the reference-data releases, the family's repeat
+    # expansions and Paraphase results, what each coverage track holds, what a carrier screen's couple
+    # carries together, a PGT family's embryo calls and a monogenic NIPT family's NIPT results
     # (signed_record_sections, one key each).
     sections = await build_record_sections(
         session,
@@ -362,6 +362,7 @@ async def _report_snapshot(
         members=sections.members,
         clinical_question=sections.clinical_question,
         variant_descriptions=sections.variant_descriptions,
+        second_hits=sections.second_hits,
         unreported_pathogenic=sections.unreported_pathogenic,
         marked_searches=sections.marked_searches,
         known_pathogenic=sections.known_pathogenic,

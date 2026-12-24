@@ -215,7 +215,16 @@ Een small variant en een SV die telt vormen ook samen een **paar** (`small_varia
 - een paar in cis valt weg, net als een heterozygote call in de deletie, een SV die de small variant zelf is en de ene kopie van een man op X of Y;
 - een onbekende fase staat er als *Not resolved by reads or segregation*: de twee kunnen dan op één kopie liggen.
 
-De SV hoort bij het gen dat de kaart van de small variant noemt. Een variant zonder paar houdt haar markering. Het paar heeft geen eigen beoordeling: de small variant en de SV houden elk de hunne, en het ondertekende record bevat ze apart.
+De SV hoort bij het gen dat de kaart van de small variant noemt. Een variant zonder paar houdt haar markering. Het paar heeft geen eigen beoordeling: de small variant en de SV houden elk de hunne.
+
+De **SV-pagina** toont hetzelfde vanaf de kant van de SV (`sv_second_hit_pairs.py`). Een SV die telt, krijgt op haar kaart een regel *Second hit in BRCA2* en in de tabel en de CSV een kolom *Second hits*. Daar staat wat de andere kopie van het gen raakt, of kan raken, elk met zijn fase en een link:
+
+- de small variants die de grenzen van het preset *Compound het* halen. Die grenzen liggen hier vast (`second_hit_small_variants.py`), wat het filter op de pagina van de small variants ook zegt;
+- elke andere SV die in dat gen telt, volgens dezelfde regels: elke aangedane persoon heeft beide SV's, geen niet-aangedane persoon heeft beide, en ze liggen niet in cis. Eén SV die twee callers vonden, is nooit haar eigen tweede hit, ook niet als de callers ze een ander type geven.
+
+Drie namen staan er meteen, die in trans eerst; de rest gaat open met een klik op het aantal. Kan CoGA de tweede hits niet lezen, dan zegt de pagina dat, en tabel en CSV zeggen *not read*.
+
+Zijn beide varianten van een paar met een SV gerapporteerd, dan houdt het ondertekende record het paar, met zijn fase en de grenzen (`second_hits`, hoofdstuk 11).
 
 Een deletie is een `DEL` (ook `DEL:ME`), een `LOSS` of `CNV_LOSS`, of een `CNV`, tenzij het opgeslagen kopieaantal van haar dragers geen verlies toont; de rangschikking van de SV's leest een deletie op dezelfde manier (hoofdstuk 12). Per familie houdt CoGA een index bij van de genen waarover haar SV's liggen. Elke wijziging aan de SV's van een familie (een import, een upload voor één sample, een verwijdering) verandert een versie in ClickHouse (`SV/family_data_version`). Is die veranderd, of is de genreferentie opnieuw geladen, dan bouwt CoGA de index bij de volgende opening van de pagina opnieuw op. De volledige regels staan in de app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) en in `docs/snv-sv-compound-het.md`.
 
@@ -238,7 +247,7 @@ Het resultaat staat **per gen**, zoals een paar: elk gen is één resultaat, met
 
 Het ingebouwde preset *Expanded carrier screening* zet de keuze aan, samen met het genpanel *BeGECS v3* (het panel met die naam in CoGA, in zijn huidige versie; zonder zo'n panel leest de screening elk gen), een populatiefrequentie onder 5% (ook popmax), impact HIGH of MODERATE, hoogstens 1 andere familie met het allel in dezelfde callset, en ClinVar pathogeen of waarschijnlijk pathogeen als uitzondering op de impact-, de frequentie- en de terugkeergrens. Zo blijft een founder-variant staan die in een populatie boven 5% ligt, net als een pathogene synonieme of splice-regionvariant. ClinVar benigne en waarschijnlijk benigne laat het preset weg: zo'n variant maakt een gen nooit tot een gen waarin beide partners een variant dragen. Zonder impactfilter bevat een long-read-genoom honderdduizenden varianten onder die grens: de zoekopdracht stopt dan aan haar kandidatengrens lang vóór chrX, en de X-gebonden regel ziet de varianten van de partners nooit.
 
-**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de tweede hit in `sv_second_hit_partners.py` (welke SV telt), `sv_second_hit_phase.py` (de fase en de markering), `small_variant_sv_pairs.py` (de paren met een SV) en `sv_gene_index_service.py` (de index); het label in `one_of_two_alleles.py`, `gene_inheritance_fit.py` en `OneOfTwoAlleles.tsx`; de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` en `SmallVariantGroupCards.tsx`.
+**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de tweede hit in `sv_second_hit_partners.py` (welke SV telt), `sv_second_hit_phase.py` (de fase en de markering), `small_variant_sv_pairs.py` (de paren met een SV), `sv_second_hit_pairs.py` en `SvSecondHits.tsx` (de tweede hits van een SV) en `sv_gene_index_service.py` (de index); het label in `one_of_two_alleles.py`, `gene_inheritance_fit.py` en `OneOfTwoAlleles.tsx`; de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` en `SmallVariantGroupCards.tsx`.
 
 ## Deel A — Structurele varianten
 

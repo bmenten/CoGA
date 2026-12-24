@@ -542,6 +542,13 @@ describe('FamilyStructuralVariantsPage', () => {
       );
     });
 
+    it('says that the second hits could not be read, and never shows it as none', async () => {
+      renderWithSearch({ sv_second_hit_unavailable: true });
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The second hits could not be read: no SV here names one, and the ranking counts none.',
+      );
+    });
+
     it('shows no notice for a complete search', async () => {
       renderWithSearch({});
       await waitFor(() => expect(screen.getByText(factText('Showing 1'))).toBeInTheDocument());

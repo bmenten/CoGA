@@ -253,6 +253,47 @@ class SvGeneOverlapBase(BaseModel):
     within_transcript: bool
 
 
+class SvSecondHitPartnerBase(BaseModel):
+    """A variant of the family that hits the other copy of an SV's gene, or may
+    (``sv_second_hit_pairs``)."""
+
+    variant_id: str
+    chr: str
+    start: int
+    end: int
+    # As the pairs of a compound-het gene (`CompoundHetSvPairOut`): "only_copy" says that one of the
+    # two lies inside the other, a deletion, and is on the only copy it leaves. Two on one copy (cis)
+    # are no second hit, and never appear here.
+    phase: Literal["trans", "unknown"]
+    phase_evidence: Optional[Literal["only_copy", "read", "segregation"]]
+
+
+class SvSmallVariantPartnerOut(SvSecondHitPartnerBase):
+    """A small variant that passes the cut-offs of the *Compound het* preset."""
+
+    # Of the transcript its card names.
+    hgvsc: Optional[str]
+    hgvsp: Optional[str]
+
+
+class SvStructuralPartnerOut(SvSecondHitPartnerBase):
+    """Another SV that counts as a second hit (``sv_second_hit_partners``)."""
+
+    source: Optional[str]
+    sv_type: str
+    copy_change: Optional[CopyChange]
+    overlap: SvGeneOverlapBase
+
+
+class SvSecondHitGeneOut(BaseModel):
+    """A gene an SV hits on one copy, with the variants that hit the other, or may: one or more, those
+    in trans first."""
+
+    gene: str
+    small_variants: List[SvSmallVariantPartnerOut]
+    structural_variants: List[SvStructuralPartnerOut]
+
+
 # The ClinGen dosage curation the SV gene ranking reads for a gene, and how it reads the gene's
 # diseases (``sv_gene_ranking``).
 SvRankedDosage = Literal["haploinsufficiency", "triplosensitivity"]
@@ -499,6 +540,10 @@ class VariantOut(ApiDocumentModel):
     # (`structural_variant_inheritance.structural_parents`). Empty for any other SV, one no child
     # with a parent in the family carries, a small variant, and on a track.
     sv_parents: List[SvParentOut] = Field(default_factory=list)
+    # Structural variants on the family's SV page and in its export: the genes it hits on one copy in
+    # which another variant hits the other, or may, by the gene's symbol. None for a small variant, on a
+    # track, and where they could not be read (``VariantPage.sv_second_hit_unavailable``).
+    second_hit_genes: Optional[List[SvSecondHitGeneOut]] = None
 
 
 class CompoundHetPairOut(BaseModel):
@@ -673,7 +718,8 @@ class VariantPage(BaseModel):
     # The grouped results: compound-het genes, or an expanded carrier screen's genes.
     variant_groups: List[SmallVariantResultGroupOut] = Field(default_factory=list)
     # True when the family's structural variants could not be read: the page has no second-hit badge
-    # and lacks the pairs of a small variant and an SV.
+    # and lacks the pairs of a small variant and an SV. On the SV page, when the second hits of its SVs
+    # could not be read: no SV names one, and a ranking weighs none.
     sv_second_hit_unavailable: bool = False
     # What the filter "Also hit by an SV" read; None for a search without it.
     sv_second_hit_filter: Optional[SvSecondHitFilterOut] = None

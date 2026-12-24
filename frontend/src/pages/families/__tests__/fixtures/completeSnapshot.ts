@@ -132,6 +132,33 @@ const REVIEW = {
 // carries the PGT, NIPT and conventional NIPT results, which no real record holds at once).
 export const COMPLETE_SNAPSHOT: ReportSnapshot = {
   ...SIGNED_ANALYSIS,
+  second_hits: {
+    cut_offs: {
+      small_variants: {
+        impacts: ['HIGH', 'MODERATE'],
+        canonical_transcript_only: true,
+        min_spliceai: 0.2,
+        max_gnomad_af: 0.02,
+        max_gnomad_popmax_af: 0.02,
+        max_other_families: 1,
+        clinvar_pathogenic_passes: true,
+        min_genotype_quality: 15,
+        min_depth: 6,
+        min_allele_fraction: 0.18,
+        min_alt_reads: 3,
+      },
+      structural_variants: { population_af_below: 0.01, max_other_families: 3, min_supporting_reads: 4 },
+    },
+    pairs: [
+      {
+        gene: 'GENE1',
+        variant: { kind: 'structural_variant', variant_id: '1-50-500-DEL', name: 'DEL 1:50-500 (GENE1)' },
+        partner: { kind: 'small_variant', variant_id: '1-100-A-G', name: 'GENE1 c.10A>G' },
+        phase: 'trans',
+        phase_evidence: 'segregation',
+      },
+    ],
+  },
   unreported_pathogenic: {
     variants: [
       { kind: 'small_variant', variant_id: '2-200-C-T', name: 'GENE2 c.20C>T', class_shown: 'Pathogenic - class 5' },

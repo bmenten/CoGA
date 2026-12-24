@@ -11,6 +11,7 @@ import SignedVersionChanges from './SignedVersionChanges';
 import { describeAmendment } from './amendment';
 import SignedKnownPathogenicSection from './SignedKnownPathogenicSection';
 import SignedSearchesSection from './SignedSearchesSection';
+import SignedSecondHitsSection from './SignedSecondHitsSection';
 import SignedUnreportedSection from './SignedUnreportedSection';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { plural } from '../../lib/countOf';
@@ -633,6 +634,8 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
               <p className="report-paragraph">No variants were tagged for reporting in this version.</p>
             </section>
           ) : null}
+
+          <SignedSecondHitsSection record={record} version={version} />
 
           <ReportedFindings
             findings={record.findingReviews.reviews.map(signedReportedFinding).filter((finding) => finding !== null)}

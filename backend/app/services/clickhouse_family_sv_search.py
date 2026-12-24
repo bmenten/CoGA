@@ -15,8 +15,9 @@ from .sv_copy_change import copy_change
 from .sv_gene_location import fetch_sv_gene_locations, kept_over_exons
 from .sv_parent_evidence import with_parent_calls
 from .sv_prioritization import read_sv_genes, score_structural_variant
+from .sv_second_hit_pairs import attach_second_hits, read_second_hits_by_row
 from .variant_list_sort import structural_variant_order_by
-from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy, priority_order_key
+from .variant_prioritization import MODE_COMPOUND_HET, RANK_BY_COMBINED_SCORE, RankBy, priority_order_key
 from .structural_variant_review_pg import list_matching_structural_variant_review_ids
 from .clickhouse_variant_records import PanelFilterConstraints, StructuralVariantRecord
 from .clickhouse_variant_queries import _append_limit_offset
@@ -298,6 +299,9 @@ async def _prioritized_structural_variants_page(
     )
 
     frequencies = await _structural_rank_frequencies(context, filtered)
+    # An SV with a second hit weighs as compound het, as a small variant in a pair does. Where they
+    # cannot be read, the page says so.
+    second_hits = await read_second_hits_by_row(session, context, genes=None)
 
     scored_records: list[tuple[StructuralVariantRecord, VariantPriorityOut]] = []
     for record, (control_af, population_af) in zip(filtered, frequencies, strict=True):
@@ -326,7 +330,10 @@ async def _prioritized_structural_variants_page(
             location=sv_genes.located(record.variant_id, change),
             control_af=control_af,
             population_af=population_af,
-            segregation_modes=structural_segregation_modes(record, pedigree),
+            segregation_modes=[
+                *structural_segregation_modes(record, pedigree),
+                *([MODE_COMPOUND_HET] if record.variant_key in (second_hits or {}) else []),
+            ],
             segregation_evaluated=segregation_evaluated,
             phenotype_score=phenotype_value,
         )
@@ -397,4 +404,7 @@ async def _prioritized_structural_variants_page(
         candidate_limit=ranked_window if capped else None,
         variants=variants,
         summary=summary,
+        sv_second_hit_unavailable=attach_second_hits(
+            [record for record, _priority in page_items], variants, second_hits
+        ),
     )

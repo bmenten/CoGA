@@ -130,6 +130,14 @@ of its breakpoints lies in an exon. On an assembly without transcripts it leaves
 **Phenotype** column (Needlr's OMIM or GenCC phenotype and its HPO terms) is off when the page opens, as
 its long lines widen the table; tick it under *Columns* to show it.
 
+**Second hits**, a column of the table and a line of the card (*Second hit in BRCA2*), names what hits the
+other copy of a gene the SV damages, or may: the small variants that pass the cut-offs of the *Compound het*
+preset, and any other SV that counts as a second hit. Each has its phase (*In trans · by segregation*, or *Not
+resolved by reads or segregation*) and a link that opens it in a new tab. Three are named; the number behind
+them opens the rest. The CSV has the column *Second hits*. When they could not be read, the page says so and
+the table says *not read*. Which SVs count, and the cut-offs, are in the
+[second-hit reference](/docs/reference/sv-second-hit).
+
 The classification under **Review** keeps an SV by the class its review shows, as on the small-variant
 page. A class word typed as the classification (*VUS*) gives its class; otherwise the review's class tag
 gives it, the most severe of two; otherwise the classification as typed. A CNV classification counts

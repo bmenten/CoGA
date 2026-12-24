@@ -31,25 +31,15 @@ import {
 import { geneDiseaseStateOf } from './variantCardList';
 import { GeneCurationLine, GeneDiseaseSummaryLine } from './VariantGeneDiseases';
 import { niptRecessiveGeneView } from './NiptRecessiveGeneView';
-import { structuralTypeLabel } from './reportNarrative';
 import { listInWords, namedVariants, type GroupView, type MemberView } from './smallVariantGroupView';
-import { svGeneExonText } from './svGeneLocation';
+import SecondHitPhaseChip from './SecondHitPhaseChip';
+import { svInGeneText } from './svGeneLocation';
 
 interface SmallVariantGroupCardsProps extends SmallVariantCardListProps {
   groups: SmallVariantResultGroup[];
   // How a group lists its variants: each as its full card, or as the rows of a table.
   memberView: MemberView;
 }
-
-// Read-backed phasing sees both alts on opposite haplotypes; segregation traces one hit
-// to each parent; a small variant called homozygous inside a deletion has no other copy. Say
-// which, and claim none when the payload does not.
-const transPhaseLabel = (evidence: CompoundHetSv['pairs'][number]['phase_evidence']): string => {
-  if (evidence === 'only_copy') return 'Only copy: the other copy is deleted';
-  if (evidence === 'read') return 'In trans · read-backed';
-  if (evidence === 'segregation') return 'In trans · by segregation';
-  return 'In trans';
-};
 
 const roleOf = (sample: string, members: FamilyMember[]) =>
   members.find((member) => member.sample_id === sample)?.role;
@@ -63,22 +53,10 @@ const personName = (samples: string[], members: FamilyMember[]) =>
     })
     .join(' + ') || 'Unnamed';
 
-// What the reads or the family's genotypes say of a pair, with a small variant or with an SV. A
-// cis pair never reaches the client: it is dropped as a candidate.
-const PairPhase = ({ phase, phase_evidence: evidence }: Pick<CompoundHetSv['pairs'][number], 'phase' | 'phase_evidence'>) =>
-  phase === 'trans' ? (
-    <span className="variant-card-chip variant-card-chip--success">{transPhaseLabel(evidence)}</span>
-  ) : (
-    <span className="variant-card-chip variant-card-chip--neutral">Not resolved by reads or segregation</span>
-  );
-
 // The gene's SV at `index`, as its lines name it: "deletion of exons 3–5 of 27", "inversion in intron 4
 // of 26", with its place where the gene has several ("(SV 2)").
-const svName = (svs: CompoundHetSv[], index: number) => {
-  const { sv_type: type, copy_change: copyChange, overlap } = svs[index];
-  const where = overlap.whole_transcript ? 'the whole gene' : svGeneExonText(overlap);
-  return `${structuralTypeLabel(type)} ${copyChange ? 'of' : 'in'} ${where}${svs.length > 1 ? ` (SV ${index + 1})` : ''}`;
-};
+const svName = (svs: CompoundHetSv[], index: number) =>
+  `${svInGeneText(svs[index])}${svs.length > 1 ? ` (SV ${index + 1})` : ''}`;
 
 // A pair of a gene, as its line names it: "Variants 1 + 3" over cards, the two changes in a table.
 const pairName = (variants: SmallVariant[], pair: CompoundHetPair, memberView: MemberView) => {
@@ -148,7 +126,7 @@ function PairLine({
   return (
     <div className="variant-group-pair">
       <span className="variant-group-pair-name">{pairName(group.variants, pair, memberView)}</span>
-      <PairPhase {...pair} />
+      <SecondHitPhaseChip {...pair} />
       {review ? (
         <>
           {/* The curator's own call, apart from what the reads or the parents say. */}
@@ -288,7 +266,7 @@ function CompoundHetLines({
           sv.pairs.map((pair) => (
             <div key={`${sv.source}:${sv.sv_id}:${pair.variant_id}`} className="variant-group-pair">
               <span className="variant-group-pair-name">{svPairName(group, index, pair.variant_id, memberView)}</span>
-              <PairPhase {...pair} />
+              <SecondHitPhaseChip {...pair} />
             </div>
           )),
         )}

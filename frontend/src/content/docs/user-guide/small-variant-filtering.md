@@ -458,7 +458,8 @@ A small variant whose gene an SV overlaps carries an **SV badge** (for example `
 with its own phase.
 
 When an SV counts and the family's genotypes allow it, the inheritance models *Compound heterozygous*,
-*Recessive* and *All, compound het grouped* list the two as a pair in the gene's frame.
+*Recessive* and *All, compound het grouped* list the two as a pair in the gene's frame. The structural-variant
+page names the small variant on the SV ([Specialised analyses](#specialised-analyses)).
 
 The badge is grey, with **not counted**, when no SV can be a second hit, and its explanation says why.
 An SV counts when it damages the gene in an affected person and is:

@@ -270,6 +270,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   tags, note and frozen evidence;
 - the reviews of repeat loci and Paraphase regions that carry a classification or the **Report** tag,
   each with the calls it froze;
+- the pairs of reported variants that hit the two copies of one gene, or may, one of them an SV: each
+  with its phase, what the phase rests on and the cut-offs both passed;
 - the class 4 and 5 variants that are not on the report;
 - the **searches marked** for the analysis (*Marked searches*, below), as they read at the sign-out;
 - for a rare-disease analysis, the check for **ClinVar pathogenic variants** (below): what was read, each
@@ -797,6 +799,8 @@ It shows what the record holds (section 4):
   partner, the gene, the phase, the pair's tags and classification, and its note);
 - each reported structural variant or CNV, with its description, classification and ClinGen CNV
   criteria;
+- the pairs of reported variants with an SV in one gene (*Second hits*), each with its phase, and the
+  cut-offs, or that there was none to look for;
 - the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);
 - the searches that were marked for the analysis (*Marked searches*), each with its filters, what it
   returned and what it read, or *No search was marked for this analysis.*;

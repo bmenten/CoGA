@@ -35,6 +35,7 @@ import { svHeadingGenes, svReportedAsGene } from './svGeneLocation';
 import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import SvKnownCnvRegions from './SvKnownCnvRegions';
+import SvSecondHits from './SvSecondHits';
 import VariantPriorityBlock, { shownScore } from './VariantPriorityBlock';
 import { VariantScoreBadge } from './VariantScoreCell';
 import { GeneCurationLine, GeneDiseaseSummaryLine, VariantGeneDiseases } from './VariantGeneDiseases';
@@ -48,6 +49,8 @@ interface StructuralVariantCardsProps {
   assemblyName?: string;
   assemblyVersion?: string;
   linkSearch: string;
+  // The analysis whose SVs the list holds, which the links to their second hits name.
+  listedAnalysis: string | null;
   members: StructuralVariantFamilyMember[];
   projectId?: string;
   variants: StructuralVariant[];
@@ -226,6 +229,7 @@ function StructuralVariantCard({
   assemblyName,
   assemblyVersion,
   linkSearch,
+  listedAnalysis,
   members,
   projectId,
   reviewIsPending = false,
@@ -390,6 +394,12 @@ function StructuralVariantCard({
           {location ? (
             <SvGeneSummaryLine variant={variant} location={location} onShowAll={() => onShowGenes(variant)} />
           ) : null}
+          <SvSecondHits
+            genes={variant.second_hit_genes}
+            familyId={familyId}
+            projectId={projectId}
+            analysis={listedAnalysis}
+          />
           {/* The known microdeletion and microduplication regions its loss or gain matches. */}
           <SvKnownCnvRegions
             regions={variant.known_cnv_regions}

@@ -17,6 +17,7 @@ from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .one_of_two_alleles import attach_one_of_two_alleles
 from .sv_parent_evidence import with_parent_calls
+from .sv_second_hit_pairs import attach_page_second_hits
 from .sv_second_hit_partners import SecondHitReading, read_search_second_hits, resolve_sv_hit_genes
 from .variant_list_sort import ListSort, SmallVariantSortColumn
 from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
@@ -579,7 +580,12 @@ async def _listed_structural_variants_page(
             pedigree=pedigree,
             rarity=rarity,
         )
-        return VariantPage(total=total, variants=variants, summary=summary)
+        return VariantPage(
+            total=total,
+            variants=variants,
+            summary=summary,
+            sv_second_hit_unavailable=await attach_page_second_hits(session, context, page_records, variants),
+        )
 
     candidates = await _structural_candidates(
         session,
@@ -621,4 +627,8 @@ async def _listed_structural_variants_page(
         candidate_limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP if total_is_estimated else None,
         variants=variants,
         summary=None if track_mode else summary,
+        # A track shows none.
+        sv_second_hit_unavailable=(
+            not track_mode and await attach_page_second_hits(session, context, page_records, variants)
+        ),
     )

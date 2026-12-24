@@ -226,6 +226,17 @@ describe('SignedFamilyReport', () => {
     expect(screen.queryByRole('heading', { name: 'ClinVar pathogenic variants' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    [{ ...COMPLETE_SNAPSHOT.second_hits, pairs: [] }, 'that lie on different copies of it, or may: none.'],
+    [
+      { cut_offs: null, pairs: [] },
+      'Not looked for: the report holds no SV beside another variant, or the family has no affected member.',
+    ],
+    [{ unavailable: 'ClickHouse did not answer' }, 'could not be read when version 2 was signed (ClickHouse did not answer).'],
+  ])('shows the second hits of the reported variants', async (second_hits, words) => {
+    expect(await signedSection({ second_hits }, 'Second hits')).toHaveTextContent(words);
+  });
+
   describe('a version that amends an earlier one', () => {
     const [LIKELY, UNCERTAIN] = COMPLETE_SNAPSHOT.reported_variants;
     const AMENDMENT = {

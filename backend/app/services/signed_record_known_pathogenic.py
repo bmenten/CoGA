@@ -354,7 +354,7 @@ async def _second_hits(
     pedigree = _family_pedigree(context)
 
     def on_the_other_copy(single: _Found, sv: SecondHitSv) -> bool:
-        if not sv.damages_gene or (sv.not_counted is not None and reviewed_svs.isdisjoint(sv.review_ids)):
+        if not sv.damages_gene or (sv.not_counted is not None and reviewed_svs.isdisjoint(sv.variant_ids)):
             return False
         record = single.record
         site = SmallVariantSite(

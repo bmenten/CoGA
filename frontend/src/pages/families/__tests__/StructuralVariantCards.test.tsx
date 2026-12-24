@@ -89,6 +89,7 @@ const renderCards = (
       familyId="F1"
       projectId="P1"
       linkSearch=""
+      listedAnalysis={null}
       members={[]}
       variants={[variant]}
       tags={[]}
@@ -542,6 +543,35 @@ describe('StructuralVariantCards anatomy', () => {
     ts_score: null,
     covered,
     ...fields,
+  });
+
+  it('names the variant on the other copy of its gene under the heading, linked to its list', () => {
+    const { container } = renderCards({
+      listedAnalysis: 'long_read_wgs',
+      variants: [
+        {
+          ...variant,
+          second_hit_genes: [
+            {
+              gene: 'ITGB6',
+              small_variants: [
+                {
+                  variant_id: '2-160120400-C-T', chr: '2', start: 160120400, end: 160120400, hgvsc: 'NM_1.2:c.5C>T',
+                  hgvsp: null, phase: 'unknown', phase_evidence: null,
+                },
+              ],
+              structural_variants: [],
+            },
+          ],
+        },
+      ],
+    });
+    const line = within(theCard(container)).getByText('Second hit in ITGB6').parentElement as HTMLElement;
+    expect(line).toHaveTextContent('Second hit in ITGB6c.5C>T Not resolved by reads or segregation');
+    expect(within(line).getByRole('link')).toHaveAttribute(
+      'href',
+      '/families/F1/small-variants?locus=2%3A160120400-160120400&analysis=long_read_wgs&project_id=P1',
+    );
   });
 
   it('names the known CNV regions its loss matches, each with how much of it the SV covers', () => {

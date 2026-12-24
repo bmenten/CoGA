@@ -812,6 +812,9 @@ export const useStructuralVariantSearchState = ({
     handleSearch: search.handleApply,
     draftLocationProblem: search.draftLocationProblem,
     linkSearch,
+    // The analysis whose SVs the list holds, also where it is the family's only one with SVs: their second
+    // hits are its own small variants, and the family can hold small variants of another analysis too.
+    listedAnalysis: analysis ?? analyses[0] ?? null,
     orderedMembers,
     page,
     removeActiveFilterChip,
