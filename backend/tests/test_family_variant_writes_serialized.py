@@ -87,6 +87,8 @@ from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 _FAMILY = "family-uuid"
 _SAMPLES = {"PROBAND": "uuid-proband", "MOTHER": "uuid-mother", "FATHER": "uuid-father"}
+# As a writer names its samples to the lock: each one's ID, by its uuid.
+_SAMPLE_IDS = {uuid: name for name, uuid in _SAMPLES.items()}
 _DEL = "1-30000-31000-DEL---"
 # The golden trio's NeedlR deletion, by the id its coordinates give it.
 _NEEDLR = "1-7000-12000-DEL---"
@@ -132,7 +134,7 @@ class _Postgres:
     each transaction's end and each storage call made."""
 
     def __init__(self) -> None:
-        self.samples: dict[str, set[str]] = {_FAMILY: set(_SAMPLES.values())}
+        self.samples: dict[str, dict[str, str]] = {_FAMILY: dict(_SAMPLE_IDS)}
         self._locks: dict[str, asyncio.Lock] = {}
         self.shared: dict[str, int] = {}
         self.log: list[tuple[str, ...]] = []
@@ -204,12 +206,13 @@ class _Session:
             self.postgres.log.append((self.name, "lock", key))
             return _Result()
         if "FROM families f" in sql and "family_uuid" in params:
-            # Which of the named samples the family still has; no row without the family.
+            # Which of the named samples the family still has, each with its ID; no row without
+            # the family.
             stored = self.postgres.samples.get(str(params["family_uuid"]))
             if stored is None:
                 return _Result()
             named = [str(value) for value in params.get("sample_uuids") or []]
-            return _Result([(value,) for value in named if value in stored] or [(None,)])
+            return _Result([(value, stored[value]) for value in named if value in stored] or [(None, None)])
         if "FROM families WHERE family_id" in sql:
             return _Result([(_FAMILY,)])
         if sql.startswith("DELETE FROM repeat_expansions") and "sample_uuid" in params:
@@ -1082,23 +1085,27 @@ async def test_a_try_for_the_locks_is_refused_at_once_while_a_writer_holds_one(
         family_variant_write_lock, "get_postgres_sessionmaker", lambda: lambda: postgres.session("import lock")
     )
     inside = postgres.session("inside")
-    async with hold_family_variant_writes(_FAMILY, samples=list(_SAMPLES.values())):
+    async with hold_family_variant_writes(_FAMILY, samples=_SAMPLE_IDS):
         assert await try_lock_family_variant_writes(inside, _FAMILY, VARIANT_TYPES) is True  # type: ignore[arg-type]
     assert inside.held == [] and postgres.trace("inside") == []
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("deleted", "detail"),
-    [("sample", "Sample not found"), ("family", "Family not found")],
+    ("change", "detail"),
+    [
+        ("sample deleted", "Sample not found"),
+        ("sample renamed", "Sample not found"),
+        ("family deleted", "Family not found"),
+    ],
 )
-async def test_an_upload_that_waited_for_a_delete_of_its_family_or_sample_writes_nothing(
-    sv_store, deleted: str, detail: str
+async def test_an_upload_that_waited_for_its_sample_or_family_to_go_writes_nothing(
+    sv_store, change: str, detail: str
 ) -> None:
     postgres = _Postgres()
     store = sv_store([_record(_DEL, "sniffles", {"FATHER": "0/1", "MOTHER": "0/1"})], writers=1)
     stored = store.calls()
-    # An admin delete of the mother (or the family) holds the family's locks.
+    # An admin's delete of the mother or the family, or the mother's rename, holds the family's locks.
     admin = postgres.session("admin")
     await lock_family_variant_writes(admin, _FAMILY, VARIANT_TYPES)  # type: ignore[arg-type]
 
@@ -1106,8 +1113,10 @@ async def test_an_upload_that_waited_for_a_delete_of_its_family_or_sample_writes
     await asyncio.sleep(0.05)
     assert not upload.done() and store.interleaving.reads == 0
 
-    if deleted == "sample":
-        postgres.samples[_FAMILY].discard(_SAMPLES["MOTHER"])
+    if change == "sample deleted":
+        del postgres.samples[_FAMILY][_SAMPLES["MOTHER"]]
+    elif change == "sample renamed":
+        postgres.samples[_FAMILY][_SAMPLES["MOTHER"]] = "MOTHER2"
     else:
         del postgres.samples[_FAMILY]
     await admin.commit()
@@ -1115,8 +1124,8 @@ async def test_an_upload_that_waited_for_a_delete_of_its_family_or_sample_writes
     with pytest.raises(HTTPException) as exc:
         await upload
     assert (exc.value.status_code, exc.value.detail) == (404, detail)
-    # The upload reads nothing and writes nothing back for a sample or a family that no
-    # longer exists.
+    # The upload reads nothing and writes nothing back for a family that no longer exists, or a
+    # sample that no longer does under the ID its calls would be stored under.
     assert store.interleaving.reads == 0
     assert store.calls() == stored
 
@@ -1248,11 +1257,11 @@ async def test_writers_inside_the_imports_hold_take_no_lock_of_their_own(monkeyp
 
     other = asyncio.create_task(other_writer())
 
-    async with hold_family_variant_writes(_FAMILY, samples=list(_SAMPLES.values())):
+    async with hold_family_variant_writes(_FAMILY, samples=_SAMPLE_IDS):
         hold_started.set()
         # The import's own dataset loaders, on the import's session: nothing to wait for.
         await asyncio.wait_for(
-            lock_family_variant_writes(loader, _FAMILY, VARIANT_TYPES, samples=[_SAMPLES["MOTHER"]]),  # type: ignore[arg-type]
+            lock_family_variant_writes(loader, _FAMILY, VARIANT_TYPES, samples={_SAMPLES["MOTHER"]: "MOTHER"}),  # type: ignore[arg-type]
             timeout=1,
         )
         assert loader.held == []
@@ -1288,10 +1297,10 @@ async def test_the_imports_hold_refuses_a_family_whose_sample_is_gone(monkeypatc
     monkeypatch.setattr(
         family_variant_write_lock, "get_postgres_sessionmaker", lambda: lambda: postgres.session("import lock")
     )
-    postgres.samples[_FAMILY].discard(_SAMPLES["MOTHER"])
+    del postgres.samples[_FAMILY][_SAMPLES["MOTHER"]]
 
     with pytest.raises(HTTPException) as exc:
-        async with hold_family_variant_writes(_FAMILY, samples=list(_SAMPLES.values())):
+        async with hold_family_variant_writes(_FAMILY, samples=_SAMPLE_IDS):
             raise AssertionError("the import must not run")
 
     assert (exc.value.status_code, exc.value.detail) == (404, "Sample not found")

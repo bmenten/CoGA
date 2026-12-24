@@ -63,13 +63,13 @@ async def upload_bed(
     )
     # From the upload's first read until it commits: a package import's restore rewrites the
     # family's tracks too, and the import holds these locks from its snapshot to its
-    # restore, so the upload never falls in between. The sample must still be stored once
-    # it is this upload's turn.
+    # restore, so the upload never falls in between. The sample must still be stored, under the
+    # ID read above, once it is this upload's turn.
     await lock_family_variant_writes(
         session,
         sample_context.family_uuid,
         VARIANT_TYPES,
-        samples=[sample_context.sample_uuid],
+        samples={sample_context.sample_uuid: sample_context.sample_id},
     )
     result = await upload_bed_data(
         session,

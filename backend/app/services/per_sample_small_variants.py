@@ -437,7 +437,7 @@ async def upload_family_per_sample_small_variant_files(
             session,
             context.family_uuid,
             [SMALL_VARIANTS],
-            samples=[sample.sample_uuid for sample in sample_contexts.values()],
+            samples={sample.sample_uuid: sample.sample_id for sample in sample_contexts.values()},
         )
         existing = await count_family_small_variants(
             assembly_name, context.family_uuid, project_ids=context.project_ids, source=source

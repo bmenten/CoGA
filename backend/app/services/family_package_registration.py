@@ -255,7 +255,7 @@ async def _ensure_family_from_ped(
         existing_uuid = str(existing["family_uuid"])
         if resolved_project_id is not None:
             # Check assembly compatibility under the family's write lock before marking the family.
-            await lock_family_variant_writes(session, existing_uuid, VARIANT_TYPES, samples=())
+            await lock_family_variant_writes(session, existing_uuid, VARIANT_TYPES, samples={})
             try:
                 await refuse_project_on_other_assembly(session, existing_uuid, resolved_project_id)
             except HTTPException as refused:
@@ -270,7 +270,7 @@ async def _ensure_family_from_ped(
         if resolved_project_id is not None:
             # Re-verify under the variant-write lock in the same transaction as the insert so
             # no concurrent variant write on another assembly races the project link.
-            await lock_family_variant_writes(session, existing_uuid, VARIANT_TYPES, samples=())
+            await lock_family_variant_writes(session, existing_uuid, VARIANT_TYPES, samples={})
             try:
                 await refuse_project_on_other_assembly(session, existing_uuid, resolved_project_id)
             except HTTPException as refused:

@@ -59,8 +59,8 @@ still verifiable by the family's ID. HPO terms are not part of the pedigree.
 Changes to one family's pedigree run one at a time:
 
 - Each writer holds the family's pedigree lock from before it reads the pedigree until it
-  commits. A writer that also holds the family's variant-write locks (such as a structure edit
-  that clears the imported data) takes those first; the family's row comes after it
+  commits. A writer that also holds the family's variant-write locks (such as a rename, or a
+  structure edit that clears the imported data) takes those first; the family's row comes after it
   ("The order of a family's locks" in [database.md](database.md)).
 - A second change waits for the first, so its `expected_structure_version` check sees the first
   one's version, and its event records the pedigree the first one left, never the first one's
@@ -178,7 +178,11 @@ old ID of one it renames (400).
 - Removing a member makes them inactive. The sample row is kept for auditability.
 - Renaming a member is refused while imported genomic data still uses the old sample ID, and
   when ClickHouse cannot be reached, because CoGA cannot then confirm that nothing would be
-  orphaned.
+  orphaned. It is refused (409) too while the family's variants are being written (an import, an
+  upload, a delete, the background update of its haplotype lineage) or signed out: that write may
+  store data under the old ID. The save can be tried again once it ends; a save that renames no one
+  is not refused for it. An upload that read the old ID and came to its write after the rename
+  stores nothing and answers 404 ("One write at a time per family" in [database.md](database.md)).
 - A sample ID the request gives a member (its new ID, the father or mother a member edit
   names, the ID of a member the structure edit adds or renames) is printable text without
   spaces, and no path, as on import ([data-import.md](data-import.md#validation)). Surrounding

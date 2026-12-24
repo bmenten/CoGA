@@ -29,8 +29,8 @@ and the earlier write's wait ends by its timeout.
 After each round every write answered 200, each variant is one live row holding every call,
 also after a forced part merge (``OPTIMIZE … FINAL``), and each SV entry has its details and
 lookup row. Then the lock itself is checked on Postgres: a writer holding it is refused (404)
-when its sample or family is gone, and a second writer waits for the first one's commit.
-Afterwards the added rows are removed, the annotation manifest is put back and
+when its sample or family is gone or its sample renamed, and a second writer waits for the first
+one's commit. Afterwards the added rows are removed, the annotation manifest is put back and
 the golden trio is re-imported. Everything runs in ONE event loop via an in-process
 ``httpx.ASGITransport`` client (see test_e2e_api_contract.py for why).
 
@@ -200,20 +200,22 @@ async def _lock_checks(family_uuid: str) -> dict:
 
     maker = get_postgres_sessionmaker()
     async with maker() as session:
-        samples = list(
-            (
+        samples: dict[str, str] = {
+            sample_uuid: sample_id
+            for sample_uuid, sample_id in (
                 await session.execute(
-                    text("SELECT id::text FROM samples WHERE family_id = CAST(:f AS uuid)"),
+                    text("SELECT id::text, sample_id FROM samples WHERE family_id = CAST(:f AS uuid)"),
                     {"f": family_uuid},
                 )
-            ).scalars().all()
-        )
+            ).all()
+        }
     gone = "00000000-0000-4000-8000-0000000e2e70"
     out: dict = {}
     for label, family, named in (
         ("every sample", family_uuid, samples),
-        ("no sample named", family_uuid, []),
-        ("a sample gone", family_uuid, [*samples, gone]),
+        ("no sample named", family_uuid, {}),
+        ("a sample gone", family_uuid, {**samples, gone: "GONE"}),
+        ("a sample renamed", family_uuid, {**samples, min(samples): "ITS_OLD_ID"}),
         ("the family gone", gone, samples),
     ):
         async with maker() as session:
@@ -461,6 +463,7 @@ def test_the_lock_waits_for_a_commit_and_refuses_a_gone_family_or_sample(run) ->
     assert lock["every sample"] == 2
     assert lock["no sample named"] == 2
     assert lock["a sample gone"] == (404, "Sample not found")
+    assert lock["a sample renamed"] == (404, "Sample not found")
     assert lock["the family gone"] == (404, "Family not found")
     assert lock["second waits"] is True
     assert lock["second granted after the commit"] is True

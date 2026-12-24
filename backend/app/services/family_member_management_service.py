@@ -544,7 +544,11 @@ async def _rename_member(
 ) -> None:
     """Rename the member stored as ``sample_id`` to ``new_sample_id``, as a member edit does:
     refused (409) when another sample holds the ID, or when the member's
-    genomic data still uses the old one or cannot be checked (``_rename_block_reason``)."""
+    genomic data still uses the old one or cannot be checked (``_rename_block_reason``).
+
+    Called under the family's variant-write locks, both types: no upload or import that read the
+    old ID stores its data under it between the count here and the rename's commit, and one that
+    waits for the locks finds the member renamed and is refused (``lock_family_variant_writes``)."""
     await _ensure_sample_id_available(
         session,
         sample_uuid=sample_uuid,
@@ -584,8 +588,12 @@ async def update_family_member_for_admin(
 ) -> FamilyMemberUpdateOut:
     old_sample_id = _clean_sample_id(sample_id)
     _require_storable_member_ids(update)
+    requested_sample_id = old_sample_id if update.sample_id is None else _clean_sample_id(update.sample_id)
+    renames = _sample_key(requested_sample_id) != _sample_key(old_sample_id)
     family_row = await get_accessible_family_mapping(session, family_id, user)
     family_uuid = str(family_row["id"])
+    if renames:
+        await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples={}, nowait=True)
     # Before the rename: the pedigree this change records as before is the one it replaces.
     await lock_family_pedigree(session, str(family_row["family_id"]))
     await lock_family_row(session, family_uuid)
@@ -597,23 +605,21 @@ async def update_family_member_for_admin(
     family = await get_family_record(session, family_id, user)
     _find_member(family.members, resolved_sample_id)
 
-    new_sample_id = resolved_sample_id
+    new_sample_id = requested_sample_id if renames else resolved_sample_id
     # The member's new ID and its old one, when the edit renames it: the audit event of the
     # change names the rename.
     renamed: dict[str, str] = {}
-    if _payload_has_field(update, "sample_id") and update.sample_id is not None:
-        new_sample_id = _clean_sample_id(update.sample_id)
-        if _sample_key(new_sample_id) != _sample_key(resolved_sample_id):
-            await _rename_member(
-                session,
-                family_id=family_id,
-                user=user,
-                sample_uuid=sample_uuid,
-                sample_id=resolved_sample_id,
-                new_sample_id=new_sample_id,
-            )
-            renamed[new_sample_id] = resolved_sample_id
-            family = await get_family_record(session, family_id, user)
+    if renames:
+        await _rename_member(
+            session,
+            family_id=family_id,
+            user=user,
+            sample_uuid=sample_uuid,
+            sample_id=resolved_sample_id,
+            new_sample_id=new_sample_id,
+        )
+        renamed[new_sample_id] = resolved_sample_id
+        family = await get_family_record(session, family_id, user)
 
     structure_update = FamilyStructureUpdate(
         expected_structure_version=update.expected_structure_version,
@@ -746,14 +752,13 @@ async def update_family_structure_with_renames_for_admin(
 
     family_row = await get_accessible_family_mapping(session, family_id, user)
     family_uuid = str(family_row["id"])
+    clears = update.clear_existing_genomic_data
+    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples={}, nowait=not clears)
     # Before the renames: the pedigree this change records as before is the one it replaces.
-    if update.clear_existing_genomic_data:
-        # The clear marks the family on a connection of its own (``FamilyDeletion``), so its row stays
-        # free until then: these locks keep out the writers that hold it and wait for a sample's.
-        await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples=())
-        await lock_family_pedigree(session, str(family_row["family_id"]))
-    else:
-        await lock_family_pedigree(session, str(family_row["family_id"]))
+    await lock_family_pedigree(session, str(family_row["family_id"]))
+    if not clears:
+        # A clear marks the family on a connection of its own (``FamilyDeletion``), so its row stays
+        # free until then: the locks above keep out the writers that hold it and wait for a sample's.
         await lock_family_row(session, family_uuid)
     renames: dict[str, str] = {}
     # Each renamed member's new ID and its old one, for the change's audit event.

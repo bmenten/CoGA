@@ -50,14 +50,16 @@ NEL, RLO, ZWSP = "\x85", "\u202e", "\u200b"
 
 @pytest.fixture(autouse=True)
 def _no_family_locks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An edit takes the family's pedigree lock and its row before it reads the pedigree:
-    statements on the session that read and write no value. These tests count every statement
-    as a read or a write of the IDs, so they are left out here."""
+    """An edit takes the family's pedigree lock and its row before it reads the pedigree, and a
+    rename the family's variant-write locks before those: statements on the session that read
+    and write no value. These tests count every statement as a read or a write of the IDs, so
+    they are left out here."""
 
     async def no_lock(*_args: Any, **_kwargs: Any) -> None:
         return None
 
     for module in (members, structure):
+        monkeypatch.setattr(module, "lock_family_variant_writes", no_lock)
         monkeypatch.setattr(module, "lock_family_pedigree", no_lock)
         monkeypatch.setattr(module, "lock_family_row", no_lock)
 
