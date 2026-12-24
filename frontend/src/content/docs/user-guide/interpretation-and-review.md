@@ -125,9 +125,13 @@ A variant opened from the **mtDNA analysis** page gets a mitochondrial rule set.
 ### Structural variants
 
 The structural-variant page works the same way: **Review**, **Exclude**, **Report**, tags and notes, and
-**ACMG (CNV)** for the ClinGen copy-number classifier. Saving a CNV classification also freezes its
-evidence, so the report can tell whether it changed. An event called by more than one caller is listed
-once per caller, with one shared review; the classification freezes the evidence of the row you opened
+**ACMG (CNV)** for the ClinGen copy-number classifier. It suggests what the SV shows and scores
+nothing by itself: every new classification opens at 0.00, with the suggestions that carry points named
+on top of the dialog for you to tick. Its gene content (section 1) and gene count (section 3) count
+the protein-coding genes the SV hits an exon of, by the assembly's transcripts, not the genes the
+caller lists; where CoGA could not read those genes it suggests neither and says so.
+Saving a CNV classification also freezes its evidence, so the report can tell whether it changed.
+An event called by more than one caller is listed once per caller, with one shared review; the classification freezes the evidence of the row you opened
 it from. Small-variant and SV review are counted separately on the family page.
 
 An SV card is laid out as a small-variant card. An SV over one or two genes is headed by those
@@ -179,10 +183,12 @@ triplosensitivity and those a breakpoint lies in by haploinsufficiency), how man
 how many have a pLI of 0.9 or more. **Ranked gene list** opens the list of every gene with its exons or
 intron, ClinGen curation, pLI, inheritance and diseases. The table's *Gene location* lists up to two
 genes, and the CSV's *Exons or introns* all of them, in the same order. An SV between genes is headed
-by its region, whatever gene its caller names beside it. The ranking changes no score,
-filter or classification: the table's and the CSV's *Gene*, the **ACMG (CNV)** suggestions and the
-report keep the genes the caller names. The signed version holds both: the genes the caller names,
-and the genes the SV overlaps in the card's order. Where the card's heading does not name the caller's gene, its
-*Reported as* names it, and the **ACMG (CNV)** title marks it as such.
+by its region, whatever gene its caller names beside it. The ranking changes no score or filter:
+the table's and the CSV's *Gene* and the report keep the genes the caller names. The **ACMG (CNV)**
+suggestions read these genes instead of the caller's list, their order no part of it: the gene
+content and the gene count read the protein-coding genes the SV hits an exon of. The signed version
+holds both: the genes the caller names, and the genes the SV overlaps in the card's order. Where the
+card's heading does not name the caller's gene, its *Reported as* names it, and the **ACMG (CNV)**
+title marks it as such.
 
 [ACMG classification reference (rules, points, mtDNA, CNV)](/docs/reference/acmg-classification "further-reading")

@@ -10,30 +10,16 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.sql import require_uuid
-from ..schemas import (
-    GeneLocation,
-    GenePanelVersionDetail,
-    GenePanelVersionListOut,
-    GenePanelVersionSummary,
-    MendeliomeRegenerateResponse,
-    PanelAppImportRequest,
-    PanelAppImportResponse,
-)
+from ..schemas import GeneLocation, MendeliomeRegenerateResponse, PanelAppImportRequest, PanelAppImportResponse
 from .access_control import CurrentUser
+from .panel_catalog import _fetch_panel_members, _fetch_panel_rows, _panel_out_from_rows, get_panel_or_404
+from .panel_gene_regions import _resolve_gene_regions, _resolved_gene_count
 from .panel_metadata_service import (
-    _assembly_id_by_name,
     _ensure_admin,
     _ensure_panel_name_available,
-    _fetch_panel_members,
-    _fetch_panel_rows,
     _panel_members_unchanged,
-    _panel_out_from_rows,
     _replace_panel_members,
-    _resolve_gene_regions,
-    _resolved_gene_count,
     _snapshot_panel_version,
-    get_panel_or_404,
 )
 from .panelapp_service import (
     extract_panelapp_import_content,
@@ -43,7 +29,16 @@ from .panelapp_service import (
     panelapp_selection,
     panelapp_selection_label,
 )
-from .stored_values import dict_or_empty, list_or_empty
+
+
+async def _assembly_id_by_name(session: AsyncSession, assembly_name: str) -> str | None:
+    """The loaded assembly of this name, if any."""
+    result = await session.execute(
+        text("SELECT id::text FROM assemblies WHERE assembly_name = :name"),
+        {"name": assembly_name},
+    )
+    return result.scalar_one_or_none()
+
 
 async def import_panelapp_panel_data(
     session: AsyncSession,
@@ -530,74 +525,3 @@ async def regenerate_mendeliome(
         gene_count=len(deduped),
         missing_genes=missing_genes,
     )
-
-async def list_panel_versions(session: AsyncSession, panel_id: str) -> GenePanelVersionListOut:
-    panel_id = require_uuid(panel_id, "Invalid panel id")
-    current = (
-        await session.execute(
-            text("SELECT version FROM gene_panels WHERE id = CAST(:panel_id AS uuid)"),
-            {"panel_id": panel_id},
-        )
-    ).scalar()
-    if current is None:
-        raise HTTPException(status_code=404, detail="Panel not found")
-    rows = (
-        await session.execute(
-            text(
-                """
-                SELECT version, name, source, external_version, gene_count,
-                       created_by_email, created_at
-                FROM gene_panel_versions
-                WHERE panel_id = CAST(:panel_id AS uuid)
-                ORDER BY version DESC
-                """
-            ),
-            {"panel_id": panel_id},
-        )
-    ).mappings().all()
-    return GenePanelVersionListOut(
-        panel_id=panel_id,
-        current_version=int(current),
-        versions=[GenePanelVersionSummary(**dict(row)) for row in rows],
-    )
-
-
-async def get_panel_version(
-    session: AsyncSession, panel_id: str, version: int
-) -> GenePanelVersionDetail:
-    panel_id = require_uuid(panel_id, "Invalid panel id")
-    row = (
-        await session.execute(
-            text(
-                """
-                SELECT version, name, description, source, external_version, gene_count,
-                       genes, gene_symbols, regions, source_metadata, created_by_email,
-                       created_at
-                FROM gene_panel_versions
-                WHERE panel_id = CAST(:panel_id AS uuid) AND version = :version
-                """
-            ),
-            {"panel_id": panel_id, "version": version},
-        )
-    ).mappings().first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Panel version not found")
-    data = dict(row)
-    return GenePanelVersionDetail(
-        version=data["version"],
-        name=data["name"],
-        description=data.get("description"),
-        source=data.get("source"),
-        external_version=data.get("external_version"),
-        gene_count=data["gene_count"],
-        created_by_email=data.get("created_by_email"),
-        created_at=data["created_at"],
-        genes=[str(gene) for gene in list_or_empty(data.get("genes"))],
-        gene_symbols={
-            str(gene): str(symbol) for gene, symbol in dict_or_empty(data.get("gene_symbols")).items()
-        },
-        regions=[GeneLocation(**region) for region in list_or_empty(data.get("regions"))],
-        source_metadata=dict_or_empty(data.get("source_metadata")),
-    )
-
-

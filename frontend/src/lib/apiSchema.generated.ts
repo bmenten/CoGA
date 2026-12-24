@@ -4350,12 +4350,13 @@ export interface PedUploadResult {
 }
 
 /**
- * The PGT analysis: each indication's calls, in their order, and each embryo's calls at them
- * read together.
+ * The PGT analysis: each indication's calls, in their order, each embryo's calls at them read
+ * together, and each embryo's large gains and losses.
  */
 export interface PgtAnalysisOut {
   indications: PgtIndicationOut[];
   combined: PgtCombinedCallOut[];
+  copy_number: PgtCopyNumberOut | Unavailable;
   pipeline_reading: PgtPipelineReadingOut | null;
   inputs: PgtInputsOut;
   rules: PgtRulesOut;
@@ -4374,6 +4375,22 @@ export interface PgtCombinedCallOut {
   indications: number[];
 }
 
+/** A large gain or loss of an embryo, with the call of each caller that calls it. */
+export interface PgtCopyNumberChangeOut {
+  chr: string;
+  change: "loss" | "gain";
+  calls: PgtSegmentCallOut[];
+}
+
+/**
+ * Each embryo's gains and losses longer than ``longer_than`` bases, with the number of the others
+ * (``services/pgt_copy_number.py``). It gives no verdict, and the combined call does not read it.
+ */
+export interface PgtCopyNumberOut {
+  longer_than: number;
+  embryos: PgtEmbryoCopyNumberOut[];
+}
+
 /**
  * A disease haplotype at the ROI: one parental homolog (the track's P1/P2, M1/M2 for
  * labels 0/1) and the kind of risk it carries.
@@ -4382,6 +4399,17 @@ export interface PgtDiseaseHaplotypeOut {
   origin: "paternal" | "maternal";
   homolog: string;
   kind: "dominant" | "recessive-paternal" | "recessive-maternal" | "x-linked";
+}
+
+/**
+ * An embryo's gains and losses. No change says that none was called within the callers' limits,
+ * never that the chromosomes are normal; without a caller there is no copy-number data at all.
+ */
+export interface PgtEmbryoCopyNumberOut {
+  sample: string;
+  callers: PgtSegmentCallerOut[];
+  changes: PgtCopyNumberChangeOut[];
+  shorter_calls: number;
 }
 
 export interface PgtEmbryoOut {
@@ -4591,6 +4619,32 @@ export interface PgtRulesOut {
   recombination_flank: number;
   phase_switch_uncertainty: number;
   qc_thresholds: PgtQcThresholdsOut;
+}
+
+/** One caller's call of a gain or a loss, as its structural variant holds it. */
+export interface PgtSegmentCallOut {
+  source: string;
+  start: number;
+  end: number;
+  log2_ratio: number;
+  expected_log2: number;
+  iscn: string | null;
+}
+
+/**
+ * What the gain and loss calls of an embryo were made with, of one caller whose segments it has
+ * (``segment_calls.segment_calls_record``): the limits of what was called.
+ */
+export interface PgtSegmentCallerOut {
+  source: string;
+  gain_log2: number;
+  loss_log2: number;
+  min_length_kb: number;
+  bound_profiles: Record<string, string>;
+  gain_mosaic_percent: number | null;
+  loss_mosaic_percent: number | null;
+  karyotype: "XX" | "XY" | null;
+  unread_chromosomes: string[];
 }
 
 /** X-linked recessive, the embryo's sex not recorded: the call a son and a daughter would get. */
@@ -5273,6 +5327,7 @@ export interface ReportSignoutCheckOut {
   matches: boolean | null;
   changed_sections: string[];
   changed_indications: number[];
+  changed_copy_number: boolean;
   not_captured: ReportSnapshotGapOut[];
   checked_at: string;
 }
@@ -5674,6 +5729,7 @@ export interface SegmentalDuplicationOut {
 export interface ServedPgtAnalysisOut {
   indications: PgtIndicationOut[];
   combined: PgtCombinedCallOut[];
+  copy_number: PgtCopyNumberOut | Unavailable;
   pipeline_reading: PgtPipelineReadingOut | null;
   inputs: PgtInputsOut;
   rules: PgtRulesOut;
@@ -7512,7 +7568,11 @@ export interface SnapshotStructuralDrift {
   drifted: SnapshotStructuralClassificationDrift[];
 }
 
-/** The inputs a CNV classification read of an SV (``structural_variant_evidence``). */
+/**
+ * The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
+ * its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
+ * transcripts (null where they could not be read).
+ */
 export interface SnapshotStructuralEvidence {
   source: string | null;
   sv_type: string;
@@ -7523,7 +7583,7 @@ export interface SnapshotStructuralEvidence {
   remote_chrom: string | null;
   remote_start: number | null;
   gene_symbols: string[];
-  gene_count: number;
+  gene_count: number | null;
   pli: number | null;
   inheritance: string | null;
   parents: SvParentOut[];

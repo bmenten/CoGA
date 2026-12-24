@@ -21,6 +21,9 @@ when it is made (``family_package_datasets_copy_number._replace_segment_calls``)
 * The genes beside an SV (``fetch_flanking_genes``), which the SV ranking matches the phenotype
   on for an SV outside every gene: at each of its loci, the read gene whose transcript ends
   nearest before it and the one that starts nearest after it, each within 1 Mb.
+* How many of them the SV hits an exon of (``exon_hit_gene_count``): the number the CNV (ClinGen)
+  classification reads, served with the SV and frozen with its classification. It is not known
+  where a part of the SV could not be read (``SvGeneLocation.complete``).
 * The genes a region of interest written as a region lies in (``fetch_locus_genes``), which
   name it (``roi_gene_lookup``), and those of a conventional NIPT's segmental CNVs
   (``fetch_genes_by_locus``, ``cnipt_finding_names``).
@@ -34,7 +37,7 @@ called intergenic.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Sequence
 
 from sqlalchemy import text
@@ -76,6 +79,10 @@ class SvGeneLocation:
 
     location: SvGeneLocationKind
     genes: list[SvGeneOverlapBase] = field(default_factory=list)
+    # Whether the genes could be read at all of the SV. Not for a breakend whose mate its call does
+    # not name, nor on a chromosome the reference holds none of the read transcripts of (an unplaced
+    # contig; chrM in a RefSeq-derived reference): it can then hit genes that are not among these.
+    complete: bool = True
 
 
 # How far beside an SV outside every gene its genes are looked for: the nearest gene on each
@@ -193,6 +200,16 @@ def kept_over_exons(location: SvGeneLocation | None) -> bool:
     return location is None or location.location == "exonic"
 
 
+def exon_hit_gene_count(location: SvGeneLocation | None) -> int | None:
+    """How many protein-coding genes an SV at ``location`` hits an exon of: the gene count (section
+    3) its CNV classification is suggested. None where its genes are not known: without a location
+    (an assembly without transcripts), and with one read in part (``complete``). The caller's own
+    list never stands in: it can name non-coding genes and the genes beside the SV."""
+    if location is None or not location.complete:
+        return None
+    return sum(1 for gene in location.genes if gene.exons)
+
+
 # A gene as the module names it: its symbol, else its Ensembl gene ID, else its transcript's ID.
 GENE_NAME_SQL = "COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id)"
 # The order that puts a gene's main transcript first, by the rule the module states.
@@ -227,6 +244,21 @@ _LOCUS_SQL = """locus AS (
             CAST(:ends AS bigint[])
         ) WITH ORDINALITY AS locus(key, chr, start, "end", ord)
     )"""
+
+# Which of :chroms the assembly holds a read transcript on.
+_CHROMOSOMES_READ_SQL = text(
+    f"""
+    SELECT asked.chr
+    FROM unnest(CAST(:chroms AS text[])) AS asked(chr)
+    WHERE EXISTS (
+        SELECT 1
+        FROM genes AS g
+        WHERE g.assembly_id = CAST(:assembly_id AS uuid)
+          AND g.chr = asked.chr
+          AND {_READ_TRANSCRIPT_SQL}
+    )
+    """
+)
 
 _LONGEST_TRANSCRIPT_SQL = text('SELECT max("end" - start) FROM genes WHERE assembly_id = CAST(:assembly_id AS uuid)')
 
@@ -342,6 +374,19 @@ def _loci_params(loci_by_variant: dict[str, list[Locus]]) -> dict[str, list[str]
     }
 
 
+async def _chromosomes_without_transcripts(
+    session: AsyncSession, assembly_id: str, chroms: set[str]
+) -> set[str]:
+    """Those of ``chroms`` the assembly holds none of the read transcripts on: nothing is known
+    of the genes there."""
+    if not chroms:
+        return set()
+    read = (
+        await session.execute(_CHROMOSOMES_READ_SQL, {"assembly_id": assembly_id, "chroms": sorted(chroms)})
+    ).mappings().all()
+    return chroms - {str(row["chr"]) for row in read}
+
+
 async def fetch_sv_gene_locations(
     session: AsyncSession,
     *,
@@ -362,6 +407,11 @@ async def fetch_sv_gene_locations(
             {"assembly_id": assembly_id, "longest": longest, **_loci_params(loci_by_variant)},
         )
     ).mappings().all()
+    unread = await _chromosomes_without_transcripts(
+        session,
+        assembly_id,
+        {locus.chrom for loci in loci_by_variant.values() for locus in loci} - {str(row["chr"]) for row in rows},
+    )
     transcripts: dict[str, list[Transcript]] = {variant_id: [] for variant_id in loci_by_variant}
     for row in rows:
         transcripts[row["key"]].append(
@@ -375,10 +425,15 @@ async def fetch_sv_gene_locations(
                 exons=tuple(zip(row["exon_starts"], row["exon_ends"], strict=True)),
             )
         )
-    return {
-        variant_id: gene_location(loci, transcripts[variant_id])
-        for variant_id, loci in loci_by_variant.items()
-    }
+    located: dict[str, SvGeneLocation] = {}
+    for record in records:
+        loci = loci_by_variant[record.variant_id]
+        mate_unknown = is_translocation_sv_type(record.sv_type) and len(loci) == 1
+        located[record.variant_id] = replace(
+            gene_location(loci, transcripts[record.variant_id]),
+            complete=not mate_unknown and unread.isdisjoint(locus.chrom for locus in loci),
+        )
+    return located
 
 
 async def fetch_flanking_genes(

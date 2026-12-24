@@ -4,6 +4,7 @@ segments, ``segment_calls``; ccnv's as it writes them)."""
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -28,6 +29,8 @@ from .segment_calls import (
     WISECONDORX_SOURCE,
     resolve_segment_call_bounds,
     segment_calls,
+    segment_calls_record,
+    store_segment_calls_record,
 )
 from .family_package_qc import record_sample_ccnv_metadata
 from .family_package_registration import _register_only
@@ -169,8 +172,9 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str, segments
     stay the calls of the segments the genome and chromosome views draw: an update that adds a
     sample's segments makes them anew. A call names the genes it
     overlaps, read from the assembly's stored transcripts (``sv_gene_location``) as its card places
-    it: a segment caller annotates none, and every reader of an SV's genes (the table, the export,
-    the CNV classification, the signed record) reads the ones it names."""
+    it: a segment caller annotates none, and the readers of an SV's own gene list (the table, the
+    export, the report, the signed record) read the ones it names. What each sample's calls were
+    made with is kept with its segments (``segment_calls_record``), a sample without a call included."""
     session, family_context = job.session, job.family_context
     if not family_context.assembly_name:
         return None
@@ -216,6 +220,18 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str, segments
         records,
         source=source,
     )
+    calls = Counter(call.sample for record in records for call in record.calls)
+    for sample_uuid, sample_id in sample_names.items():
+        if (rows := rows_by_sample.get(sample_id)) is None:
+            continue
+        kept = segment_calls_record(
+            rows,
+            source=source,
+            bounds=bounds,
+            assembly_name=family_context.assembly_name,
+            calls=calls[sample_id],
+        )
+        await store_segment_calls_record(session, sample_uuid=sample_uuid, source=source, record=kept)
     return len(records)
 
 

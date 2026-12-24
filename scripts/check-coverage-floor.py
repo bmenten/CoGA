@@ -111,8 +111,12 @@ MODULE_FLOORS: dict[str, float] = {
     # (96.9 measured locally: the conventional NIPT's result for a family)
     "backend/app/services/cnipt_service.py": 93.0,
     "backend/app/services/cnv_acmg_points.py": 97.0,  # (100.0, 2026-11-03)
-    # (100.0 measured locally: the package file coga-package.json)
+    # (100.0, 98.3, 100.0 and 100.0 measured locally: the format of the package file
+    # coga-package.json, the folder checked against it, what is wrong with it, and its reader)
     "backend/app/services/coga_package.py": 97.0,
+    "backend/app/services/coga_package_files.py": 97.0,
+    "backend/app/services/coga_package_issues.py": 97.0,
+    "backend/app/services/coga_package_reader.py": 97.0,
     # (100.0 measured locally: the manifest the import reads for a package file)
     "backend/app/services/coga_package_manifest.py": 97.0,
     "backend/app/services/compound_het_phase.py": 97.0,  # (100.0, 2026-11-03)
@@ -238,6 +242,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (99.5 measured locally: a package folder that changes, or goes, after its
     # import; the e2e tests run its rounds against a database)
     "backend/app/services/package_changed_after_import.py": 96.0,
+    # (98.8 measured locally: a panel's genes looked up in the gene reference, per assembly)
+    "backend/app/services/panel_gene_regions.py": 95.0,
     "backend/app/services/panel_panelapp_mendeliome.py": 87.0,
     # (100.0 measured locally: the signed analysis record, the gene-panel
     # versions a family's searches applied)
@@ -251,6 +257,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the PGT embryo calls the family page
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,
+    "backend/app/services/pgt_copy_number.py": 97.0,
     "backend/app/services/pgt_disease_haplotype.py": 97.0,
     "backend/app/services/pgt_embryo_calls.py": 97.0,
     "backend/app/services/pgt_haplotype_blocks.py": 97.0,
@@ -494,6 +501,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the variants in genes linked to a disease since the sign-out, whose
     # search the smoke job's real ClickHouse runs)
     "backend/app/services/new_gene_candidates.py": 97.0,
+    # (96.8 measured locally: the gene panels as stored and shown, whose list, detail and versions
+    # the smoke and e2e jobs' real Postgres reads)
+    "backend/app/services/panel_catalog.py": 93.0,
     # (100.0 measured locally: the reviewed variants an overwrite import changed, whose stored
     # calls the smoke job's real Postgres and ClickHouse read)
     "backend/app/services/reviewed_variant_changes.py": 97.0,

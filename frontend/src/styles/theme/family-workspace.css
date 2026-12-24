@@ -552,10 +552,17 @@ a.family-review-summary-chip:hover {
   color: var(--color-text-muted);
 }
 
-.embryo-combined-call {
+.embryo-combined-call,
+.embryo-copy-number {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+.embryo-copy-number {
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+  font-size: var(--fs-2xs);
 }
 
 /* Edited, a member taken out on save reads dimmed and struck through, its controls disabled;

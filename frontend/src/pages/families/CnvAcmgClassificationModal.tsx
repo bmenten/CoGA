@@ -21,6 +21,7 @@ import ClassDifferenceReason from './ClassDifferenceReason';
 import ClassifiedForFields from './ClassifiedForFields';
 import CnvPointsInput from './CnvPointsInput';
 import CnvScaleBar from './CnvScaleBar';
+import CnvSuggestionList from './CnvSuggestionList';
 import { PmidsInput } from './CriterionSources';
 import EarlierClassifications from './EarlierClassifications';
 import { ACMG_CLASSIFICATION_TAG_KEYS, normalizeReviewClassification } from './smallVariantTags';
@@ -44,15 +45,10 @@ type CnvAcmgClassificationModalProps = {
 // What the suggestions read from the SV row the dialog was opened on.
 const suggestionInput = (variant: StructuralVariant): CnvVariantInput => ({
   type: variant.type,
-  gene: variant.gene,
   genePli: variant.gene_pli ?? variant.annotation_extra?.pli ?? null,
   inheritance: variant.annotation_extra?.inheritance ?? null,
-  geneCount:
-    typeof variant.gene_count === 'number'
-      ? variant.gene_count
-      : variant.gene_symbols && variant.gene_symbols.length > 0
-        ? variant.gene_symbols.length
-        : null,
+  geneCount: variant.gene_count,
+  genes: variant.gene_location?.genes ?? [],
 });
 
 export default function CnvAcmgClassificationModal({
@@ -211,8 +207,8 @@ export default function CnvAcmgClassificationModal({
             <h2 id="cnv-acmg-classification-title" className="section-title">
               {variant.type || 'SV'} · {variant.chr}:{variant.start.toLocaleString()}-
               {variant.end.toLocaleString()}
-              {/* The gene the caller lists first, which the suggestions read: marked as the caller's
-                  where the card is headed by another of the genes the SV overlaps. */}
+              {/* The gene the caller lists first, which the report names the SV by: marked as the
+                  caller's where the card is headed by another of the genes the SV overlaps. */}
               {variant.gene ? ` · ${variant.gene}${svReportedAsGene(variant) ? ' (caller’s gene)' : ''}` : ''}
               {/* The caller whose row this is: another caller's call of the SV is evidence of its
                   own, and the save freezes this row's. */}
@@ -250,6 +246,11 @@ export default function CnvAcmgClassificationModal({
             </div>
           ) : null}
 
+          <CnvSuggestionList
+            suggestions={suggestions[kind]}
+            ticked={new Set(selections.filter(({ accepted }) => accepted).map(({ code }) => code))}
+            genesRead={variant.gene_count !== null}
+          />
           <EarlierClassifications earlier={variant.earlier_classifications} open />
           <ClassDifferenceReason
             earlier={variant.earlier_classifications}

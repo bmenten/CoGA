@@ -30,7 +30,13 @@ import json
 import math
 from typing import Any, Iterable, Iterator, Mapping
 
-from .coga_package import _DuplicateKey, _non_finite, _object_without_duplicate_keys, _refuse_constant, _unstorable
+from .coga_package_reader import (
+    _DuplicateKey,
+    _non_finite,
+    _object_without_duplicate_keys,
+    _refuse_constant,
+    _unstorable,
+)
 from .data_scope import normalize_chromosome
 
 

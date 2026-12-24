@@ -24,6 +24,7 @@ from .clickhouse_interval_tracks import (
     delete_interval_tracks,
     fetch_interval_track_rows,
     get_interval_track_lineage_hash,
+    get_interval_track_presence_by_sample,
     insert_interval_track_rows,
     interval_track_rows_digest,
 )
@@ -346,7 +347,9 @@ class HaplotypeBlocksState(NamedTuple):
     changed since, or blocks a running import has deleted or written again, which Postgres's record of
     the import does not tell before its commit. None without an assembly: no blocks. ``relatives_unread``:
     a relative of unknown degree is grey for want of a lineage precompute of these blocks and of the
-    family as it is, which an edit starts after its answer."""
+    family as it is, which an edit, an upload of phased genotypes and a refused PGT sign-out start after
+    their answer. False once it has run, whatever it found: a relative it cannot place stays grey. A
+    family none of whose members has a block gives it nothing to read, and no relative waits for it."""
 
     version: str | None
     relatives_unread: bool
@@ -363,8 +366,19 @@ async def haplotype_blocks_state(context: FamilyMetadataContext) -> HaplotypeBlo
             context.assembly_name, family_uuid=context.family_uuid, track_type="haplotype"
         ),
     )
-    if relative_links(context.relationship_rows) and version != await get_interval_track_lineage_hash(
-        context.assembly_name, family_uuid=context.family_uuid, track_type=LINEAGE_TRACK_TYPE
+    if (
+        relative_links(context.relationship_rows)
+        and version
+        != await get_interval_track_lineage_hash(
+            context.assembly_name, family_uuid=context.family_uuid, track_type=LINEAGE_TRACK_TYPE
+        )
+        and await get_interval_track_presence_by_sample(
+            context.assembly_name,
+            family_uuid=context.family_uuid,
+            sample_uuid_to_name=context.sample_uuid_to_name,
+            track_type="haplotype",
+            chromosomes=[],
+        )
     ):
         return HaplotypeBlocksState(version=f"{version}:relatives-unread", relatives_unread=True)
     return HaplotypeBlocksState(version=version, relatives_unread=False)
@@ -531,8 +545,12 @@ async def precompute_family_haplotype_lineage(
     return len(lineage_rows)
 
 
-async def precompute_family_lineage_safe(family_identifier: str, user: Any) -> None:
-    """Best-effort background (re)precompute after a pedigree/affected-status edit."""
+async def precompute_family_lineage_safe(
+    family_identifier: str, user: Any, *, project_id: str | None = None
+) -> None:
+    """Best-effort background (re)precompute: after a pedigree/affected-status edit, an upload of
+    phased genotypes, or a PGT sign-out refused for want of it (``signout_indications``), on the
+    assembly of the project ``project_id`` when the request named one."""
     from ..core.postgres import get_postgres_engine, get_postgres_sessionmaker
     from .family_metadata_context import build_family_metadata_context
 
@@ -541,14 +559,14 @@ async def precompute_family_lineage_safe(family_identifier: str, user: Any) -> N
         get_postgres_engine()
         async with get_postgres_sessionmaker()() as session:
             context = await build_family_metadata_context(
-                session, family_identifier=family_identifier, user=user
+                session, family_identifier=family_identifier, user=user, project_id=project_id
             )
             family_uuid = context.family_uuid
             stored = await precompute_family_haplotype_lineage(session, context)
             if stored is None:
                 logger.info(
                     "Haplotype lineage precompute of family %s skipped: a write of its variants "
-                    "is running; the next edit runs it again",
+                    "is running; the next edit or refused PGT sign-out runs it again",
                     family_uuid,
                 )
             else:

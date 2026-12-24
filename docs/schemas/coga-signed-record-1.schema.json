@@ -1431,7 +1431,7 @@
       "type": "object"
     },
     "PgtAnalysisOut": {
-      "description": "The PGT analysis: each indication's calls, in their order, and each embryo's calls at them\nread together.",
+      "description": "The PGT analysis: each indication's calls, in their order, each embryo's calls at them read\ntogether, and each embryo's large gains and losses.",
       "properties": {
         "indications": {
           "items": {
@@ -1446,6 +1446,17 @@
           },
           "title": "Combined",
           "type": "array"
+        },
+        "copy_number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PgtCopyNumberOut"
+            },
+            {
+              "$ref": "#/$defs/Unavailable"
+            }
+          ],
+          "title": "Copy Number"
         },
         "pipeline_reading": {
           "anyOf": [
@@ -1467,6 +1478,7 @@
       "required": [
         "indications",
         "combined",
+        "copy_number",
         "pipeline_reading",
         "inputs",
         "rules"
@@ -1526,6 +1538,59 @@
       "title": "PgtCombinedCallOut",
       "type": "object"
     },
+    "PgtCopyNumberChangeOut": {
+      "description": "A large gain or loss of an embryo, with the call of each caller that calls it.",
+      "properties": {
+        "chr": {
+          "title": "Chr",
+          "type": "string"
+        },
+        "change": {
+          "enum": [
+            "loss",
+            "gain"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/PgtSegmentCallOut"
+          },
+          "title": "Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "chr",
+        "change",
+        "calls"
+      ],
+      "title": "PgtCopyNumberChangeOut",
+      "type": "object"
+    },
+    "PgtCopyNumberOut": {
+      "description": "Each embryo's gains and losses longer than ``longer_than`` bases, with the number of the others\n(``services/pgt_copy_number.py``). It gives no verdict, and the combined call does not read it.",
+      "properties": {
+        "longer_than": {
+          "title": "Longer Than",
+          "type": "integer"
+        },
+        "embryos": {
+          "items": {
+            "$ref": "#/$defs/PgtEmbryoCopyNumberOut"
+          },
+          "title": "Embryos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "longer_than",
+        "embryos"
+      ],
+      "title": "PgtCopyNumberOut",
+      "type": "object"
+    },
     "PgtDiseaseHaplotypeOut": {
       "description": "A disease haplotype at the ROI: one parental homolog (the track's P1/P2, M1/M2 for\nlabels 0/1) and the kind of risk it carries.",
       "properties": {
@@ -1558,6 +1623,41 @@
         "kind"
       ],
       "title": "PgtDiseaseHaplotypeOut",
+      "type": "object"
+    },
+    "PgtEmbryoCopyNumberOut": {
+      "description": "An embryo's gains and losses. No change says that none was called within the callers' limits,\nnever that the chromosomes are normal; without a caller there is no copy-number data at all.",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "callers": {
+          "items": {
+            "$ref": "#/$defs/PgtSegmentCallerOut"
+          },
+          "title": "Callers",
+          "type": "array"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/PgtCopyNumberChangeOut"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "shorter_calls": {
+          "title": "Shorter Calls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sample",
+        "callers",
+        "changes",
+        "shorter_calls"
+      ],
+      "title": "PgtEmbryoCopyNumberOut",
       "type": "object"
     },
     "PgtEmbryoOut": {
@@ -2547,6 +2647,137 @@
         "qc_thresholds"
       ],
       "title": "PgtRulesOut",
+      "type": "object"
+    },
+    "PgtSegmentCallOut": {
+      "description": "One caller's call of a gain or a loss, as its structural variant holds it.",
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "log2_ratio": {
+          "title": "Log2 Ratio",
+          "type": "number"
+        },
+        "expected_log2": {
+          "title": "Expected Log2",
+          "type": "number"
+        },
+        "iscn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Iscn"
+        }
+      },
+      "required": [
+        "source",
+        "start",
+        "end",
+        "log2_ratio",
+        "expected_log2",
+        "iscn"
+      ],
+      "title": "PgtSegmentCallOut",
+      "type": "object"
+    },
+    "PgtSegmentCallerOut": {
+      "description": "What the gain and loss calls of an embryo were made with, of one caller whose segments it has\n(``segment_calls.segment_calls_record``): the limits of what was called.",
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "gain_log2": {
+          "title": "Gain Log2",
+          "type": "number"
+        },
+        "loss_log2": {
+          "title": "Loss Log2",
+          "type": "number"
+        },
+        "min_length_kb": {
+          "title": "Min Length Kb",
+          "type": "number"
+        },
+        "bound_profiles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Bound Profiles",
+          "type": "object"
+        },
+        "gain_mosaic_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gain Mosaic Percent"
+        },
+        "loss_mosaic_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Loss Mosaic Percent"
+        },
+        "karyotype": {
+          "anyOf": [
+            {
+              "enum": [
+                "XX",
+                "XY"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Karyotype"
+        },
+        "unread_chromosomes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unread Chromosomes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "gain_log2",
+        "loss_log2",
+        "min_length_kb",
+        "bound_profiles",
+        "gain_mosaic_percent",
+        "loss_mosaic_percent",
+        "karyotype",
+        "unread_chromosomes"
+      ],
+      "title": "PgtSegmentCallerOut",
       "type": "object"
     },
     "PgtSexDependentCallOut": {
@@ -12358,7 +12589,7 @@
     },
     "SnapshotStructuralEvidence": {
       "additionalProperties": false,
-      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``).",
+      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes\nits annotation names, and how many protein-coding genes it hits an exon of by the assembly's\ntranscripts (null where they could not be read).",
       "properties": {
         "source": {
           "anyOf": [
@@ -12428,8 +12659,15 @@
           "type": "array"
         },
         "gene_count": {
-          "title": "Gene Count",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gene Count"
         },
         "pli": {
           "anyOf": [

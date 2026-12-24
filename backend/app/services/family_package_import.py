@@ -723,7 +723,7 @@ async def run_family_import_job(
                     if stored_blocks is None:
                         logger.info(
                             "Haplotype lineage precompute of import job %s skipped: a write of the "
-                            "family's variants is running; the next edit runs it again",
+                            "family's variants is running; the next edit or refused PGT sign-out runs it again",
                             job_id,
                         )
                     else:

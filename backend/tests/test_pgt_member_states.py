@@ -94,8 +94,3 @@ def test_the_tracks_blocks_and_the_served_analysis_name_the_same_version(
     # The analysis itself is the one a sign-out freezes.
     analysis = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
     assert served.model_dump(exclude={"blocks_version", "relatives_unread"}) == analysis.model_dump()
-
-    # A family without blocks waits for no relative.
-    without = _session()
-    without.answers["FROM sample_interval_track_sources"] = []
-    assert asyncio.run(pgt_analysis.served_pgt_analysis(without, _context())).relatives_unread is False

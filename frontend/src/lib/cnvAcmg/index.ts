@@ -21,6 +21,7 @@ export {
   cnvGeneCountMode,
   cnvGeneCountHint,
   cnvGeneCountTier,
+  type CnvOverlappedGene,
   type CnvVariantInput,
   type CnvGeneCountMode,
 } from './evaluate';
@@ -35,12 +36,21 @@ interface SavedCnvCriterion {
 }
 
 /**
+ * Whether a suggestion opens ticked: only one that carries no points and asks nothing more of the
+ * evaluator (1A over an exon, 3A). CoGA ticks no row that carries points, so every new
+ * classification opens at 0.00 and no class is saved that nobody chose. The dialog names every
+ * other suggestion on top.
+ */
+export const cnvSuggestionOpensTicked = ({ points, asks }: CnvSuggestion): boolean =>
+  points === 0 && asks === null;
+
+/**
  * Build the modal's working selection list for every criterion of the given kind.
  * Saved selections take precedence over fresh auto-suggestions; criteria with
- * neither are present but unaccepted at their default points. A suggestion opens ticked
- * when it asks nothing more of the evaluator (`asks`), marked and with its note either way. The suggestions
- * are those for this kind (`evaluateCnv(input, kind)`): another kind's would bring its
- * section-3 tier, its 2H and their notes.
+ * neither are present but unaccepted at their default points. A suggestion is marked and has its
+ * note, ticked or not (`cnvSuggestionOpensTicked`). The suggestions are those for this kind
+ * (`evaluateCnv(input, kind)`): another kind's would bring its section-3 tier, its 2H and their
+ * notes.
  */
 export const buildInitialCnvSelections = (
   kind: CnvKind,
@@ -66,7 +76,7 @@ export const buildInitialCnvSelections = (
       return {
         code: def.code,
         points: suggestion.points,
-        accepted: suggestion.asks === null,
+        accepted: cnvSuggestionOpensTicked(suggestion),
         evidence: suggestion.evidence,
         pmids: [],
         autoSuggested: true,

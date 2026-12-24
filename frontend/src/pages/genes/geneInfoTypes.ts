@@ -32,7 +32,6 @@ interface GeneClingenFacts {
   previous_symbols?: string[];
   alias_symbols?: string[];
   gencc_classifications?: Record<string, number>;
-  haploinsufficiency_index?: number | null;
   pli?: number | null;
   loeuf?: number | null;
   function?: string | null;
@@ -57,6 +56,7 @@ export interface GeneConstraintMetrics {
   shet?: number | null;
   phaplo?: number | null;
   ptriplo?: number | null;
+  /** dbNSFP's P(HI): a probability, high for a haploinsufficient gene. */
   p_hi?: number | null;
   hipred_score?: number | null;
   ghis?: number | null;

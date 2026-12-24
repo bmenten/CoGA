@@ -30,7 +30,7 @@ import logging
 from types import SimpleNamespace
 from typing import Any
 
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 import pytest
 
 from backend.app.routers import bed as bed_router
@@ -240,6 +240,7 @@ async def _small_variants(database: _Postgres, body: str, *, overwrite: bool = T
         database,
         snv_router.upload_family_small_variants(
             family_id="F1",
+            background_tasks=BackgroundTasks(),
             file=UploadFile(file=BytesIO(body.encode()), filename="family.vcf"),
             overwrite=overwrite,
             source_format="clair3",

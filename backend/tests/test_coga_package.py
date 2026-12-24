@@ -20,7 +20,6 @@ from backend.app.services.coga_package import (
     IDENTIFIER_PATTERN,
     CogaPackage,
     PACKAGE_FILE_NAME,
-    PACKAGE_MAX_BYTES,
     PACKAGE_PATH_PATTERN,
     DatasetName,
     InheritanceModel,
@@ -30,8 +29,8 @@ from backend.app.services.coga_package import (
     coga_package_json_schema,
     literal_values,
     package_document,
-    read_coga_package,
 )
+from backend.app.services.coga_package_reader import PACKAGE_MAX_BYTES, read_coga_package
 from backend.app.services.family_indications import MAX_INDICATIONS
 from backend.app.services.family_package_common import SUPPORTED_DATASETS
 from backend.app.services.family_package_manifest import _PED_ROLE_VALUES

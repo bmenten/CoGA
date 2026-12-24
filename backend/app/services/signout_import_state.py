@@ -147,8 +147,8 @@ async def refuse_while_family_is_written(
                 "gate": "variant_writes_in_progress",
                 "message": (
                     "This family's variants are being written (by an import, an upload or a "
-                    "deletion), so the report would be signed out from data that is "
-                    "changing. Sign out once the write has finished."
+                    "deletion) or its relatives' haplotypes are being read, so the report would be "
+                    "signed out from data that is changing. Sign out once that has finished."
                 ),
             },
         )

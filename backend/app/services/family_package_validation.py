@@ -312,7 +312,7 @@ def load_validated_family_package(
     manifest, and no PED. ``assembly`` is the one the package is stored under: a VCF called on
     another is refused (``DatasetCheck.refuse_another_assembly``); without one, none is. A ``proposal`` is Discover's draft of a folder, read for the members and
     datasets it proposes a package that leaves them out: the pregnancy of a NIPT is the package's,
-    which the delivery's check reads (``coga_package.package_issues``), and is not read here.
+    which the delivery's check reads (``coga_package_issues.package_issues``), and is not read here.
 
     The fingerprint of a local package folder, read with that manifest, is taken before the
     validation reads anything in it (``take_package_fingerprint``), and given with the report

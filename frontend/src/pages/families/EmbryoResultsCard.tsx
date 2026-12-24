@@ -23,6 +23,7 @@ import {
 import { usePgtAnalysis } from '../../lib/usePgtAnalysis';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+import EmbryoCopyNumber, { CopyNumberLimits } from './EmbryoCopyNumber';
 import { describeDiseaseHaplotypes, describePipelineReading } from './signedPgtWording';
 
 /** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
@@ -148,7 +149,7 @@ const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtInd
     <span className="embryo-combined-call">
       <InfoTip
         className={`segregation-badge segregation-badge--${combined.call}`}
-        label="The embryo's calls at every indication read together, the worst winning: at risk at one, else uninformative or not called at one, else a carrier at one, else unaffected at all. Derived from the analysis — not entered by an analyst."
+        label="The embryo's calls at every indication read together, the worst winning: at risk at one, else uninformative or not called at one, else a carrier at one, else unaffected at all. It does not read the copy number. Derived from the analysis — not entered by an analyst."
       >
         {segregationStateLabel(combined.call)}
       </InfoTip>
@@ -162,9 +163,9 @@ const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtInd
 
 /**
  * The embryos' results: a row per embryo, a column per indication with its call there and the
- * warnings that come with it, and the calls read together (Combined), the worst winning. Made by
- * the backend from the haplotype analysis, the calls a sign-out of the family freezes. Shown in a
- * family with embryos.
+ * warnings that come with it, the calls read together (Combined), the worst winning, and its gains
+ * and losses of more than 10 Mb, which no call reads. Made by the backend, the answer a sign-out of
+ * the family freezes. Shown, read only, on the page of a family with embryos and on its live report.
  */
 const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) => {
   const { analysis, isLoading, isError, refetch } = usePgtAnalysis(family);
@@ -186,7 +187,8 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
             Embryo results
           </h2>
           <p className="dashboard-link-note">
-            Each embryo&apos;s call at each indication, and its calls read together: the worst wins.
+            Each embryo&apos;s call at each indication, its calls read together (the worst wins) and, apart from them,
+            its large gains and losses.
           </p>
         </div>
       </div>
@@ -233,7 +235,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
       {analysis && !indications.length ? (
         <p className="dashboard-link-note">The family has no indication, so no embryo is called.</p>
       ) : null}
-      {analysis && indications.length ? (
+      {analysis?.combined.length ? (
         <div className="data-table-shell data-table-shell--fit overflow-x-auto">
           <table className="analysis-table embryo-results-table" aria-labelledby="embryo-results-title">
             <thead>
@@ -245,7 +247,10 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                     <span className="embryo-results-model">{indication.inheritance_model}</span>
                   </th>
                 ))}
-                <th scope="col">Combined</th>
+                <th scope="col">
+                  Combined <span className="embryo-results-model">(indications only)</span>
+                </th>
+                <th scope="col">Copy number</th>
               </tr>
             </thead>
             <tbody>
@@ -269,21 +274,29 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                   <td>
                     <CombinedCall combined={combined} indications={indications} />
                   </td>
+                  <td>
+                    <EmbryoCopyNumber family={family} sample={combined.sample} copyNumber={analysis.copy_number} />
+                  </td>
                 </tr>
               ))}
             </tbody>
             {/* The haplotype each column's calls were made against. */}
-            <tfoot>
-              <tr>
-                <th scope="row">Disease haplotype</th>
-                {indications.map((indication) => (
-                  <td key={indication.position}>{describeDiseaseHaplotypes(indication) ?? 'none resolved'}</td>
-                ))}
-                <td />
-              </tr>
-            </tfoot>
+            {indications.length ? (
+              <tfoot>
+                <tr>
+                  <th scope="row">Disease haplotype</th>
+                  {indications.map((indication) => (
+                    <td key={indication.position}>{describeDiseaseHaplotypes(indication) ?? 'none resolved'}</td>
+                  ))}
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
+            ) : null}
           </table>
         </div>
+      ) : null}
+      {analysis?.combined.length ? (
+        <CopyNumberLimits copyNumber={analysis.copy_number} onRetry={() => void refetch()} />
       ) : null}
       {analysis?.pipeline_reading ? (
         <p className="dashboard-link-note">{describePipelineReading(analysis.pipeline_reading)}</p>

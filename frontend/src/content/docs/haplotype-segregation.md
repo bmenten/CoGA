@@ -328,8 +328,10 @@ Use it to check CoGA's disease haplotype, and mind three things:
 For each embryo, CoGA compares the haplotypes it carries at each indication's ROI with that
 indication's disease haplotype(s). The calls appear in the **Embryo results** table on the family
 page: a row per embryo, a column per indication (its label and the model applied) with the embryo's
-call there as a badge, and **Combined**, the embryo's calls read together (see [The combined
-call](#the-combined-call)). The server works out each indication's calls from the stored haplotype
+call there as a badge, **Combined**, the embryo's calls read together (see [The combined
+call](#the-combined-call)), and its **Copy number** (see [Each embryo's copy
+number](#each-embryos-copy-number)). The live report shows the same table.
+The server works out each indication's calls from the stored haplotype
 blocks over its ROI and 1 Mb on each side, with that indication's model and statuses. The haplotype
 tracks show the same answer: the disease haplotype(s) the server found at each indication's ROI, and each
 member's state there, an embryo's call or what the disease haplotype says of a parent or another relative. A
@@ -341,7 +343,8 @@ no risk state and say why, nor for an embryo the analysis leaves
 uninformative because its QC at the ROI was not counted: they never show a call the family page does
 not give. After a change to the family, the server reads a relative of unknown degree again in the
 background: until it has, the family page says that the calls may still change and asks for them again by
-itself, and the tracks show no risk state; a track drawn in the meantime asks you to reload the page.
+itself, the tracks show no risk state, and the analysis cannot be signed out; a track drawn in the
+meantime asks you to reload the page.
 **Sign out report**
 freezes the same calls into the signed version, each with:
 
@@ -588,7 +591,7 @@ These warnings can sit next to the badge:
 
 An indication without an ROI, or one at which no haplotype blocks were read, calls no embryo: its
 cell reads *not called*, and the tooltip says why. A family without an indication calls none, and the
-card says so.
+card says so; its embryos' copy number is still shown.
 
 If the embryo calls cannot be loaded, the **Embryo results** card says so and shows no table: the
 calls and their warnings are then unknown, not absent.
@@ -662,6 +665,32 @@ the indications called it so: *2 of 2*). An embryo not called at any indication 
 An embryo not called at one indication and unaffected at the others reads *Uninformative*: a call
 missing at one locus never reads as clear. The record freezes the combined calls with the calls they
 were read from.
+
+The combined call reads the indications only, as its column says. An embryo that is unaffected at every
+indication can still have a trisomy: read its copy number too.
+
+### Each embryo's copy number
+
+The **Copy number** column lists each embryo's gains and losses of more than 10 Mb, as CoGA called them
+from the embryo's QDNAseq and WisecondorX segments. No embryo call reads it, and CoGA gives no verdict on
+the chromosomes: **genome view** opens the embryo's tracks, on which you judge them.
+
+| The column reads | What it means |
+| --- | --- |
+| *gain seq[GRCh38] (21)x3 QDNAseq* | a gain or loss by its ISCN code, with the callers that called it. Two callers' calls of one change count once; the tooltip gives each one's place, length and log2 ratio |
+| *3 shorter calls* | how many other gains and losses were called; the link opens the embryo's calls on the structural-variant page. A trisomy that the caller cut into pieces of 10 Mb or less is among them |
+| *None of more than 10 Mb called* | none was called within the limits under the table. It does not mean normal chromosomes |
+| *chr22 not read by QDNAseq* | that caller's segments gave nothing to call on that chromosome |
+| *No copy-number data* | no QDNAseq or WisecondorX segments of the embryo were imported |
+| *Could not be read* | the calls could not be read, or are not those the import made, as after the family's structural variants were deleted. What the embryo has is unknown, and the live report is marked incomplete. Press **Retry**; if it keeps saying so, import the package again |
+
+Under the table stand the limits the calls were made with: the bounds the import used, each with its QC
+profile, and from about which share of the cells they call a mosaic gain or loss. CoGA calculates that
+share from the bounds; noise in the data can move it. Triploidy or a balanced rearrangement cannot be
+recognised from these calls.
+
+Every such call is listed, whatever its tag and however many families carry it. **Sign out report**
+freezes the list with its limits, and the live report shows the **Embryo results** as this page does.
 
 ### Phasing QC at the ROI
 

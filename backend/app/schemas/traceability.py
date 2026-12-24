@@ -232,8 +232,8 @@ class StructuralClassificationDriftItem(BaseModel):
     classified_by: Optional[str] = None
     classified_at: Optional[datetime] = None
     status: str  # "drifted" | "unknown" | "variant_missing"
-    # What moved: "source", "sv_type", "locus", "gene_symbols", "pli", "inheritance",
-    # "parents", "annotations".
+    # What moved: "source", "sv_type", "locus", "gene_symbols", "gene_count", "pli",
+    # "inheritance", "parents", "annotations".
     changed: List[str] = Field(default_factory=list)
     # The evidence as frozen and as it is now: source, sv_type, locus, gene_symbols,
     # gene_count, pli, inheritance, parents, annotation_hash. None when not available.
@@ -485,6 +485,8 @@ class ReportSignoutCheckOut(BaseModel):
     # The positions of the indications whose part of the PGT embryo calls changed (or that only
     # one of the two records holds), when ``pgt_analysis`` is among the changed sections.
     changed_indications: List[int] = Field(default_factory=list)
+    # Whether the embryos' gains and losses beside those calls (``PgtAnalysisOut.copy_number``) did.
+    changed_copy_number: bool = False
     not_captured: List[ReportSnapshotGapOut] = Field(default_factory=list)
     checked_at: datetime
 

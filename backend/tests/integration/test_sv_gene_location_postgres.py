@@ -46,6 +46,8 @@ _TRANSCRIPTS = [
     # A RefSeq reference states no gene types: its NM_ mRNAs are read, its NR_ RNAs not.
     ("GENER", "NM_000001.1", "7", [(50_000, 50_400), (50_600, 51_000)], {}),
     ("NCRR", "NR_000002.1", "7", [(60_000, 60_400), (60_600, 61_000)], {}),
+    # The mitochondrial genome in such a reference: no NM_ mRNA, so no gene of it is read.
+    ("MTGENE", "unassigned_transcript_1", "M", [(3_000, 4_000)], {}),
     # A 3 Mb gene, its first intron 3 Mb long.
     ("GENEL", "TXLONGGENE", "8", [(1_000, 1_100), (2_999_900, 3_000_000)],
      {"gene_type": "protein_coding"}),
@@ -153,6 +155,52 @@ def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() ->
     assert located["in-refseq-ncrna"] == ("intergenic", [])
     assert located["deep-in-long-gene"] == ("intronic", [("GENEL", "TXLONGGENE", False, [], [1], 2)])
     assert located["over-unnamed"] == ("exonic", [("ENSGNONAME", "TXNONAME", False, [1, 2], [], 2)])
+
+
+def test_the_cnv_classifications_gene_count_is_the_read_genes_an_exon_of_which_is_hit() -> None:
+    """What the gene content (1A, 1B) and the gene count (section 3) of a CNV classification read:
+    the protein-coding genes of the reference an SV hits an exon of, never its caller's gene list."""
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.sv_gene_location import exon_hit_gene_count, fetch_sv_gene_locations
+
+    async def _run() -> dict[str, int | None]:
+        async with get_postgres_sessionmaker()() as session:
+            species, assembly = await _seeded_assembly(session)
+            try:
+                records = [
+                    # Over an exon of GENEA and, further on, of GENER too; the lncRNA between
+                    # them is no protein-coding gene and is not counted.
+                    _deletion("over-two-genes", "chr7", 14_000, 50_450),
+                    _deletion("over-one-gene", "chr7", 14_000, 16_000),
+                    # In an intron of a gene it does not leave, and between the genes.
+                    _deletion("in-an-intron", "chr8", 1_500_000, 1_500_100),
+                    _deletion("between-genes", "chr7", 42_000, 43_000),
+                    # On a chromosome the reference holds only an RNA without a gene type of, and on
+                    # one it holds nothing of: the genes there are not known, which is not "none".
+                    _deletion("no-read-transcripts", "chrM", 1_000, 5_000),
+                    _deletion("unplaced-contig", "Un_1", 1_000, 5_000),
+                ]
+                locations = await fetch_sv_gene_locations(session, assembly_id=assembly, records=records)
+                counts = {
+                    record.variant_id: exon_hit_gene_count(locations.get(record.variant_id))
+                    for record in records
+                }
+                # An assembly without transcripts gives no count at all.
+                empty = await fetch_sv_gene_locations(session, assembly_id=str(uuid4()), records=records)
+                counts["no-transcripts"] = exon_hit_gene_count(empty.get("over-one-gene"))
+            finally:
+                await _drop(session, species, assembly)
+        return counts
+
+    assert run_closing_stores(_run, init_schema=True) == {
+        "over-two-genes": 2,
+        "over-one-gene": 1,
+        "in-an-intron": 0,
+        "between-genes": 0,
+        "no-read-transcripts": None,
+        "unplaced-contig": None,
+        "no-transcripts": None,
+    }
 
 
 def test_the_genes_beside_an_sv_are_the_nearest_read_gene_on_each_side_within_1_mb() -> None:

@@ -2,7 +2,8 @@
 
 Each indication is analysed on its own, at its region of interest, from its members' statuses
 for its disorder (``PgtIndicationOut``); each embryo's calls at them are read together into one
-combined call, the worst winning (``PgtCombinedCallOut``).
+combined call, the worst winning (``PgtCombinedCallOut``). Beside them stand each embryo's large gains
+and losses (``PgtCopyNumberOut``), which no call reads.
 ``GET /families/{family_id}/pgt-analysis`` serves them to the family page, and a sign-out of a
 PGT family freezes the same object into the signed record (snapshot key ``pgt_analysis``,
 ``services/signed_record_sections.py``). The record holds it as JSON: a field added here is a
@@ -11,11 +12,13 @@ change to the signed-record format, which freezes at the release candidate.
 
 from __future__ import annotations
 
-from typing import List, Literal, Optional, Union
+from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from .common import CopyChange
 from .families import ClearDonor, InheritanceModel
+from .signed_record_base import Unavailable
 
 PgtRiskState = Literal["affected_or_at_risk", "carrier", "unaffected_non_carrier", "uninformative"]
 PgtParentSide = Literal["paternal", "maternal"]
@@ -352,13 +355,77 @@ class PgtPipelineReadingOut(BaseModel):
     conclusion: Optional[str]
 
 
+class PgtSegmentCallerOut(BaseModel):
+    """What the gain and loss calls of an embryo were made with, of one caller whose segments it has
+    (``segment_calls.segment_calls_record``): the limits of what was called."""
+
+    source: str
+    # A gain is called above ``gain_log2`` and a loss below ``loss_log2`` (the segment's log2 ratio less
+    # the level its copies are expected to read at) from ``min_length_kb`` on, each bound with the QC
+    # profile it came from.
+    gain_log2: float
+    loss_log2: float
+    min_length_kb: float
+    bound_profiles: Dict[str, str]
+    # From about which percentage of the cells a gain, or a loss, of one copy beside two is called:
+    # calculated from the bounds, without noise. None where the bound calls it in no share of them.
+    gain_mosaic_percent: Optional[int]
+    loss_mosaic_percent: Optional[int]
+    # As chrY's own segments read: None for a caller that compares an embryo with its own sex, and for
+    # an embryo whose segments hold no chrY.
+    karyotype: Optional[Literal["XX", "XY"]]
+    # Of 1 to 22, X and Y, those no call could be made on.
+    unread_chromosomes: List[str]
+
+
+class PgtSegmentCallOut(BaseModel):
+    """One caller's call of a gain or a loss, as its structural variant holds it."""
+
+    source: str
+    start: int
+    end: int
+    log2_ratio: float
+    # The level the segment's ratio was read against: 0, or -1 for a male's one copy.
+    expected_log2: float
+    iscn: Optional[str]
+
+
+class PgtCopyNumberChangeOut(BaseModel):
+    """A large gain or loss of an embryo, with the call of each caller that calls it."""
+
+    chr: str
+    change: CopyChange
+    calls: List[PgtSegmentCallOut]
+
+
+class PgtEmbryoCopyNumberOut(BaseModel):
+    """An embryo's gains and losses. No change says that none was called within the callers' limits,
+    never that the chromosomes are normal; without a caller there is no copy-number data at all."""
+
+    sample: str
+    callers: List[PgtSegmentCallerOut]
+    changes: List[PgtCopyNumberChangeOut]
+    # The other gains and losses called: a large one that was segmented in pieces is among them.
+    shorter_calls: int
+
+
+class PgtCopyNumberOut(BaseModel):
+    """Each embryo's gains and losses longer than ``longer_than`` bases, with the number of the others
+    (``services/pgt_copy_number.py``). It gives no verdict, and the combined call does not read it."""
+
+    longer_than: int
+    # One per embryo, in the order of ``PgtAnalysisOut.combined``.
+    embryos: List[PgtEmbryoCopyNumberOut]
+
+
 class PgtAnalysisOut(BaseModel):
-    """The PGT analysis: each indication's calls, in their order, and each embryo's calls at them
-    read together."""
+    """The PGT analysis: each indication's calls, in their order, each embryo's calls at them read
+    together, and each embryo's large gains and losses."""
 
     indications: List[PgtIndicationOut]
     # One per embryo, in the order of ``PgtIndicationOut.embryos``.
     combined: List[PgtCombinedCallOut]
+    copy_number: Union[PgtCopyNumberOut, Unavailable]
     # None when the haplotypes' import held none (a run with a sibling as its index writes none).
     pipeline_reading: Optional[PgtPipelineReadingOut]
     inputs: PgtInputsOut

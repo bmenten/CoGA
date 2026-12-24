@@ -51,6 +51,12 @@ export const useReportPageAnalysis = (familyId: string, metadata: unknown, searc
         ? signOutAnalysis
         : null
       : (pregnancyAnalyses(metadata, 'conventional_nipt')[0] ?? null);
+  // Whether the PGT embryo results are of what the page signs out, as the record holds them
+  // (backend `SignoutScope.holds_application`): of a family with several analyses, the PGT's or the
+  // monogenic NIPT's, or each one's where the family holds neither.
+  const ofEmbryoResults = (key: string) => ['pgt', 'monogenic_nipt'].includes(analysisTypeOf(key));
+  const holdsEmbryoResults =
+    signOutAnalysis === null || ofEmbryoResults(signOutAnalysis) || !heldAnalyses.some(ofEmbryoResults);
 
   return {
     /** The family's analyses, each signed out on its own; empty for a family signed out whole. */
@@ -62,5 +68,6 @@ export const useReportPageAnalysis = (familyId: string, metadata: unknown, searc
     contentAnalysis,
     niptOnlyMultiAnalysis,
     cniptAnalysis,
+    holdsEmbryoResults,
   };
 };

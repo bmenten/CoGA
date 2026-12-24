@@ -2,13 +2,14 @@
 reads the family's indication, its ROI, inheritance model and members' statuses, and the record
 of each member's haplotype blocks): it answers each statement by a fragment of its SQL and
 records what ran; ``indication_answers`` gives the answers of an indication. Used by
-``test_pgt_analysis.py``, ``test_outdated_haplotype_blocks.py`` and
+``test_pgt_analysis.py``, ``test_pgt_copy_number.py``, ``test_outdated_haplotype_blocks.py`` and
 ``_pgt_haplotype_pipeline.py``. Synthetic rows only.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from typing import Any
 
 from backend.tests._query_results import MappingRows
@@ -76,6 +77,9 @@ class AnsweringSession:
     def __init__(self, answers: dict[str, list[dict[str, Any]]]) -> None:
         self.answers = answers
         self.executed: list[tuple[str, Any]] = []
+
+    def begin_nested(self) -> Any:
+        return nullcontext()
 
     async def execute(self, statement: Any, params: Any = None) -> MappingRows:
         sql = str(statement)

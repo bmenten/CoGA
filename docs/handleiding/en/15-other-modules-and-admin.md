@@ -70,7 +70,7 @@ The key of the ranking cache (chapter 12) contains the version of the panel and 
 
 The UI hides the write buttons from anyone who is not a superuser or administrator, but the protection is on the server.
 
-**Where in the code:** `backend/app/routers/panels.py`, `backend/app/services/panel_metadata_service.py`, `panelapp_service.py` and `ensembl_gene_ids.py` (the form of an Ensembl gene ID); the pages in `frontend/src/pages/panels/`.
+**Where in the code:** `backend/app/routers/panels.py`, `backend/app/services/panel_*.py`, `panelapp_service.py` and `ensembl_gene_ids.py` (the form of an Ensembl gene ID); the pages in `frontend/src/pages/panels/`.
 
 ## Ancestry PCA (exploratory)
 
@@ -243,7 +243,7 @@ Besides the HTTP audit log, CoGA records **meaningful interactions** in the inte
 | --- | --- |
 | `backend/app/routers/admin.py` | The full administration API: for an administrator; the variant tags, preset filters and QC thresholds also for a superuser |
 | `backend/app/routers/cnvs.py` · `backend/app/services/clinical_cnv_kb_jobs.py` | The CNV catalogue and the rebuild of the knowledge base |
-| `backend/app/routers/panels.py` · `backend/app/services/panel_metadata_service.py` | Gene panels, versions, Mendeliome |
+| `backend/app/routers/panels.py` · `backend/app/services/panel_*.py` | Gene panels, versions, Mendeliome |
 | `backend/app/services/panelapp_service.py` | PanelApp |
 | `backend/app/routers/ancestry.py` · `backend/app/services/ancestry_service.py` | The exploratory ancestry PCA |
 | `backend/app/services/admin_service.py` | Data inventory, deletion, verifying source files |

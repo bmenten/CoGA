@@ -52,7 +52,7 @@ from .family_people import Person
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, call_alleles, classify_genotype
 from .small_variant_inheritance_pairs import _family_pedigree
 from .structural_variant_inheritance import sv_carriage
-from .sv_cohort_recurrence import INSERTION_KIND, RECIPROCAL_OVERLAP, SAME_SV_MAX_DISTANCE, other_sv_length
+from .sv_cohort_recurrence import INSERTION_KIND, SAME_SV_MAX_DISTANCE, other_sv_length, same_sv_span
 from .sv_copy_change import COPY_LOSS, GAIN_KINDS, LOSS_KINDS, sv_kind
 from .sv_second_hit_partners import SecondHitReading, SecondHitSv, read_patient_second_hits
 from .variant_record_builders import _variant_gene_keys
@@ -109,9 +109,7 @@ def _is_the_same_change(site: SmallVariantSite, record: StructuralVariantRecord)
         return False
     if not loses:
         return abs(site.start - first) <= SAME_SV_MAX_DISTANCE
-    numerator, denominator = RECIPROCAL_OVERLAP
-    shared = min(site.end, last) - max(site.start, first) + 1
-    return shared * denominator >= max(span, last - first + 1) * numerator
+    return same_sv_span((site.start, site.end), (first, last))
 
 
 def _lies_inside(site: SmallVariantSite, record: StructuralVariantRecord) -> bool:

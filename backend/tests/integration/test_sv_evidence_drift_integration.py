@@ -55,7 +55,12 @@ _REASON = "TXNL1 left the gene list after the re-annotation; class 5 rests on TC
 
 
 def _context(
-    family_uuid: str, family_id: str, project: str, samples=("PROBAND", "MOTHER", "FATHER"), assembly=_ASSEMBLY
+    family_uuid: str,
+    family_id: str,
+    project: str,
+    samples=("PROBAND", "MOTHER", "FATHER"),
+    assembly=_ASSEMBLY,
+    assembly_id=None,
 ):
     """The family as the services read it: PROBAND and her parents, the pedigree linking them,
     whose calls give an SV its inheritance."""
@@ -69,7 +74,7 @@ def _context(
         sample_uuid_to_name={sample: sample for sample in samples},
         sample_name_to_uuid={sample: sample for sample in samples},
         affected_sample_names=list(samples),
-        assembly_id=None,
+        assembly_id=assembly_id,
         assembly_name=assembly,
         relationship_rows=[
             {
@@ -198,17 +203,19 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
             # What is frozen is what the page gives the classification dialog, row by row,
             # with the calls the page lists and what the parents show.
             assert fetched.calls == page[(_SV_ID, "needlr")].calls
-            assert structural_evidence(fetched, pedigree) == structural_evidence(page[(_SV_ID, "needlr")], pedigree)
-            evidence = structural_evidence(fetched, pedigree)
-            assert (evidence["gene_symbols"], evidence["gene_count"]) == (["TCF4", "TXNL1"], 2)
+            # The gene count comes from the assembly's transcripts, not from the row: it is read
+            # with the row (``read_structural_evidence``) and checked where the save freezes it.
+            assert structural_evidence(fetched, pedigree, 1) == structural_evidence(page[(_SV_ID, "needlr")], pedigree, 1)
+            evidence = structural_evidence(fetched, pedigree, 1)
+            assert (evidence["gene_symbols"], evidence["gene_count"]) == (["TCF4", "TXNL1"], 1)
             assert (evidence["pli"], evidence["inheritance"], evidence["sv_type"]) == (0.99, "de_novo", "DEL")
             assert (evidence["chrom"], evidence["start"], evidence["end"]) == ("18", 55_000_000, 55_400_000)
 
             # The upload's call of the deletion, under the same id, is a row of its own,
             # with the upload's evidence.
             [upload] = await fetch_structural_variant_records(_NO_SESSION, ctx, _SV_ID, source="sniffles")
-            assert structural_evidence(upload, pedigree) == structural_evidence(page[(_SV_ID, "sniffles")], pedigree)
-            upload_evidence = structural_evidence(upload, pedigree)
+            assert structural_evidence(upload, pedigree, 1) == structural_evidence(page[(_SV_ID, "sniffles")], pedigree, 1)
+            upload_evidence = structural_evidence(upload, pedigree, 1)
             assert (
                 upload_evidence["source"],
                 upload_evidence["gene_symbols"],
@@ -501,6 +508,55 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
 # --- two callers of one SV ------------------------------------------------------------
 
 
+# The transcripts the deletion (chr18:55,000,000-55,400,000) is read on: an exon of TCF4 inside
+# it, and TXNL1 spanning it with its exons outside, so the deletion lies in that gene's intron.
+# Its caller lists both genes; one is hit over an exon.
+_SV_TRANSCRIPTS = [
+    ("TCF4", "TX-TCF4", [(54_900_000, 54_900_100), (55_100_000, 55_100_200)]),
+    ("TXNL1", "TX-TXNL1", [(54_000_000, 54_000_100), (56_000_000, 56_000_100)]),
+]
+
+
+async def _seeded_gene_assembly(session) -> tuple[str, str]:
+    """A species and an assembly of their own holding ``_SV_TRANSCRIPTS``; their ids."""
+    from backend.tests.integration._datastores import fresh_assembly, fresh_species
+
+    species = await fresh_species(session, f"sv-evidence {uuid4()}")
+    assembly = await fresh_assembly(session, species, f"sv-evidence-{uuid4()}")
+    for gene, transcript, exons in _SV_TRANSCRIPTS:
+        await _insert_gene(session, assembly, gene, transcript, exons)
+    await session.commit()
+    return species, assembly
+
+
+async def _insert_gene(session, assembly: str, gene: str, transcript: str, exons: list[tuple[int, int]]) -> None:
+    await session.execute(
+        text(
+            """
+            INSERT INTO genes (assembly_id, gene_id, hgnc_symbol, chr, start, "end", exons, strand,
+                               biotype, description, source, extra)
+            VALUES (CAST(:assembly AS uuid), :transcript, :gene, '18', :start, :end, CAST(:exons AS jsonb),
+                    1, 'protein_coding', '', 'test', CAST(:extra AS jsonb))
+            """
+        ),
+        {
+            "assembly": assembly,
+            "transcript": transcript,
+            "gene": gene,
+            "start": exons[0][0],
+            "end": exons[-1][1],
+            "exons": json.dumps([{"name": f"exon{i}", "start": a, "end": b} for i, (a, b) in enumerate(exons, 1)]),
+            "extra": json.dumps({"gene_type": "protein_coding", "tags": ["MANE_Select"]}),
+        },
+    )
+
+
+async def _drop_gene_assembly(session, species: str, assembly: str) -> None:
+    await session.execute(text("DELETE FROM assemblies WHERE id = CAST(:a AS uuid)"), {"a": assembly})
+    await session.execute(text("DELETE FROM species WHERE id = CAST(:s AS uuid)"), {"s": species})
+    await session.commit()
+
+
 def _upload_keyed_lower() -> str:
     """A family id under which the upload's row of ``_SV_ID`` has the lower storage key: the
     row the save froze, and the drift check read, whatever row a classification was made on."""
@@ -567,6 +623,7 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
     family_uuid, project = _upload_keyed_lower(), str(uuid4())
     label = f"sv-own-caller-save-{uuid4()}"
     ctx = _context(family_uuid, label, project)
+    seeded: tuple[str, str] | None = None
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
         return ctx
@@ -576,10 +633,16 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
     scoring = CnvAcmgClassificationPayload(kind="loss", criteria=[CnvAcmgCriterion(code="2A", points=1.0, accepted=True)])
 
     async def _run() -> None:
+        nonlocal ctx, seeded
         try:
             await init_postgres_schema()
             await ensure_clickhouse_variant_tables(_ASSEMBLY)
             sm = get_postgres_sessionmaker()
+            # The transcripts the gene count is read on; the family's SVs stay in the ClickHouse
+            # tables of ``_ASSEMBLY``, which its name keys.
+            async with sm() as s:
+                seeded = await _seeded_gene_assembly(s)
+            ctx = _context(family_uuid, label, project, assembly_id=seeded[1])
             rows = await _two_caller_family(sm, family_uuid, label, project)
 
             async def _save(variant_id: str, **named) -> None:
@@ -613,12 +676,16 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
 
             await _save(_SV_ID, source="needlr")
             needlr_snapshot, _ = await _stored(_SV_ID)
-            assert needlr_snapshot["evidence"] == structural_evidence(rows["needlr"], _family_pedigree(ctx))
+            assert needlr_snapshot["evidence"] == structural_evidence(rows["needlr"], _family_pedigree(ctx), 1)
             assert (needlr_snapshot["evidence"]["pli"], needlr_snapshot["evidence"]["inheritance"]) == (0.99, "de_novo")
+            # The frozen gene count is the genes the deletion hits an exon of on the assembly's
+            # transcripts: TCF4 alone, where the caller's list names two genes.
+            frozen_evidence = needlr_snapshot["evidence"]
+            assert (frozen_evidence["gene_symbols"], frozen_evidence["gene_count"]) == (["TCF4", "TXNL1"], 1)
 
             await _save(_SV_ID, source="sniffles")
             upload_snapshot, events = await _stored(_SV_ID)
-            assert upload_snapshot["evidence"] == structural_evidence(rows["sniffles"], _family_pedigree(ctx))
+            assert upload_snapshot["evidence"] == structural_evidence(rows["sniffles"], _family_pedigree(ctx), 1)
 
             for named, status in (({}, 422), ({"source": "spectre"}, 404)):
                 with pytest.raises(HTTPException) as refused:
@@ -631,6 +698,9 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
             assert one_caller_snapshot["evidence"]["source"] == "needlr"
             assert one_caller_snapshot["evidence"]["gene_symbols"] == ["DCC"]
         finally:
+            if seeded is not None:
+                async with get_postgres_sessionmaker()() as s:
+                    await _drop_gene_assembly(s, *seeded)
             await close_postgres_engine()
             await close_clickhouse_client()
 
@@ -651,12 +721,15 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
         ensure_clickhouse_variant_tables,
         replace_family_structural_variants,
     )
-    from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
-    from backend.app.services.structural_variant_evidence import build_structural_evidence_snapshot
+    from backend.app.services.structural_variant_evidence import (
+        build_structural_evidence_snapshot,
+        read_structural_evidence,
+    )
 
     family_uuid, project = _upload_keyed_lower(), str(uuid4())
     label = f"sv-own-caller-drift-{uuid4()}"
     ctx = _context(family_uuid, label, project)
+    seeded: tuple[str, str] | None = None
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
         return ctx
@@ -665,14 +738,23 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
     user = SimpleNamespace(username="reviewer", email="reviewer@example.org", id=None, role="supervisor")
 
     async def _run() -> None:
+        nonlocal ctx, seeded
         try:
             await init_postgres_schema()
             await ensure_clickhouse_variant_tables(_ASSEMBLY)
             sm = get_postgres_sessionmaker()
+            async with sm() as s:
+                seeded = await _seeded_gene_assembly(s)
+            assembly = seeded[1]
+            ctx = _context(family_uuid, label, project, assembly_id=assembly)
             rows = await _two_caller_family(sm, family_uuid, label, project)
-            # The evidence a classification made on the NeedlR row freezes.
+            # The evidence a classification made on the NeedlR row freezes, its gene count read
+            # on the assembly's transcripts.
+            async with sm() as s:
+                evidence = await read_structural_evidence(s, ctx, rows["needlr"])
+            assert (evidence["gene_symbols"], evidence["gene_count"]) == (["TCF4", "TXNL1"], 1)
             frozen = build_structural_evidence_snapshot(
-                rows["needlr"], {}, pedigree=_family_pedigree(ctx), captured_at=datetime.now(timezone.utc)
+                evidence, {}, captured_at=datetime.now(timezone.utc)
             )
             async with sm() as s:
                 await s.execute(
@@ -692,6 +774,22 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
 
             assert await _structural() == {"checked": 1, "drifted_count": 0, "drifted": []}
 
+            # A gene reference that no longer places the deletion over an exon of TCF4: the
+            # number the classification rested on moved, while the row itself did not.
+            async with sm() as s:
+                await s.execute(
+                    text("DELETE FROM genes WHERE assembly_id = CAST(:a AS uuid) AND gene_id = 'TX-TCF4'"),
+                    {"a": assembly},
+                )
+                await s.commit()
+            [entry] = (await _structural())["drifted"]
+            assert (entry["status"], entry["changed"]) == ("drifted", ["gene_count"])
+            assert (entry["evidence_from"]["gene_count"], entry["evidence_to"]["gene_count"]) == (1, 0)
+            async with sm() as s:
+                await _insert_gene(s, assembly, *_SV_TRANSCRIPTS[0])
+                await s.commit()
+            assert await _structural() == {"checked": 1, "drifted_count": 0, "drifted": []}
+
             await replace_family_structural_variants(
                 _ASSEMBLY, family_uuid, [project], [_sv(["TCF4"]), _sniffles_upload()]
             )
@@ -706,6 +804,9 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
             assert (entry["status"], entry["evidence_to"]) == ("variant_missing", None)
             assert entry["evidence_from"] == frozen["evidence"]
         finally:
+            if seeded is not None:
+                async with get_postgres_sessionmaker()() as s:
+                    await _drop_gene_assembly(s, *seeded)
             await close_postgres_engine()
             await close_clickhouse_client()
 

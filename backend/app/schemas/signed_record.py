@@ -119,7 +119,9 @@ class SnapshotDrift(SnapshotModel):
 
 
 class SnapshotStructuralEvidence(SnapshotModel):
-    """The inputs a CNV classification read of an SV (``structural_variant_evidence``)."""
+    """The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
+    its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
+    transcripts (null where they could not be read)."""
 
     source: Optional[str]
     sv_type: str
@@ -130,7 +132,7 @@ class SnapshotStructuralEvidence(SnapshotModel):
     remote_chrom: Optional[str]
     remote_start: Optional[int]
     gene_symbols: List[str]
-    gene_count: int
+    gene_count: Optional[int]
     pli: Optional[Number]
     inheritance: Optional[str]
     parents: List[SvParentOut]

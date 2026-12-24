@@ -74,7 +74,8 @@ When you save a classification, CoGA freezes the evidence it rests on:
     gene's profile, or the VCF's own `MISSENSE_Z` when the profile holds none. PP2 reads it for no
     other variant, so none is frozen for one.
 - **ACMG (CNV)** (a structural variant or CNV): what the CNV classifier reads (the type, the genes the
-  event overlaps and their number, the pLI and the inheritance the parents' calls give it), with the event's caller and
+  caller names, how many protein-coding genes the event hits an exon of, the pLI and the inheritance the
+  parents' calls give it), with the event's caller and
   position, a fingerprint of its annotation, and the annotation versions its genes came from. The
   classifier reads no clinical CNVs, dosage scores or DGV; you score those criteria yourself. When
   several callers call the same event (for example a NeedlR call and an uploaded Sniffles call), each
@@ -331,8 +332,12 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - where a check of its markers holds an embryo's call back, the parent's side: markers that mix both
     homologs, are off its block or are missing. And the members the disease haplotype is read from that
     fail such a check;
-  - for each embryo, its calls read together, the worst winning (*Combined*), with the indications
-    whose call it is;
+  - for each embryo, its calls read together, the worst winning (*Combined (indications only)*), with
+    the indications whose call it is;
+  - for each embryo, its gains and losses of more than 10 Mb (*Copy number*), with each caller's call,
+    the number of the shorter calls, the limits they were called with and the chromosomes that were not
+    read; or that it has no copy-number data, or that the calls could not be read. An embryo in which
+    none was called is not said to have normal chromosomes;
   - the PGT pipeline's own reading of the affected parent's haplotypes, where its package held one.
     It is a second reading of the same genotypes, and no call reads it;
   - the haplotype file the calls were read from;
@@ -518,8 +523,8 @@ Sign-out stops at each of these, in this order:
 | Check | Stops when | To go on |
 | --- | --- | --- |
 | **Assembly scope** | The family is on an assembly outside the validated scope (GRCh38 unless the laboratory set otherwise). The pages carry *Not validated for clinical use*. | No override: the report cannot be signed out. |
-| **Data being written** | A data import of the family is queued or running, or its data are being written (an upload, or a deletion of its variants). | No override: sign out once it has finished. |
-| **PGT indications** | The record holds the PGT embryo calls, and the family has no indication, or an indication has no region of interest or no inheritance model the haplotypes trace. Otherwise it stops once, to have you confirm the indications. | An incomplete indication: no override; complete it on the family page. Otherwise confirm that the indications listed, each with its region, model, stated donor and members' statuses, are exactly those of the request (*Confirm the indications*): CoGA cannot know whether one is missing. |
+| **Data being written** | A data import of the family is queued or running, or its data are being written (an upload, a deletion of its variants, or the background read of a relative's haplotypes). | No override: sign out once it has finished. |
+| **PGT indications** | The record holds the PGT embryo calls, and a relative of unknown degree is not read yet, the family has no indication, or an indication has no region of interest or no inheritance model the haplotypes trace. Otherwise it stops once, to have you confirm the indications. | A relative not read yet: no override; try again in a moment, as CoGA starts reading when it refuses. An incomplete indication: no override; complete it on the family page. Otherwise confirm that the indications listed, each with its region, model, stated donor and members' statuses, are exactly those of the request (*Confirm the indications*): CoGA cannot know whether one is missing. |
 | **Evidence drift** | A reported classification (small variant, structural variant or CNV) drifted (banner above), or has no frozen evidence; or the calls a repeat-locus or Paraphase-region review froze are no longer the family's. | Re-review, or acknowledge with a reason (*Evidence drift — acknowledgement required*). |
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a relationship the pedigree records (parent and child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples recorded as the same individual), a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent, or a member whose only recorded relatives are of the third degree or of unknown degree). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
@@ -816,7 +821,8 @@ It shows what the record holds (section 4):
   links;
 - in a PGT family, the embryo calls (*PGT embryo results*): under each indication (*Indication 1:
   GENE1*) the calls there, with the haplotypes named as the track names them (P1, P2, M1, M2), then
-  each embryo's calls read together (*Combined*). CoGA checks the QC against thresholds, and the
+  each embryo's calls read together (*Combined (indications only)*) and its large gains and losses
+  (*Copy number*). CoGA checks the QC against thresholds, and the
   verdict shows too (*⚠ The phasing QC at the ROI did not meet its thresholds …*), with the
   thresholds in force. A call that did not meet them stands as called: the warning is not a gate;
 - the gene panels applied, the repeat expansions, the Paraphase results and the reference-data
@@ -907,9 +913,9 @@ signed version 2: …*. The audit trail lists the same parts.
   not be loaded*, with **Retry**.
 - The sign-out record cannot be loaded: the live report says it is not known whether the case is
   signed. Until that record is known, sign-out is not offered.
-- Any other part failed (a gene description, the HPO terms, the drift check, the audit trail, the
-  annotation versions, the CoGA version): it is marked where it belongs, and a printout starts with
-  *Incomplete — … could not be loaded*.
+- Any other part failed (a gene description, the HPO terms, the drift check, a PGT family's embryo
+  results or their copy number, the audit trail, the annotation versions, the CoGA version): it is
+  marked where it belongs, and a printout starts with *Incomplete — … could not be loaded*.
 - A list of reported variants holds more than the report reads (10,000 of each kind): it is marked
   *Incomplete* too, on screen and in print.
 

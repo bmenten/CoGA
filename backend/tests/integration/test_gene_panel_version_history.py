@@ -105,12 +105,10 @@ def test_each_version_is_archived_listed_read_back_and_never_rewritten() -> None
         init_postgres_schema,
     )
     from backend.app.schemas import GenePanelCreate, GenePanelUpdate
+    from backend.app.services.panel_catalog import _PanelMember, get_panel_version, list_panel_versions
     from backend.app.services.panel_metadata_service import (
-        _PanelMember,
         _snapshot_panel_version,
         create_panel_data,
-        get_panel_version,
-        list_panel_versions,
         update_panel_data,
     )
 
@@ -227,7 +225,7 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
         init_postgres_schema,
     )
     from backend.app.schemas import PanelAppImportRequest
-    from backend.app.services import panel_metadata_service as pms
+    from backend.app.services import panel_catalog, panel_panelapp_mendeliome
     from backend.app.services.panelapp_service import PanelAppImportContent
     from backend.app.services.variant_ranking_cache import _panel_version
 
@@ -238,8 +236,6 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
 
     async def _fetch(requested_id, version=None):
         return {"id": requested_id, "name": f"Panel versions {tag}", "version": "3.1"}
-
-    from backend.app.services import panel_panelapp_mendeliome
 
     monkeypatch.setattr(panel_panelapp_mendeliome, "fetch_panelapp_panel", _fetch)
     monkeypatch.setattr(
@@ -262,7 +258,9 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
             admin = _admin(seeded["user"], tag)
 
             async with sm() as s:
-                first = await pms.import_panelapp_panel_data(s, PanelAppImportRequest(panelapp_id=panelapp_id), admin)
+                first = await panel_panelapp_mendeliome.import_panelapp_panel_data(
+                    s, PanelAppImportRequest(panelapp_id=panelapp_id), admin
+                )
             panel_ids.append(first.panel.id)
             assert first.panel.version == 1
             async with sm() as s:
@@ -270,7 +268,7 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
 
             # The same genes again, the levels named in another way: nothing to archive.
             async with sm() as s:
-                same = await pms.import_panelapp_panel_data(
+                same = await panel_panelapp_mendeliome.import_panelapp_panel_data(
                     s, PanelAppImportRequest(panelapp_id=panelapp_id, confidence_levels=["3", "3"]), admin
                 )
             assert (same.panel.id, same.panel.version) == (first.panel.id, 1)
@@ -279,14 +277,14 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
 
             imported_genes.append(third_gene)  # a gene the release now rates green
             async with sm() as s:
-                again = await pms.import_panelapp_panel_data(
+                again = await panel_panelapp_mendeliome.import_panelapp_panel_data(
                     s, PanelAppImportRequest(panelapp_id=panelapp_id), admin
                 )
             assert (again.panel.id, again.panel.version) == (first.panel.id, 2)
 
             # Green and amber: a panel of its own, at version 1, beside the green one.
             async with sm() as s:
-                amber = await pms.import_panelapp_panel_data(
+                amber = await panel_panelapp_mendeliome.import_panelapp_panel_data(
                     s, PanelAppImportRequest(panelapp_id=panelapp_id, confidence_levels=["3", "2"]), admin
                 )
             panel_ids.append(amber.panel.id)
@@ -321,14 +319,14 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
                     )
                 ).scalars().all()
                 assert stored == [first_gene, second_gene, third_gene]
-                history = await pms.list_panel_versions(s, first.panel.id)
+                history = await panel_catalog.list_panel_versions(s, first.panel.id)
                 assert history.current_version == 2
                 assert [
                     (entry.version, entry.gene_count, entry.source, entry.external_version, entry.created_by_email)
                     for entry in history.versions
                 ] == [(2, 3, "panelapp", "3.1", admin.email), (1, 2, "panelapp", "3.1", admin.email)]
                 versions = {
-                    entry.version: await pms.get_panel_version(s, first.panel.id, entry.version)
+                    entry.version: await panel_catalog.get_panel_version(s, first.panel.id, entry.version)
                     for entry in history.versions
                 }
 

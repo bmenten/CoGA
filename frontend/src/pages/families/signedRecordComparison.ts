@@ -298,6 +298,14 @@ const changedIndications = (from: ReportSnapshot, to: ReportSnapshot): number[] 
     .sort((a, b) => a - b);
 };
 
+/** Whether the embryos' gains and losses beside those calls differ, or only one of the two records holds them. */
+const changedCopyNumber = (from: ReportSnapshot, to: ReportSnapshot): boolean => {
+  const [before, after] = [from, to].map(({ pgt_analysis }) =>
+    pgt_analysis && 'copy_number' in pgt_analysis ? pgt_analysis.copy_number : null,
+  );
+  return !same(before, after);
+};
+
 /** What the signed version `to` holds otherwise than the earlier one `from` of its analysis. */
 export const signedVersionChanges = (from: ReportSnapshot, to: ReportSnapshot): SignedVersionChanges => ({
   outcome: same(from.outcome, to.outcome)
@@ -318,6 +326,7 @@ export const signedVersionChanges = (from: ReportSnapshot, to: ReportSnapshot): 
       (section) => !FINDING_SECTIONS.includes(section) && !same(from[section], to[section], NOT_COMPARED[section]),
     ),
     changed_indications: changedIndications(from, to),
+    changed_copy_number: changedCopyNumber(from, to),
   }),
 });
 

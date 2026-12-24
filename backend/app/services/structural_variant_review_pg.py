@@ -53,11 +53,11 @@ from .review_pg_utils import (
     summarize_reviews,
 )
 from .small_variant_review_tags import list_small_variant_tag_definitions
-from .small_variant_inheritance_pairs import _family_pedigree
 from .clickhouse_variant_records import StructuralVariantRecord
 from .structural_variant_evidence import (
     build_structural_evidence_snapshot,
     fetch_structural_variant_records,
+    read_structural_evidence,
     read_structural_evidence_versions,
 )
 
@@ -408,7 +408,8 @@ async def upsert_structural_variant_review(
     cnv_blob, cnv_point_total, cnv_class = _normalize_cnv_acmg_payload(payload.cnv_acmg)
     # A scoring that is saved freezes the evidence it rests on, as an ACMG save does for a
     # small variant: the SV as the family's data holds it, in the row of the caller the
-    # scoring was made on, and the annotation versions behind it, read before the lock.
+    # scoring was made on, with the genes it hits an exon of counted, and the annotation
+    # versions behind it, read before the lock.
     # An SV the analysis's data does not hold cannot be reviewed, as a small variant cannot.
     # Without SV storage (no assembly) there is nothing to read, and the scoring is saved
     # without it; sign-out counts that as unverified.
@@ -419,11 +420,11 @@ async def upsert_structural_variant_review(
         )
         if not rows:
             raise HTTPException(status_code=404, detail="Structural variant not found")
-    evidence_source: tuple[StructuralVariantRecord, dict[str, str]] | None = None
+    evidence: tuple[dict[str, Any], dict[str, str]] | None = None
     if cnv_requested and cnv_blob is not None and rows:
         sv_record = _classified_row(rows)
-        evidence_source = (
-            sv_record,
+        evidence = (
+            await read_structural_evidence(session, context, sv_record),
             await read_structural_evidence_versions(session, context=context, record=sv_record),
         )
     # One save of this variant's review at a time, in every analysis, checked against the
@@ -532,10 +533,8 @@ async def upsert_structural_variant_review(
         return SmallVariantReviewOut(variant_id=normalized_variant_id, tags=[])
 
     # Kept with a scoring the save leaves out; replaced (or cleared) with one it sends.
-    if evidence_source is not None:
-        cnv_evidence_snapshot = build_structural_evidence_snapshot(
-            *evidence_source, pedigree=_family_pedigree(context), captured_at=now
-        )
+    if evidence is not None:
+        cnv_evidence_snapshot = build_structural_evidence_snapshot(*evidence, captured_at=now)
     elif cnv_requested:
         cnv_evidence_snapshot = None
     else:

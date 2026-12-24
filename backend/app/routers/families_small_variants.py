@@ -1,7 +1,7 @@
 from functools import partial
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,7 @@ from ..services.clickhouse_family_genotypes import family_members_without_calls
 from ..services.clinvar_coga import attach_clinvar_coga, clinvar_coga_read, serve_clinvar_coga
 from ..services.family_metadata_context import build_family_metadata_context, family_sample_contexts
 from ..services.family_variant_statistics import get_family_small_variant_statistics
+from ..services.haplotype_view_service import precompute_family_lineage_safe
 from ..services.family_analysis_types import analysis_type_of
 from ..services.nipt import MONOGENIC_NIPT_ANALYSIS_TYPE
 from ..services.signed_record_nipt import family_nipt_trio
@@ -86,6 +87,7 @@ async def get_family_small_variant_review_summary(
 @router.post("/{family_id}/small-variants/upload", response_model=SmallVariantUploadResult)
 async def upload_family_small_variants(
     family_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     overwrite: bool = False,
     # The callset the upload stores rows under: a direct callset named by its caller, the
@@ -125,6 +127,10 @@ async def upload_family_small_variants(
         # Which callset the retained file is (direct calls, imputed genotypes, mtDNA, NIPT).
         metadata={"callset": result["source_format"]},
     )
+    if result["source_format"] in IMPUTED_CALLSETS:
+        # It replaced the haplotype blocks: a relative of unknown degree is read again on the new
+        # ones (grey until then, by the hash guard).
+        background_tasks.add_task(precompute_family_lineage_safe, family_id, user)
     return SmallVariantUploadResult.model_validate(result)
 
 

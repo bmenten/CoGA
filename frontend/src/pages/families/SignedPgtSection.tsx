@@ -25,6 +25,7 @@ import {
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
 } from './signedPgtWording';
+import { COPY_NUMBER_LIMITS_NOTE, copyNumberLimits, describeEmbryoCopyNumber, listedLength } from './pgtCopyNumberWording';
 
 /** One indication's calls as the record froze them: its ROI, model and disease haplotype, each
  * embryo's call there with what it rests on, the members' statuses it read and the blocks read. */
@@ -105,10 +106,37 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
   );
 };
 
+/** Each embryo's large gains and losses as the record froze them, with the limits they were called
+ * with; or that they could not be read. */
+const CopyNumberResults: React.FC<{ copyNumber: PgtAnalysisOut['copy_number'] }> = ({ copyNumber }) =>
+  'unavailable' in copyNumber ? (
+    <>
+      <h4 className="report-subheading">Copy number</h4>
+      <p className="report-paragraph" role="note">
+        Not captured: {copyNumber.unavailable}
+      </p>
+    </>
+  ) : (
+    <>
+      <h4 className="report-subheading">Copy number: gains and losses of {listedLength(copyNumber)}</h4>
+      <p className="report-paragraph">
+        {COPY_NUMBER_LIMITS_NOTE} {copyNumberLimits(copyNumber.embryos)}
+      </p>
+      <ul className="report-signed-list">
+        {copyNumber.embryos.map((embryo) => (
+          <li key={embryo.sample}>
+            <strong>{embryo.sample}</strong>: {describeEmbryoCopyNumber(embryo, copyNumber)}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
 /**
  * A PGT family's embryo results, as the record froze them: each embryo's call at each of the
  * family's indications, as the family page showed it, each with what it rests on, and its calls
- * read together, the worst winning. The record of any other family has no such section.
+ * read together, the worst winning, and its large gains and losses. The record of any other family has
+ * no such section.
  */
 export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = ({ record, version }) => {
   const section = record.pgtAnalysis;
@@ -146,10 +174,10 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
           {analysis.pipeline_reading ? (
             <p className="report-paragraph">{describePipelineReading(analysis.pipeline_reading)}</p>
           ) : null}
-          <h4 className="report-subheading">Combined</h4>
+          <h4 className="report-subheading">Combined (indications only)</h4>
           <p className="report-paragraph">
             Each embryo’s calls at the indications read together, the worst winning: at risk at one, else uninformative or
-            not called at one, else a carrier at one, else unaffected at all.
+            not called at one, else a carrier at one, else unaffected at all. It does not read the copy number.
           </p>
           {analysis.combined.length ? (
             <ul className="report-signed-list">
@@ -165,6 +193,7 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
             <p className="report-paragraph">The record lists no embryo.</p>
           )}
           <p className="report-paragraph">Read from {describePgtInputs(analysis)}.</p>
+          <CopyNumberResults copyNumber={analysis.copy_number} />
         </>
       )}
     </RecordSectionBlock>

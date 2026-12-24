@@ -66,8 +66,9 @@ of its own:
   was not read, as the *Carrier couple* page shows it (``couple_screen``, REQ-CARR-005). A couple the
   page refuses holds its reason. Null in another family's record;
 * ``pgt_analysis`` — in a PGT family (one with an embryo) only: the PGT analysis at the ROI,
-  each embryo's call with what it rests on, as the family page shows it (``pgt_analysis``,
-  REQ-PGT-005). Null for a family without an embryo, and for a monogenic NIPT family none of
+  each embryo's call with what it rests on, and its gains and losses of more than 10 Mb with the
+  bounds they were called with, as the family page shows them (``pgt_analysis``, REQ-PGT-005,
+  REQ-PGT-015). Null for a family without an embryo, and for a monogenic NIPT family none of
   whose embryos has haplotype blocks of its own: its fetus is an embryo member without data of
   its own.
 * ``nipt`` — in a monogenic NIPT family only: its NIPT analysis as the NIPT page shows it, the
@@ -155,10 +156,12 @@ from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
 from .gene_coverage import gene_coverage_record
+from .haplotype_view_service import haplotype_blocks_state
 from .marked_searches import marked_searches_record
 from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
+from .pgt_copy_number import UNAVAILABLE as COPY_NUMBER_UNAVAILABLE
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
 from .signed_record_known_pathogenic import known_pathogenic_variants
 from .signed_record_mito import mitochondrial_results
@@ -285,6 +288,12 @@ PGT_ANALYSIS = RecordSection(
     "The PGT analysis's embryo results could not be read.",
     application="pgt",
 )
+# The PGT section while a relative of unknown degree is not read yet. No record holds it: a sign-out
+# is refused then (``signout_indications.refuse_unread_relatives``). The sign-out check reads it as a
+# change, never as embryo calls that still match.
+PGT_RELATIVES_UNREAD = Unavailable(
+    unavailable="A relative's haplotypes are still being read, so an embryo's result may still change."
+)
 # In a monogenic NIPT family only (``is_nipt_family``).
 NIPT_RESULTS = RecordSection(
     "nipt", "NIPT results", "The NIPT results could not be read.", application="nipt"
@@ -327,6 +336,12 @@ REFERENCE_DATA_PARTS: dict[str, tuple[str, str]] = {
         "The clinical CNV knowledgebase's release could not be read.",
     ),
     "clinvar_coga": ("ClinVar (CoGA)", "The ClinVar release CoGA loaded could not be read."),
+}
+
+# Every section with parts that are frozen as unavailable on their own.
+SECTION_PARTS: dict[str, dict[str, tuple[str, str]]] = {
+    REFERENCE_DATA.key: REFERENCE_DATA_PARTS,
+    PGT_ANALYSIS.key: {"copy_number": ("Embryos' gains and losses", COPY_NUMBER_UNAVAILABLE)},
 }
 
 
@@ -856,8 +871,13 @@ async def _gene_panels(session: AsyncSession, context: FamilyMetadataContext) ->
     )
 
 
-async def pgt_embryo_results(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
-    """The PGT analysis as the family page shows it: the same object, from the same code."""
+async def pgt_embryo_results(
+    session: AsyncSession, context: FamilyMetadataContext
+) -> PgtAnalysisOut | Unavailable:
+    """The PGT analysis as the family page shows it: the same object, from the same code. While a
+    relative of unknown degree is not read yet it is not the family's result (``PGT_RELATIVES_UNREAD``)."""
+    if (await haplotype_blocks_state(context)).relatives_unread:
+        return PGT_RELATIVES_UNREAD
     return await family_pgt_analysis(session, context)
 
 
@@ -870,13 +890,11 @@ def record_section_gaps(snapshot: ReportSnapshotBody) -> list[dict[str, str]]:
         if isinstance(value, Unavailable):
             gaps.append({"section": section.key, "item": section.label, "reason": value.unavailable})
             continue
-        if section is REFERENCE_DATA:
-            for part, (label, _sentence) in REFERENCE_DATA_PARTS.items():
-                part_value = getattr(value, part)
-                if isinstance(part_value, Unavailable):
-                    gaps.append(
-                        {"section": f"{section.key}.{part}", "item": label, "reason": part_value.unavailable}
-                    )
+        for part, (label, _sentence) in SECTION_PARTS.get(section.key, {}).items():
+            # None: the section of an application the family is not of.
+            part_value = getattr(value, part, None)
+            if isinstance(part_value, Unavailable):
+                gaps.append({"section": f"{section.key}.{part}", "item": label, "reason": part_value.unavailable})
     known = snapshot.known_pathogenic
     if isinstance(known, SnapshotKnownPathogenic) and any(
         variant.second_hit is not None and not variant.second_hit.structural_variants_read

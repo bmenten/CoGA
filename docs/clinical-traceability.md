@@ -124,9 +124,10 @@ The source is `gene_profile` or `vcf`; it is `null`, with the value, when neithe
 A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its snapshot
 (`services/structural_variant_evidence.py`) is taken on every save of a CNV scoring and holds:
 
-- what the CNV classifier reads: the SV's type, the genes it overlaps and their count, the pLI and
-  its inheritance, read from the parents' calls (`services/structural_variant_inheritance.py`), so
-  the snapshot is read with the SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
+- what the CNV classifier reads: the SV's type, the genes its caller names, how many
+  protein-coding genes it hits an exon of (`gene_count`), the pLI and its inheritance, read from the
+  parents' calls (`services/structural_variant_inheritance.py`), so the snapshot is read with the
+  SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
   analyst scores those criteria by hand;
 - what each parent shows of the SV (`parents`), for the callers that call each sample apart
   (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre, a manual file): the parent's sample and role;
@@ -515,9 +516,15 @@ variant's current annotation, read as a classification saved now would freeze it
 hash, with the SV as the SV page reads it now, in the row of the caller the snapshot names
 (`evidence.source`); another caller's call of the SV is other evidence, not a change to this one.
 
-- `drifted` names what moved in `changed` (`gene_symbols`, `pli`, `inheritance`, `parents`,
-  `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence from → to. A
-  parent's calls or depth that a later import adds, moves or removes are a change under `parents`.
+- `drifted` names what moved in `changed` (`gene_symbols`, `gene_count`, `pli`, `inheritance`,
+  `parents`, `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence
+  from → to. A parent's calls or depth that a later import adds, moves or removes are a change
+  under `parents`.
+- `gene_count` is how many protein-coding genes the SV hits an exon of, by the assembly's
+  transcripts (`exon_hit_gene_count`), which is what the gene count (section 3) of the
+  classification was suggested from; `gene_symbols` are the genes the caller's
+  annotation names, which are not counted. A gene reference that places the SV over other
+  transcripts moves the number. It is null (*not known*) where the genes could not be read.
 - `variant_missing`: that caller's call is no longer in the data, even while another caller still
   calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
   longer present*).
@@ -1155,7 +1162,26 @@ analysis at each of the family's indications, the object the family page reads i
 - `combined`, per embryo, its calls at the indications read together, the worst winning
   (`pgt_analysis.combined_call`): affected / at risk at one, else uninformative or not called at one,
   else carrier at one, else unaffected at all; with the positions of the indications whose call it
-  is. None when no indication called the embryo;
+  is. None when no indication called the embryo. It reads the indications only, no copy number;
+- `copy_number` (REQ-PGT-015), per embryo its gains and losses longer than 10 Mb (`longer_than`), read
+  from the family's stored calls of its QDNAseq and WisecondorX segments (`services/pgt_copy_number.py`),
+  whatever their tags and however many families carry them:
+  - `callers`: per caller whose segments the embryo has, the bounds its calls were made with, each with
+    its QC profile; from about which percentage of the cells they call a gain, or a loss, of one copy
+    (`gain_mosaic_percent`, `loss_mosaic_percent`: 100·|2·2^bound − 2|, null above 100); the sex read
+    from chrY (QDNAseq); and the chromosomes no call could be made on. An embryo without a caller has no
+    copy-number data;
+  - `changes`: each gain or loss, with every caller's own call of it (place, log2 ratio, the level it was
+    read against, ISCN code). Two callers' calls that cover 80% of the longer are one change;
+  - `shorter_calls`: how many other gains and losses were called, among which the pieces of a trisomy
+    the caller cut up.
+
+  It gives no verdict: an embryo without a change is one in which none was called, not one with normal
+  chromosomes, and both views say so. A log2 ratio does not tell triploidy or a balanced rearrangement.
+  Where it could not be read, or where the stored calls are not as many as the import made (the
+  family's structural variants were deleted since, say), it holds that sentence instead of a list, the
+  embryo calls stand, and the record names it in `not_captured`. The live report is then marked
+  incomplete, with a retry, but the sign-out is not held back;
 - `pipeline_reading`: the PGT pipeline's own reading of the affected parent's haplotypes, where the
   package held one: the parent, how many sites each haplotype shares with the index's affected and
   normal ones, and the pipeline's sentence. It is evidence beside the calls, read from the same phased
@@ -1173,7 +1199,8 @@ import reads a child of unknown sex and unknown or unaffected status as an embry
 usually gives the fetus, and the NIPT trio takes that embryo for the fetus; but the fetus has no
 sequencing column, so no blocks and no call. The blocks an embryo call reads are the narrowest input
 that makes the section a PGT analysis: a NIPT family with them keeps it, as the family page calls
-such an embryo.
+such an embryo. The live report shows the same **Embryo results** as the family page, read only, by the
+same rule (`useReportEmbryoResults.ts`), so the supervisor reads what the sign-out freezes.
 
 The backend makes the embryo calls from the stored haplotype blocks
 (`services/pgt_embryo_calls.py`, against the disease haplotype `services/pgt_disease_haplotype.py` finds);
@@ -1587,7 +1614,7 @@ is that analysis's own (*One sign-out per analysis*).
 | --- | --- | --- | --- |
 | 1 | Assembly scope | `gate: "assembly_scope"` | none |
 | 2 | Data being written | two kinds (below) | none |
-| 3 | PGT indications | `gate: "pgt_indications_incomplete"`; `gate: "pgt_indications_confirmation"` | none; the confirmation, `indications_confirmation_fingerprint` |
+| 3 | PGT indications | `gate: "pgt_relatives_unread"`; `gate: "pgt_indications_incomplete"`; `gate: "pgt_indications_confirmation"` | none; the confirmation, `indications_confirmation_fingerprint` |
 | 4 | Evidence drift | `gate: "evidence_drift"` | `acknowledge_drift`, `drift_acknowledgement_reason` |
 | 5 | Sample-integrity QC | `gate: "sample_qc"` | `acknowledge_qc`, `qc_acknowledgement_reason` |
 | 6 | Incomplete import | `gate: "import_incomplete"` | `acknowledge_import_incomplete`, `import_incomplete_acknowledgement_reason` |
@@ -1608,7 +1635,7 @@ half-imported family. The sign-out does not wait; it is refused for:
 - a family with a package-import job (not a dry run) that is `queued` (naming the family in its
   request), `validating` or `running` (`gate: "import_in_progress"`, naming the job);
 - a family whose variant-write locks a writer holds (`gate: "variant_writes_in_progress"`: an
-  import, an upload, an admin delete).
+  import, an upload, an admin delete, or the background read of its relatives' haplotypes, gate 3).
 
 Past this gate the sign-out shares the family's variant-write locks
 (`pg_try_advisory_xact_lock_shared`) until it commits, so no write of the family's variants starts
@@ -1635,10 +1662,19 @@ A stopped or stalled import:
   way, before a worker can take its job for stopped; one whose locks' connection is lost is stopped
   where it is, its job ended `failed` and the family left marked.
 
-**3. PGT indications** (REQ-PGT-014; the owner's decisions of 2026-12-17 and 2026-12-18). Only a
-record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any other passes it
-unasked (`services/signout_indications.py`).
+**3. PGT indications** (REQ-PGT-014; the owner's decisions of 2026-12-17, 2026-12-18 and
+2026-12-24). Only a record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any
+other passes it unasked (`services/signout_indications.py`).
 
+- Refused, with no acknowledgement (`gate: "pgt_relatives_unread"`), while a relative of unknown degree
+  is not read yet on the family's haplotype blocks: an embryo may then read as unaffected that reads as
+  uninformative afterwards. The section the record would freeze says so itself, so the check and the
+  record are one reading, under the locks of gate 2. The refusal starts the reading
+  (`precompute_family_lineage_safe`) once its transaction has given those locks back, since the run an
+  import or an edit started may have been skipped or have failed. The signer tries again: refused by gate
+  2 while it runs, past this gate once it has ended, whether or not it could place the relative
+  ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)). Meanwhile the sign-out check
+  of a family signed before reads its embryo calls as changed, never as still matching.
 - Refused, with no acknowledgement (`gate: "pgt_indications_incomplete"`, a `message` naming each
   incomplete indication), while the family has no indication, while an indication has no region of
   interest (none set, or its query not found on the assembly) or no model the haplotypes trace
@@ -1967,9 +2003,9 @@ neither needs nor reads a submission.
 - **The preview.** Before submitting, the analyst reads each gate the sign-out would have its signer
   acknowledge now, with the checks behind it and each finding whose review is not finished. It is the sign-out's own gates over the same report
   (`read_signable_report`, `build_signout_gate_context`), so what no acknowledgement lets through
-  (an assembly out of scope, data being written, an incomplete PGT indication) refuses the
-  submission too. It acknowledges nothing: it carries no fingerprint, and the sign-out evaluates
-  every gate again.
+  (an assembly out of scope, data being written, an unread relative, an incomplete PGT indication)
+  refuses the submission too. It acknowledges nothing: it carries no fingerprint, and the sign-out
+  evaluates every gate again.
 - **Changed since submitted.** A submission stays in the queue when the analysis changes, marked with
   when it last did: the latest event on the family's clinical audit trail since the submission, of
   that analysis or of no analysis; of any, when the family held no analysis when it was submitted. A
@@ -1995,7 +2031,7 @@ submitted and evaluates none.
 | --- | --- |
 | `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code`, its `outcome` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out; and `submissions`, each analysis handed over for sign-out and not signed since |
 | `GET /families/{family_id}/report/sign-outs/{version}` | one signed version, with its `analysis_type`, `report_code`, `verified` (its content hash recomputed on read) and `not_captured` (what its record could not capture) |
-| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `not_captured` |
+| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `changed_copy_number` (whether the embryos' gains and losses beside them did), `not_captured` |
 | `GET /families/{family_id}/report/sign-out-preview?analysis_type=…` | each gate a sign-out of that analysis would have its signer acknowledge now (`concerns`) |
 | `POST /families/{family_id}/report/submission` | nothing (204): the analysis waits for sign-out |
 | `POST /families/{family_id}/report/submission/return` | nothing (204): the analysis is sent back with `reason` |
@@ -2200,6 +2236,8 @@ results). It shows:
   indication states of a donor, the disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
   checked against, the PGT pipeline's own reading of the parent's haplotypes, and the haplotype file
+  read; then each embryo's calls read together (*Combined (indications only)*) and its gains and losses
+  of more than 10 Mb with the limits they were called with (*Copy number*), or that these could not be
   read;
 - in a monogenic NIPT family, its NIPT results (*NIPT results*): the fetal fraction and the quality
   checks with their verdicts; the coverage; without a per-target table, the coverage check's notes
@@ -2288,7 +2326,7 @@ the two frozen records alone; no live data enter it.
   classified it and when. A part whose words read the same, or that has none (the frozen evidence),
   is still named as changed.
 - Every other section of the report's content that differs, compared and named as the sign-out check
-  does; of the PGT embryo results also the indications.
+  does; of the PGT embryo results also the indications and whether the copy number does.
 - What else a sign-out adds is not compared: its signer and time, its acknowledgements, the build
   and the amendment.
 - When the stored earlier record fails its content hash, the list says it cannot be relied on.

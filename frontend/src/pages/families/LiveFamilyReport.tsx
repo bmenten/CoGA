@@ -23,6 +23,7 @@ import AnalysisSignouts from './AnalysisSignouts';
 import { useAnnotationManifest } from './AnnotationProvenanceSummary';
 import { auditTrailPrintNotice } from './clinicalAuditTrail';
 import CniptReportSummary from './CniptReportSummary';
+import EmbryoResultsCard from './EmbryoResultsCard';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import LiveReportActions from './LiveReportActions';
 import ReportAuditTrail from './LiveReportAuditTrail';
@@ -44,6 +45,7 @@ import type { FamilyMember } from './smallVariantTypes';
 import UnansweredLoci from './UnansweredLoci';
 import { useClinicalAuditTrail } from './useClinicalAuditTrail';
 import { useLiveReportSignOut } from './useLiveReportSignOut';
+import { useReportEmbryoResults } from './useReportEmbryoResults';
 import { useReportedFindings } from './useReportedFindings';
 import { useReportedVariants } from './useReportedVariants';
 import { useReportGeneContext } from './useReportGeneContext';
@@ -99,6 +101,7 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
     contentAnalysis,
     niptOnlyMultiAnalysis,
     cniptAnalysis,
+    holdsEmbryoResults,
   } = useReportPageAnalysis(familyId, family?.metadata, location.search);
 
   const variantQueryReady = Boolean(family && (!family.projects?.length || projectId));
@@ -111,6 +114,7 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
   const variants = useMemo(() => small.data?.variants ?? [], [small.data]);
   const structuralVariants = useMemo(() => structural.data?.variants ?? [], [structural.data]);
   const reportedFindings = useReportedFindings({ familyId, projectId, members, enabled: variantQueryReady });
+  const embryoResults = useReportEmbryoResults(family, holdsEmbryoResults);
   const geneContext = useReportGeneContext({ familyId, projectId, variants, structuralVariants });
 
   // Provenance footer: which annotation/reference modules + versions backed the report, per
@@ -182,6 +186,7 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
     ...failedPart('the audit trail', { isError: audit.failed, refetch: audit.query.refetch }),
     ...failedPart('the annotation provenance', manifest),
     ...reportedFindings.failedParts,
+    ...embryoResults.failedParts,
     // A printout that cannot name the build that produced it is not complete either.
     ...failedPart('the software version', { isError: reportBuild.failed, refetch: reportBuild.retry }),
   ];
@@ -445,6 +450,9 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
           analysis={pregnancyAnalyses(family?.metadata, 'conventional_nipt').length > 1 ? cniptAnalysis : null}
         />
       ) : null}
+
+      {/* The answer a sign-out freezes, with the calls of its own page. */}
+      {family && embryoResults.shown ? <EmbryoResultsCard family={family} /> : null}
 
       <ReportDrift failed={drift.isError} drift={drift.data} />
 

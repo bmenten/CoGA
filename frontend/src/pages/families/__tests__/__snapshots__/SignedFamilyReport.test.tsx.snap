@@ -1841,12 +1841,12 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       <h4
         class="report-subheading"
       >
-        Combined
+        Combined (indications only)
       </h4>
       <p
         class="report-paragraph"
       >
-        Each embryo’s calls at the indications read together, the worst winning: at risk at one, else uninformative or not called at one, else a carrier at one, else unaffected at all.
+        Each embryo’s calls at the indications read together, the worst winning: at risk at one, else uninformative or not called at one, else a carrier at one, else unaffected at all. It does not read the copy number.
       </p>
       <ul
         class="report-signed-list"
@@ -1895,6 +1895,44 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER)
         .
       </p>
+      <h4
+        class="report-subheading"
+      >
+        Copy number: gains and losses of 
+        more than 10 Mb
+      </h4>
+      <p
+        class="report-paragraph"
+      >
+        None called does not mean normal chromosomes: a mosaic change below the limits given here, one called in shorter pieces, triploidy and a balanced rearrangement are not listed.
+         
+        Limits of QDNAseq, as log2 ratio against the level expected: a gain above +0.35 (provisional), a third copy from about 55% of the cells on; a loss below −0.35 (provisional), one of two copies lost from about 43% of the cells on; both of at least 10 kb (provisional).
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            E1
+          </strong>
+          : 
+          Gain: QDNAseq seq[GRCh38] (21)x3, chr21:5,010,000-46,710,000, 41.70 Mb, log2 ratio +0.58 (0 expected); WisecondorX seq[GRCh38] (21)x2~3, chr21:5,020,000-46,700,000, 41.68 Mb, log2 ratio +0.45 (0 expected). 2 shorter calls. Sex chromosomes read as XX by QDNAseq.
+        </li>
+        <li>
+          <strong>
+            E2
+          </strong>
+          : 
+          None of more than 10 Mb called. chr22 not read by QDNAseq. Sex chromosomes read as XY by QDNAseq.
+        </li>
+        <li>
+          <strong>
+            E3
+          </strong>
+          : 
+          No copy-number data. No QDNAseq or WisecondorX segments of this embryo were imported.
+        </li>
+      </ul>
     </section>
     <section
       class="surface-card report-signed-checks"

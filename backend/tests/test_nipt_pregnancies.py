@@ -14,7 +14,8 @@ import pytest
 
 from backend.app.services import family_package_provenance as registration
 from backend.app.services.analysis_scope import analysis_scope
-from backend.app.services.coga_package import CogaPackage, package_issues
+from backend.app.services.coga_package import CogaPackage
+from backend.app.services.coga_package_issues import package_issues
 from backend.app.services.coverage_read_depth import coverage_track_content, coverage_track_label, read_depth_source
 from backend.app.services.family_analysis_types import (
     analysis_key,

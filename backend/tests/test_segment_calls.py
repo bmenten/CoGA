@@ -34,6 +34,7 @@ from backend.app.services.segment_calls import (
     karyotype,
     resolve_segment_call_bounds,
     segment_call_extra,
+    segment_calls_record,
 )
 
 MB = 1_000_000
@@ -221,6 +222,48 @@ def test_a_call_states_no_zygosity_and_keeps_its_segment_and_bounds() -> None:
     ]
 
 
+_EVERY_AUTOSOME = [row for number in range(1, 23) for row in _bins(str(number), 0, 4, 0.0)]
+
+
+@pytest.mark.parametrize(
+    ("source", "sex_chromosomes", "karyotype_read", "unread"),
+    [
+        # A male's and a female's own chrY tell QDNAseq what to read chrX against.
+        (QDNASEQ_SOURCE, _bins("X", 0, 4, -1.0) + _bins("Y", 0, 4, -1.0), "XY", []),
+        (QDNASEQ_SOURCE, _bins("X", 0, 4, 0.0) + _bins("Y", 0, 4, -6.0), "XX", []),
+        # Without a chrY, neither sex chromosome can be read.
+        (QDNASEQ_SOURCE, _bins("X", 0, 4, 0.0), None, ["X", "Y"]),
+        # WisecondorX reads an embryo against its own sex, and a female's file holds no chrY.
+        (WISECONDORX_SOURCE, _bins("X", 0, 4, 0.0), None, []),
+        (WISECONDORX_SOURCE, [], None, ["X", "Y"]),
+    ],
+)
+def test_the_record_names_the_chromosomes_no_call_could_be_made_on(
+    source: str, sex_chromosomes: list[dict[str, Any]], karyotype_read: str | None, unread: list[str]
+) -> None:
+    def record(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        return segment_calls_record(rows, source=source, bounds=BOUNDS, assembly_name="GRCh38", calls=2)
+
+    assert record(_EVERY_AUTOSOME + sex_chromosomes) == {
+        "calls": 2,
+        "karyotype": karyotype_read,
+        "unread_chromosomes": unread,
+        "gain_log2": 0.35,
+        "loss_log2": -0.35,
+        "min_length_kb": 10.0,
+        "bound_profiles": BOUNDS.profiles,
+    }
+    # A chromosome the caller's file leaves out, in karyotype order.
+    without = [row for row in _EVERY_AUTOSOME if row["chr"] not in ("2", "10")] + sex_chromosomes
+    assert record(without)["unread_chromosomes"] == ["2", "10", *unread]
+
+
+def test_a_male_on_an_assembly_whose_pars_are_not_known_has_an_unread_chrx() -> None:
+    rows = _EVERY_AUTOSOME + _bins("X", 0, 4, -1.0) + _bins("Y", 0, 4, -1.0)
+    record = segment_calls_record(rows, source=QDNASEQ_SOURCE, bounds=BOUNDS, assembly_name="CanFam3.1", calls=0)
+    assert record["unread_chromosomes"] == ["X"]
+
+
 def test_the_sv_row_shows_each_samples_segment_and_the_bounds() -> None:
     records = segment_calls.segment_calls(
         {"EMB1": _bins("13", 0, 4, -1.0), "EMB2": _bins("13", 0, 4, -0.98)},
@@ -300,7 +343,7 @@ def _job() -> DatasetImportJob:
 def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The stores the import's calls read and write, faked: every family sample's segments, the
     family's stored calls, the lock, the assembly's transcripts (none) and the replace."""
-    state: dict[str, Any] = {"stored_calls": 0, "replaced": None, "locked": None, "fetched": None, "genes": {}}
+    state: dict[str, Any] = {"stored_calls": 0, "replaced": None, "locked": None, "fetched": None, "genes": {}, "records": {}}
 
     async def count(*_args: Any, **kwargs: Any) -> int:
         return state["stored_calls"]
@@ -330,6 +373,9 @@ def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         state["replaced"] = (family_uuid, list(project_ids), [(r.chr, r.sv_type) for r in records], source)
         state["gene_symbols"] = [record.gene_symbols for record in records]
 
+    async def keep(_session: Any, *, sample_uuid: str, source: str, record: Any) -> None:
+        state["records"][sample_uuid] = (source, record["calls"], record["gain_log2"])
+
     module = family_package_datasets_copy_number
     monkeypatch.setattr(module, "count_family_structural_variants", count)
     monkeypatch.setattr(module, "lock_family_variant_writes", lock)
@@ -337,6 +383,7 @@ def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(module, "resolve_segment_call_bounds", bounds)
     monkeypatch.setattr(module, "fetch_sv_gene_locations", locations)
     monkeypatch.setattr(module, "replace_family_structural_variants", replace)
+    monkeypatch.setattr(module, "store_segment_calls_record", keep)
     return state
 
 
@@ -358,6 +405,11 @@ async def test_an_import_calls_every_family_samples_stored_segments(store: dict[
     assert store["replaced"] == ("fam-uuid", ["p1"], [("21", "DUP")], QDNASEQ_SOURCE)
     # With the bounds of the analysis the package is of.
     assert store["bounds_for"] == ("fam-uuid", _job().analysis)
+    # Every sample keeps what its calls were made with: also the mother, in whom nothing was called.
+    assert store["records"] == {
+        "uuid-EMB1": (QDNASEQ_SOURCE, 1, 0.35),
+        "uuid-MOTHER": (QDNASEQ_SOURCE, 0, 0.35),
+    }
 
 
 @pytest.mark.asyncio

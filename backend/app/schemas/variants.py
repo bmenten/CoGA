@@ -394,9 +394,14 @@ class VariantOut(ApiDocumentModel):
     ps: Optional[int] = None
     gene: Optional[str] = None
     gene_id: Optional[str] = None
-    # Structural variants only: every overlapped gene symbol + the count, used to
-    # drive ClinGen CNV section-3 gene-content scoring.
+    # Structural variants only: every gene its annotation names, which can include non-coding
+    # genes and the genes beside it.
     gene_symbols: List[str] = Field(default_factory=list)
+    # Structural variants on the family's SV page: how many protein-coding genes it hits an exon of,
+    # by the assembly's stored transcripts (`sv_gene_location.exon_hit_gene_count`): what the CNV
+    # (ClinGen) classification suggests its gene count from. None for a small variant, on a track,
+    # and where it is not known, which suggests no gene content either: on an assembly or a
+    # chromosome without transcripts, and for a breakend whose mate its call does not name.
     gene_count: Optional[int] = None
     transcript_id: Optional[str] = None
     # Small variants: for a multi-allelic record (ALT ``G,T``), the ALT allele the transcript
@@ -512,9 +517,9 @@ class VariantOut(ApiDocumentModel):
     # the assembly's stored transcripts (`sv_gene_location`), its genes ranked for reading
     # (`sv_gene_ranking`); the first heads its card. `gene` and `gene_symbols` stay its
     # annotation's (a segment call's, which no caller annotates, are read from the stored
-    # transcripts when it is made), which the table, the export, the CNV classification and the
-    # report read; the signed record freezes both. None for a small variant, on a track, and on an assembly that
-    # holds no transcripts, where no SV can be called intergenic.
+    # transcripts when it is made), which the table, the export and the report read; the signed
+    # record freezes both. None for a small variant, on a track, and on an assembly that holds no
+    # transcripts, where no SV can be called intergenic.
     gene_location: Optional[SvGeneLocationOut] = None
     # Structural variants on the family's SV page: the known CNV regions its loss or gain matches
     # (`sv_known_cnv_regions`), the most covered first; empty for an SV that changes no copy.

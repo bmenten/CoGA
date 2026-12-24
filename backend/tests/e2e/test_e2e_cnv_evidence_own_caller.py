@@ -99,8 +99,9 @@ def _write_package(root: Path, family_id: str, samples: dict[str, str]) -> None:
 
 
 async def _set_seeded_gene(assembly_id: str | None) -> None:
-    """Seed (or, with None, remove) the gene the upload lists its deletion with: an uploaded
-    SV takes its genes from the gene table, and the e2e database holds none there."""
+    """Seed (or, with None, remove) the one protein-coding gene the shared deletion hits: the
+    upload lists its deletion with it, as an uploaded SV takes its genes from the gene table, and
+    the genes each row hits an exon of are counted on it. The e2e database holds none there."""
     from sqlalchemy import text
 
     from backend.app.core.postgres import get_postgres_sessionmaker
@@ -112,9 +113,11 @@ async def _set_seeded_gene(assembly_id: str | None) -> None:
                 text(
                     """
                     INSERT INTO genes (assembly_id, gene_id, hgnc_symbol, chr, start, "end",
-                                       strand, biotype, description, source)
+                                       exons, strand, biotype, description, source, extra)
                     VALUES (CAST(:assembly_id AS uuid), :gene_id, :symbol, '1', 8000, 9000,
-                            1, 'protein_coding', 'E2E CNV evidence of its own caller', 'e2e')
+                            '[{"name": "exon1", "start": 8000, "end": 9000}]'::jsonb, 1,
+                            'protein_coding', 'E2E CNV evidence of its own caller', 'e2e',
+                            '{"gene_type": "protein_coding"}'::jsonb)
                     """
                 ),
                 {"assembly_id": assembly_id, "gene_id": _SEEDED_GENE_ID, "symbol": _SEEDED_GENE},
@@ -260,10 +263,13 @@ def _rows(listing: dict) -> dict[tuple[str, str], dict]:
 
 
 def _served_evidence(variant: dict) -> tuple:
-    """What the page gives the classification dialog of a row, as the evidence names it."""
+    """What the page gives the classification dialog of a row, as the evidence names it: the
+    caller's own genes, and the protein-coding genes the SV hits an exon of, counted on the
+    assembly's transcripts."""
     return (
         variant["source"],
         variant["gene_symbols"],
+        variant["gene_count"],
         variant["gene_pli"],
         (variant.get("annotation_extra") or {}).get("inheritance"),
     )
@@ -272,7 +278,13 @@ def _served_evidence(variant: dict) -> tuple:
 def _frozen_evidence(snapshot: dict | None) -> tuple:
     assert snapshot is not None
     evidence = snapshot["evidence"]
-    return evidence["source"], evidence["gene_symbols"], evidence["pli"], evidence["inheritance"]
+    return (
+        evidence["source"],
+        evidence["gene_symbols"],
+        evidence["gene_count"],
+        evidence["pli"],
+        evidence["inheritance"],
+    )
 
 
 def _structural(drift: dict) -> dict:
@@ -285,14 +297,17 @@ def test_needlr_and_the_upload_list_the_shared_deletion_as_a_row_each(run) -> No
     assert run["upload"]["status"] == 200, run["upload"]["text"]
     rows = _rows(run["svs"])
     assert set(rows) == {(_SHARED, "needlr"), (_SHARED, "sniffles"), (_NEEDLR_ONLY, "needlr")}
+    # The deletion hits the exon of one protein-coding gene, the seeded one: the count is 1 for both
+    # callers' rows, also for NeedlR's, which names two other genes.
     assert _served_evidence(rows[(_SHARED, "needlr")]) == (
         "needlr",
         ["E2E_TRACE_A", "E2E_TRACE_B"],
+        1,
         0.99,
         "de_novo",
     )
-    source, genes, pli, inheritance = _served_evidence(rows[(_SHARED, "sniffles")])
-    assert (source, pli, inheritance) == ("sniffles", None, None)
+    source, genes, gene_count, pli, inheritance = _served_evidence(rows[(_SHARED, "sniffles")])
+    assert (source, gene_count, pli, inheritance) == ("sniffles", 1, None, None)
     assert _SEEDED_GENE in genes and "E2E_TRACE_A" not in genes
     # NeedlR labels the other deletion maternal; the parents' calls it holds lack it: de novo.
     assert (rows[(_NEEDLR_ONLY, "needlr")].get("annotation_extra") or {}).get("inheritance") == "de_novo"
@@ -316,8 +331,8 @@ def test_a_classification_on_the_upload_row_freezes_the_upload_rows_evidence(run
     assert run["sniffles_save"]["status"] == 200, run["sniffles_save"]["text"]
     served = _rows(run["sniffles_svs"])[(_SHARED, "sniffles")]
     assert _frozen_evidence(run["sniffles_snapshot"]) == _served_evidence(served)
-    source, genes, pli, inheritance = _frozen_evidence(run["sniffles_snapshot"])
-    assert (source, pli, inheritance) == ("sniffles", None, None) and _SEEDED_GENE in genes
+    source, genes, gene_count, pli, inheritance = _frozen_evidence(run["sniffles_snapshot"])
+    assert (source, gene_count, pli, inheritance) == ("sniffles", 1, None, None) and _SEEDED_GENE in genes
     assert _structural(run["sniffles_drift"])["drifted_count"] == 0
 
 
@@ -347,4 +362,5 @@ def test_a_save_naming_no_caller_takes_the_one_row_of_an_sv_one_caller_calls(run
     served = _rows(run["svs"])[(_NEEDLR_ONLY, "needlr")]
     assert _frozen_evidence(run["one_caller_snapshot"]) == _served_evidence(served)
     # NeedlR labels it maternal; the parents' calls lack it, and the evidence freezes de novo.
-    assert _frozen_evidence(run["one_caller_snapshot"]) == ("needlr", ["E2E_TRACE_C"], 0.12, "de_novo")
+    # It lies over no protein-coding gene, though NeedlR names one: the count is 0.
+    assert _frozen_evidence(run["one_caller_snapshot"]) == ("needlr", ["E2E_TRACE_C"], 0, 0.12, "de_novo")

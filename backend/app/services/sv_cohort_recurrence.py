@@ -81,6 +81,15 @@ COHORT_SITE_COLUMNS = (
 )
 
 
+def same_sv_span(one: tuple[int, int], other: tuple[int, int]) -> bool:
+    """Whether two spans of one kind on one chromosome, each its first and its last base, are one SV:
+    they overlap by at least 80 % of the longer one (``RECIPROCAL_OVERLAP``)."""
+    numerator, denominator = RECIPROCAL_OVERLAP
+    shared = min(one[1], other[1]) - max(one[0], other[0]) + 1
+    longest = max(last - first + 1 for first, last in (one, other))
+    return shared * denominator >= longest * numerator
+
+
 def other_sv_length(one: int | None, other: int | None) -> bool:
     """Whether two lengths, without their signs, are of another event: one is not known, or the
     shorter is less than 80 % of the longer, as two spans that are the same SV overlap

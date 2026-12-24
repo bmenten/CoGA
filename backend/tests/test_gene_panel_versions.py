@@ -14,7 +14,12 @@ from backend.tests._query_results import SingleRow
 from backend.tests._second_hit_fakes import NO_SVS
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.schemas import GeneLocation, GenePanelCreate, GenePanelUpdate, PanelAppImportRequest
-from backend.app.services import panel_metadata_service as pms, panel_panelapp_mendeliome as ppm
+from backend.app.services import (
+    panel_catalog,
+    panel_gene_regions,
+    panel_metadata_service as pms,
+    panel_panelapp_mendeliome as ppm,
+)
 from backend.app.services import variant_ranking_cache as vrc
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.panelapp_service import PanelAppImportContent
@@ -53,14 +58,14 @@ def test_regenerate_mendeliome_409_without_monarch(monkeypatch) -> None:
 
     monkeypatch.setattr(ppm, "_select_mendeliome_genes", _empty)
     with pytest.raises(HTTPException) as excinfo:
-        asyncio.run(pms.regenerate_mendeliome(_Session(None), _admin()))
+        asyncio.run(ppm.regenerate_mendeliome(_Session(None), _admin()))
     assert excinfo.value.status_code == 409
 
 
 def test_non_admin_cannot_regenerate_or_update() -> None:
     viewer = types.SimpleNamespace(role="viewer", id=str(uuid.uuid4()), email="v@x.org")
     with pytest.raises(HTTPException) as excinfo:
-        asyncio.run(pms.regenerate_mendeliome(_Session(None), viewer))
+        asyncio.run(ppm.regenerate_mendeliome(_Session(None), viewer))
     assert excinfo.value.status_code == 403
     with pytest.raises(HTTPException) as excinfo2:
         asyncio.run(
@@ -511,7 +516,7 @@ def test_the_gene_check_names_what_a_panel_would_get_no_coordinates_for() -> Non
     admin = _admin()
     db = _PanelDb(admin)
 
-    out = asyncio.run(pms.check_gene_symbols(db, [" ttn", "NOTAGENE1", "BRCA1", "TTN ", "", "ttn"]))
+    out = asyncio.run(panel_gene_regions.check_gene_symbols(db, [" ttn", "NOTAGENE1", "BRCA1", "TTN ", "", "ttn"]))
 
     # Each name once, trimmed, in the order given; a gene is known in any letter case.
     assert out.found == ["ttn", "BRCA1", "TTN"]
@@ -544,7 +549,7 @@ def test_the_history_lists_each_version_newest_first_and_each_reads_back() -> No
     _edit(db, admin, panel_id, ["CFTR"], description="Narrowed")
 
     # A request may name the panel in braces and capitals: the same panel, its id canonical.
-    history = asyncio.run(pms.list_panel_versions(db, "{" + panel_id.upper() + "}"))
+    history = asyncio.run(panel_catalog.list_panel_versions(db, "{" + panel_id.upper() + "}"))
 
     assert history.panel_id == panel_id
     assert history.current_version == 3
@@ -553,7 +558,7 @@ def test_the_history_lists_each_version_newest_first_and_each_reads_back() -> No
     # Each version the history lists reads back as that version, with its own genes.
     genes = {}
     for entry in history.versions:
-        detail = asyncio.run(pms.get_panel_version(db, panel_id, entry.version))
+        detail = asyncio.run(panel_catalog.get_panel_version(db, panel_id, entry.version))
         assert (detail.version, detail.name, detail.gene_count, detail.created_at) == (
             entry.version,
             entry.name,
@@ -563,14 +568,14 @@ def test_the_history_lists_each_version_newest_first_and_each_reads_back() -> No
         genes[detail.version] = detail.genes
     assert genes == {1: ["TTN", "BRCA1"], 2: ["TTN", "BRCA1", "CFTR"], 3: ["CFTR"]}
 
-    first = asyncio.run(pms.get_panel_version(db, panel_id, 1))
+    first = asyncio.run(panel_catalog.get_panel_version(db, panel_id, 1))
     assert [(region.gene, region.assembly, region.chr, region.start, region.end) for region in first.regions] == [
         ("TTN", "GRCh38", "2", 178_525_989, 178_830_802),
         ("BRCA1", "GRCh38", "17", 43_044_295, 43_125_483),
         ("BRCA1", "T2T-CHM13v2.0", "17", 44_000_000, 44_100_000),
     ]
     assert first.description is None
-    last = asyncio.run(pms.get_panel_version(db, panel_id, 3))
+    last = asyncio.run(panel_catalog.get_panel_version(db, panel_id, 3))
     assert (last.description, last.source, last.source_metadata) == ("Narrowed", "local", {})
 
 
@@ -584,17 +589,17 @@ def test_an_unknown_panel_or_version_is_404_and_an_id_that_is_no_uuid_400() -> N
             asyncio.run(call())
         return refused.value.status_code, refused.value.detail
 
-    assert _refusal(lambda: pms.get_panel_version(db, panel_id, 2)) == (404, "Panel version not found")
-    assert _refusal(lambda: pms.list_panel_versions(db, str(uuid.uuid4()))) == (404, "Panel not found")
-    assert _refusal(lambda: pms.list_panel_versions(db, "panel-1")) == (400, "Invalid panel id")
-    assert _refusal(lambda: pms.get_panel_version(db, "panel-1", 1)) == (400, "Invalid panel id")
+    assert _refusal(lambda: panel_catalog.get_panel_version(db, panel_id, 2)) == (404, "Panel version not found")
+    assert _refusal(lambda: panel_catalog.list_panel_versions(db, str(uuid.uuid4()))) == (404, "Panel not found")
+    assert _refusal(lambda: panel_catalog.list_panel_versions(db, "panel-1")) == (400, "Invalid panel id")
+    assert _refusal(lambda: panel_catalog.get_panel_version(db, "panel-1", 1)) == (400, "Invalid panel id")
 
 
 def test_the_mendeliome_is_archived_when_built_and_again_only_when_its_genes_change() -> None:
     admin = _admin()
     db = _PanelDb(admin, monarch=(["BRCA1", "TTN"], "2026-07-01"))
 
-    built = asyncio.run(pms.regenerate_mendeliome(db, admin))
+    built = asyncio.run(ppm.regenerate_mendeliome(db, admin))
 
     panel_id = built.panel.id
     assert (built.version, built.changed) == (1, True)
@@ -605,18 +610,18 @@ def test_the_mendeliome_is_archived_when_built_and_again_only_when_its_genes_cha
 
     # A new Monarch release with the same genes re-stamps the panel and archives nothing.
     db.monarch = (["BRCA1", "TTN"], "2026-09-01")
-    same = asyncio.run(pms.regenerate_mendeliome(db, admin))
+    same = asyncio.run(ppm.regenerate_mendeliome(db, admin))
     assert (same.version, same.changed) == (1, False)
     assert len(db.versions) == 1
     assert (db.panels[panel_id]["version"], db.panels[panel_id]["external_version"]) == (1, "2026-09-01")
 
     # Forced, the same genes are a new version.
-    forced = asyncio.run(pms.regenerate_mendeliome(db, admin, force=True))
+    forced = asyncio.run(ppm.regenerate_mendeliome(db, admin, force=True))
     assert (forced.version, forced.changed) == (2, True)
 
     # Other genes are a new version that holds them.
     db.monarch = (["BRCA1", "CFTR", "TTN"], "2026-10-01")
-    grown = asyncio.run(pms.regenerate_mendeliome(db, admin))
+    grown = asyncio.run(ppm.regenerate_mendeliome(db, admin))
     assert (grown.version, grown.changed) == (3, True)
     assert db.panels[panel_id]["version"] == 3
     assert [entry["version"] for entry in db.versions] == [1, 2, 3]
@@ -689,7 +694,7 @@ class _PanelApp:
 
 
 def _import_panelapp(db: _PanelDb, admin: Any, **options: Any):
-    return asyncio.run(pms.import_panelapp_panel_data(db, PanelAppImportRequest(panelapp_id=245, **options), admin))
+    return asyncio.run(ppm.import_panelapp_panel_data(db, PanelAppImportRequest(panelapp_id=245, **options), admin))
 
 
 _MEMBERS_REPLACED_AND_ARCHIVED = [
@@ -742,7 +747,7 @@ def test_a_panelapp_import_is_archived_as_version_1(monkeypatch) -> None:
     assert (archived["created_by"], archived["created_by_email"]) == (admin.id, admin.email)
     # Archived in the transaction that creates the panel, before it is committed.
     assert db.writes() == ["INSERT INTO gene_panels", *_MEMBERS_REPLACED_AND_ARCHIVED]
-    history = asyncio.run(pms.list_panel_versions(db, out.panel.id))
+    history = asyncio.run(panel_catalog.list_panel_versions(db, out.panel.id))
     assert history.current_version == 1
     assert [(entry.version, entry.source, entry.external_version) for entry in history.versions] == [
         (1, "panelapp", "3.1")
@@ -783,10 +788,10 @@ def test_a_panelapp_reimport_with_other_genes_archives_the_next_version(monkeypa
     assert lookup.endswith("FOR UPDATE")
     assert db.writes(since=before) == ["UPDATE gene_panels", *_MEMBERS_REPLACED_AND_ARCHIVED]
 
-    history = asyncio.run(pms.list_panel_versions(db, first.panel.id))
+    history = asyncio.run(panel_catalog.list_panel_versions(db, first.panel.id))
     assert (history.current_version, [entry.version for entry in history.versions]) == (2, [2, 1])
-    assert asyncio.run(pms.get_panel_version(db, first.panel.id, 1)).genes == ["BRCA1", "TTN", "MLH1"]
-    assert asyncio.run(pms.get_panel_version(db, first.panel.id, 2)).genes == ["BRCA1", "TTN", added_gene]
+    assert asyncio.run(panel_catalog.get_panel_version(db, first.panel.id, 1)).genes == ["BRCA1", "TTN", "MLH1"]
+    assert asyncio.run(panel_catalog.get_panel_version(db, first.panel.id, 2)).genes == ["BRCA1", "TTN", added_gene]
 
 
 def test_a_panelapp_import_with_other_confidence_levels_is_a_panel_of_its_own(monkeypatch) -> None:
@@ -926,7 +931,7 @@ def test_a_panelapp_reimport_that_changes_neither_genes_nor_regions_keeps_the_ve
     assert json.loads(db.panels[first.panel.id]["source_metadata"])["import_options"] == {
         "confidence_levels": ["3"]
     }
-    history = asyncio.run(pms.list_panel_versions(db, first.panel.id))
+    history = asyncio.run(panel_catalog.list_panel_versions(db, first.panel.id))
     assert (history.current_version, [entry.version for entry in history.versions]) == (1, [1])
 
 
@@ -1033,7 +1038,7 @@ def test_a_panel_keeps_a_gene_named_by_its_ensembl_gene_id_with_its_symbol() -> 
         {"gene": _BRCA1_ID, "chr": "17", "start": 44_000_000, "end": 44_100_000, "assembly": "T2T-CHM13v2.0"},
         {"gene": "TTN", "chr": "2", "start": 178_525_989, "end": 178_830_802, "assembly": "GRCh38"},
     ]
-    detail = asyncio.run(pms.get_panel_version(db, out.panel.id, 1))
+    detail = asyncio.run(panel_catalog.get_panel_version(db, out.panel.id, 1))
     assert (detail.genes, detail.gene_symbols) == ([_BRCA1_ID, "TTN", "ENSG99999999999"], {_BRCA1_ID: "BRCA1"})
 
 
@@ -1045,7 +1050,7 @@ def test_a_symbol_stands_in_for_an_ensembl_gene_id_only_among_genes_without_one(
     db.reference_genes.append(("TTN", T2T, "2", 180_000_000, 180_300_000, None))
 
     resolution = asyncio.run(
-        pms._resolve_gene_regions(db, ["ENSG00000000001"], stated_symbols={"ENSG00000000001": "TTN"})
+        panel_gene_regions._resolve_gene_regions(db, ["ENSG00000000001"], stated_symbols={"ENSG00000000001": "TTN"})
     )
 
     assert resolution.symbols == {"ENSG00000000001": "TTN"}
@@ -1109,7 +1114,7 @@ def test_the_gene_check_gives_each_ensembl_gene_id_as_kept_and_its_symbol() -> N
     admin = _admin()
     db = _PanelDb(admin)
 
-    out = asyncio.run(pms.check_gene_symbols(db, ["ensg00000155657.30", "ENSG99999999999", "ENSA", "BRCA1"]))
+    out = asyncio.run(panel_gene_regions.check_gene_symbols(db, ["ensg00000155657.30", "ENSG99999999999", "ENSA", "BRCA1"]))
 
     # ENSA is a gene symbol, not an Ensembl ID.
     assert out.found == [_TTN_ID, "BRCA1"]

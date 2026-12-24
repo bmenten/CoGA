@@ -132,11 +132,15 @@ export const describeSignedDrift = (item: SnapshotClassificationDrift): string =
  */
 export type StructuralEvidenceFields = Pick<
   ApiStructuralEvidence,
-  'source' | 'sv_type' | 'chrom' | 'start' | 'end' | 'gene_symbols' | 'pli' | 'inheritance' | 'parents'
+  'source' | 'sv_type' | 'chrom' | 'start' | 'end' | 'gene_symbols' | 'gene_count' | 'pli' | 'inheritance' | 'parents'
 >;
 
 const genesOf = (evidence: StructuralEvidenceFields | null): string =>
   evidence?.gene_symbols?.length ? evidence.gene_symbols.join(', ') : 'none';
+
+// Null where CoGA could not read the genes.
+const geneCountOf = (evidence: StructuralEvidenceFields | null): string =>
+  typeof evidence?.gene_count === 'number' ? String(evidence.gene_count) : 'not known';
 
 const pliOf = (evidence: StructuralEvidenceFields | null): string =>
   typeof evidence?.pli === 'number' ? evidence.pli.toFixed(3) : 'n/a';
@@ -158,6 +162,9 @@ export const describeStructuralEvidenceChange = (
 ): string | null => {
   const parts: string[] = [];
   if (changed.includes('gene_symbols')) parts.push(`genes ${genesOf(from)} → ${genesOf(to)}`);
+  if (changed.includes('gene_count')) {
+    parts.push(`protein-coding genes with an exon hit ${geneCountOf(from)} → ${geneCountOf(to)}`);
+  }
   if (changed.includes('pli')) parts.push(`pLI ${pliOf(from)} → ${pliOf(to)}`);
   if (changed.includes('inheritance')) {
     parts.push(`inheritance ${from?.inheritance || 'n/a'} → ${to?.inheritance || 'n/a'}`);

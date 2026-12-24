@@ -58,7 +58,8 @@ from backend.app.services.family_package_flags import ImportMarkShapeError
 from backend.app.services.nipt_quality_checks import PLASMA_PROFILE_VERDICTS
 from backend.app.services.report_code import parse_report_code, report_code
 from backend.app.services.signed_record_findings import FINDING_KINDS
-from backend.app.services.signed_record_sections import RECORD_SECTIONS, RecordSections
+from backend.app.services.signed_record_sections import PGT_RELATIVES_UNREAD, RECORD_SECTIONS, RecordSections
+from backend.app.services.signout_indications import RelativesUnread
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.analysis_reviews import read_scoped_reviews
 from backend.app.services.analysis_scope import AnalysisScope, review_belongs
@@ -4489,6 +4490,10 @@ _PGT_ANALYSIS = {
         }
     ],
     "combined": [{"sample": "E1", "sex": "female", "call": "affected_or_at_risk", "indications": [1]}],
+    "copy_number": {
+        "longer_than": 10_000_000,
+        "embryos": [{"sample": "E1", "callers": [], "changes": [], "shorter_calls": 0}],
+    },
     "pipeline_reading": None,
     "inputs": {"haplotype_sources": [], "blocks_outdated": False},
     "rules": {
@@ -4569,6 +4574,29 @@ def test_a_pgt_analysis_that_could_not_be_built_is_not_signed_out(monkeypatch) -
     assert not [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
 
 
+def test_a_pgt_family_with_an_unread_relative_is_not_signed_out_whatever_is_sent_along(monkeypatch) -> None:
+    # Decided from the section the record would freeze, before any confirmation or acknowledgement.
+    _patch_common(monkeypatch, drifted_count=1)
+    _no_sequencing_qc(monkeypatch)
+    _with_sections(monkeypatch, pgt_analysis=PGT_RELATIVES_UNREAD.model_dump())
+    session = _Session()
+    with pytest.raises(RelativesUnread) as refused:
+        asyncio.run(
+            rss.sign_out_report(
+                session,
+                family_id="FAM1",
+                user=_user(),
+                project_id="P1",
+                acknowledge_drift=True,
+                drift_acknowledgement_reason="reviewed",
+                indications_confirmation_fingerprint="f" * 64,
+            )
+        )
+
+    assert (refused.value.status_code, refused.value.family_id, refused.value.project_id) == (409, "FAM1", "P1")
+    assert not [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
+
+
 def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
@@ -4593,6 +4621,28 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
     assert out["changed_indications"] == [1]
 
 
+@pytest.mark.parametrize("call_changed", [False, True])
+def test_signout_check_names_a_gain_called_since_whether_or_not_an_embryo_call_changed(
+    monkeypatch, call_changed: bool
+) -> None:
+    # An import again can bring a trisomy along with a changed call: naming the indication alone
+    # would hide it.
+    _patch_check(monkeypatch, reviews=[_REVIEW])
+    _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
+
+    changed = copy.deepcopy(_PGT_ANALYSIS)
+    changed["copy_number"]["embryos"][0]["shorter_calls"] = 1
+    if call_changed:
+        changed["indications"][0]["embryos"][0]["call"] = "carrier"
+    _with_sections(monkeypatch, pgt_analysis=changed)
+    out = asyncio.run(
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+    )
+    assert out["changed_sections"] == ["pgt_analysis"]
+    assert (out["changed_indications"], out["changed_copy_number"]) == ([1] if call_changed else [], True)
+
+
 def test_signout_check_names_the_indications_whose_embryo_calls_changed(monkeypatch) -> None:
     # Two indications signed; after sign-out only the second's call changes, and a third is added.
     _patch_check(monkeypatch, reviews=[_REVIEW])
@@ -4611,7 +4661,7 @@ def test_signout_check_names_the_indications_whose_embryo_calls_changed(monkeypa
         check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["changed_sections"] == ["pgt_analysis"]
-    assert out["changed_indications"] == [2, 3]
+    assert (out["changed_indications"], out["changed_copy_number"]) == ([2, 3], False)
 
 
 def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_change(monkeypatch) -> None:

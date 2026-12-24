@@ -5,23 +5,35 @@ calls is refused, with no acknowledgement, while the family has no indication, a
 no region of interest or no model the haplotypes trace, or the PGT analysis could not be built;
 and it is signed only once the signer confirmed the indications, with their regions, models and
 members' statuses, as exactly those of the request. The confirmation covers the indications its
-dialog listed: one that changed since is refused with them as they are now. A record without the
-PGT embryo calls passes both.
+dialog listed: one that changed since is refused with them as they are now. It is refused too, by
+the owner's decision of 2026-12-24, while a relative of unknown degree is not read yet, and the
+refusal has the relatives read again. A record without the PGT embryo calls passes all three.
 """
 
 from __future__ import annotations
 
 import copy
+from collections.abc import AsyncIterator
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+from backend.app import main
+from backend.app.core.postgres import get_postgres_session
+from backend.app.dependencies import get_current_user
+from backend.app.middleware import request_logging
+from backend.app.routers import families_reports, families_submissions
 from backend.app.schemas.pgt import PgtAnalysisOut
 from backend.app.schemas.signed_record import Unavailable
+from backend.app.services.signed_record_sections import PGT_RELATIVES_UNREAD
 from backend.app.services.signout_indications import (
     INDICATIONS_CONFIRMATION_GATE,
     INDICATIONS_INCOMPLETE_GATE,
     confirm_pgt_indications,
+    refuse_unread_relatives,
 )
 
 _RULES = {
@@ -82,6 +94,7 @@ def _analysis(*indications: dict) -> PgtAnalysisOut:
         {
             "indications": list(indications),
             "combined": [],
+            "copy_number": {"longer_than": 10_000_000, "embryos": []},
             "pipeline_reading": None,
             "inputs": {"haplotype_sources": [], "blocks_outdated": False},
             "rules": _RULES,
@@ -104,6 +117,70 @@ def test_a_pgt_analysis_that_could_not_be_built_is_refused() -> None:
     detail = _refusal(Unavailable(unavailable="The PGT analysis could not be read."))
     assert detail["gate"] == INDICATIONS_INCOMPLETE_GATE
     assert "could not be built" in detail["message"]
+
+
+def test_a_section_that_is_the_analysis_or_could_not_be_built_waits_for_no_relative() -> None:
+    could_not_be_built = Unavailable(unavailable="The PGT analysis could not be read.")
+    for section in (None, _analysis(_indication(1, "Disorder A")), could_not_be_built):
+        refuse_unread_relatives(section, family_id="FAM1", user=SimpleNamespace(), project_id=None)
+
+
+@pytest.mark.parametrize(
+    ("router", "service", "method", "path"),
+    [
+        (families_reports, "sign_out_report", "POST", "sign-out"),
+        (families_submissions, "preview_signout", "GET", "sign-out-preview"),
+        (families_submissions, "submit_for_signout", "POST", "submission"),
+    ],
+    ids=["sign-out", "preview", "submission"],
+)
+def test_a_refusal_for_an_unread_relative_has_her_read_once_the_sign_outs_locks_are_given_back(
+    monkeypatch: pytest.MonkeyPatch, router: Any, service: str, method: str, path: str
+) -> None:
+    events: list[str] = []
+    signer = SimpleNamespace(id=None, username="signer", role="supervisor", metadata_project_ids=[])
+
+    async def refused(session: Any, *, family_id: str, user: Any, project_id: str | None, **_kwargs: Any) -> None:
+        refuse_unread_relatives(PGT_RELATIVES_UNREAD, family_id=family_id, user=user, project_id=project_id)
+
+    async def session() -> AsyncIterator[object]:
+        # The request's transaction, and the variant locks it shares, end here.
+        try:
+            yield object()
+        finally:
+            events.append("transaction ended")
+
+    async def read(family_id: str, user: Any, *, project_id: str | None) -> None:
+        assert user is signer
+        events.append(f"relatives of {family_id} read in {project_id}")
+
+    async def keep_audit_row(_payload: Any) -> None:
+        return None
+
+    monkeypatch.setattr(router, service, refused)
+    monkeypatch.setattr(request_logging, "write_audit_log_event", keep_audit_row)
+    monkeypatch.setattr(main, "precompute_family_lineage_safe", read)
+    monkeypatch.setattr(main.app.state, "skip_startup_tasks", True, raising=False)
+    monkeypatch.setitem(main.app.dependency_overrides, get_postgres_session, session)
+    monkeypatch.setitem(main.app.dependency_overrides, get_current_user, lambda: signer)
+    with TestClient(main.app) as client:
+        response = client.request(
+            method,
+            f"/api/families/FAM1/report/{path}",
+            params={"project_id": "P1"},
+            json={} if method == "POST" else None,
+        )
+
+    assert response.status_code == 409
+    # A plain sentence, with no value of the family and nothing to acknowledge.
+    assert response.json()["detail"] == {
+        "gate": "pgt_relatives_unread",
+        "message": (
+            "A relative's haplotypes are still being read, so an embryo's result may still change. "
+            "Try again in a moment."
+        ),
+    }
+    assert events == ["transaction ended", "relatives of FAM1 read in P1"]
 
 
 def test_a_pgt_family_without_an_indication_is_refused() -> None:

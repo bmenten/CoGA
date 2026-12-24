@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.schemas import FamilyMemberUpdate
-from backend.app.services.coga_package import read_coga_package
 from backend.app.services.coga_package_manifest import package_manifest
+from backend.app.services.coga_package_reader import read_coga_package
 from backend.app.services.family_member_management_service import _member_update_payload
 from backend.app.services.family_package_common import PackageManifest
 from backend.app.services.family_package_manifest import (

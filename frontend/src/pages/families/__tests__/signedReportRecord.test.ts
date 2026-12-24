@@ -83,10 +83,11 @@ import { COUPLE } from './fixtures/completeSnapshot';
 // The evidence a small-variant classification freezes: the annotation identity,
 // ClinVar, and the primary transcript's frequencies and in-silico scores
 // (backend small_variant_review_acmg.build_evidence_snapshot).
-/** A sign-out check that names `sections` as changed, and `indications` of the PGT results. */
-const changed = (sections: string[], indications: number[] = []) => ({
+/** A sign-out check that names `sections` as changed, and of the PGT results `indications` and the copy number. */
+const changed = (sections: string[], indications: number[] = [], copyNumber = false) => ({
   changed_sections: sections,
   changed_indications: indications,
+  changed_copy_number: copyNumber,
 });
 
 const FROZEN_EVIDENCE = {
@@ -1551,7 +1552,7 @@ describe('the PGT embryo results', () => {
       ['E2', 'uninformative'],
       ['E3', 'unaffected_non_carrier'],
     ]);
-    // The sign-out check names a changed section in words, and the indications whose results changed.
+    // The sign-out check names a changed section in words, and which of the results changed.
     expect(describeReportSections(changed(['pgt_analysis']))).toBe('PGT embryo results');
     expect(describeReportSections(changed(['pgt_analysis', 'members'], [2]))).toBe(
       'PGT embryo results (at indication 2) and members the analysis read',
@@ -1559,6 +1560,10 @@ describe('the PGT embryo results', () => {
     expect(describeReportSections(changed(['pgt_analysis'], [1, 3]))).toBe(
       'PGT embryo results (at indications 1 and 3)',
     );
+    expect(describeReportSections(changed(['pgt_analysis'], [1], true))).toBe(
+      'PGT embryo results (at indication 1; copy number)',
+    );
+    expect(describeReportSections(changed(['pgt_analysis'], [], true))).toBe('PGT embryo results (copy number)');
   });
 
   it('reads a record without the section as absent, and one that could not capture it as unavailable', () => {

@@ -27,6 +27,7 @@ import CardCollapseToggle from './CardCollapseToggle';
 import EarlierClassifications from './EarlierClassifications';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeTone } from './FamilyGenotypeGrid';
 import FindingCard, { FindingLinks, FindingMore, type FindingFold } from './FindingCard';
+import IscnCode from './IscnCode';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import { formatStructuralLength } from './StructuralVariantTable';
@@ -146,25 +147,6 @@ interface AnnotationRow {
   label: string;
   value: React.ReactNode;
 }
-
-/**
- * An SV's ISCN code, its technique and assembly (`seq[GRCh38]`) quieter than the rest. In a
- * narrow column it wraps after its bands or its start, never inside a coordinate.
- */
-const IscnCode = ({ iscn }: { iscn: string }) => {
-  const [prefix, code] = iscn.split(' ', 2);
-  return (
-    <span className="sv-iscn">
-      <span className="sv-iscn-prefix">{prefix}</span>
-      {code.split(/(?<=[(_])/).map((part, index) => (
-        <Fragment key={part}>
-          {index ? <wbr /> : null}
-          {part}
-        </Fragment>
-      ))}
-    </span>
-  );
-};
 
 const formatLog2 = (value: number) => value.toFixed(2).replace('-', '−');
 

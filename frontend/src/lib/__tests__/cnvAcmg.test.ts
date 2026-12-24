@@ -10,11 +10,13 @@ import {
   cnvGroupRulesBroken,
   cnvKindForType,
   cnvPointsInRange,
+  cnvSuggestionOpensTicked,
   CNV_GROUP_RULES,
   computeCnvClassification,
   evaluateCnv,
   formatCnvPoints,
   type CnvKind,
+  type CnvOverlappedGene,
   type CnvSelection,
   type CnvVariantInput,
 } from '../cnvAcmg';
@@ -215,6 +217,21 @@ describe('formatCnvPoints', () => {
 });
 
 describe('cnvAcmg evaluate', () => {
+  // The genes an SV overlaps on the assembly's transcripts, as the SV page serves them.
+  const overExon = (gene: string): CnvOverlappedGene => ({ gene, exons: [2] });
+  const inIntron = (gene: string): CnvOverlappedGene => ({ gene, exons: [] });
+  // An SV over the exons of `count` genes, named GENE1, GENE2, …
+  const overExons = (count: number): CnvOverlappedGene[] =>
+    Array.from({ length: count }, (_value, index) => overExon(`GENE${index + 1}`));
+  const sv = (input: Partial<CnvVariantInput> & Pick<CnvVariantInput, 'type'>): CnvVariantInput => ({
+    geneCount: input.genes ? input.genes.filter(({ exons }) => exons.length > 0).length : 0,
+    genes: [],
+    ...input,
+  });
+  const codes = (input: CnvVariantInput, kind?: CnvKind) => evaluateCnv(input, kind).map((s) => s.code);
+  const suggestion = (input: CnvVariantInput, code: string, kind?: CnvKind) =>
+    evaluateCnv(input, kind).find((s) => s.code === code);
+
   it('infers kind from SV type', () => {
     expect(cnvKindForType('DEL')).toBe('loss');
     expect(cnvKindForType('DUP')).toBe('gain');
@@ -234,29 +251,78 @@ describe('cnvAcmg evaluate', () => {
     expect(cnvGeneCountMode('INS:ME')).toBe('disrupted');
   });
 
-  it('suggests the gain criteria for a tandem duplication in a constrained gene', () => {
-    const suggestions = evaluateCnv({ type: 'DUP:TANDEM', gene: 'TCF4', genePli: 0.99, geneCount: 40 });
-    // 2H is a loss criterion (haploinsufficiency predictors), and 40 genes is 3B for a gain
-    // (35–49), where it is 3C for a loss.
-    expect(suggestions.some((s) => s.code === '2H')).toBe(false);
-    expect(suggestions.find((s) => s.code.startsWith('3'))?.code).toBe('3B');
+  it("reads the gene content and the gene count from the assembly's transcripts", () => {
+    // A deletion over 15 protein-coding genes, which its caller lists beside 25 non-coding and
+    // neighbouring ones: the count is the server's, of the genes an exon of which it hits.
+    const deletion = sv({ type: 'DEL', genes: [...overExons(15), inIntron('GENEI')] });
+    expect(deletion.geneCount).toBe(15);
+    expect(suggestion(deletion, '1A')?.evidence).toBe(
+      "Overlaps an exon of GENE1, GENE2, GENE3 and 12 more genes.",
+    );
+    // 15 genes are 3A, not the 3C (+0.90, Likely pathogenic) a caller's list of 40 would give.
+    expect(suggestion(deletion, '3A')?.evidence).toBe(
+      "15 protein-coding genes with an exon hit, by the assembly's transcripts.",
+    );
+    expect(codes(deletion)).toEqual(['1A', '3A']);
   });
 
-  it('suggests 1B only when geneCount is explicitly 0 and abstains when geneCount is null', () => {
-    const confirmedIntergenic = evaluateCnv({ type: 'DEL', gene: null, geneCount: 0 });
-    expect(confirmedIntergenic.some((s) => s.code === '1B')).toBe(true);
-
-    const unknownGeneCount = evaluateCnv({ type: 'DEL', gene: null, geneCount: null });
-    expect(unknownGeneCount.some((s) => s.code === '1B')).toBe(false);
-    expect(unknownGeneCount.some((s) => s.code === '1A')).toBe(false);
+  it('suggests no gene content and no gene count where the genes could not be read', () => {
+    // An assembly without transcripts: CoGA does not know which protein-coding genes the SV
+    // hits, and the caller's list never stands in.
+    const unread = { type: 'DEL', geneCount: null, genes: [], genePli: 0.99 } satisfies CnvVariantInput;
+    expect(codes(unread)).toEqual(['2H']);
+    // A breakend read at one of its ends only: the genes read there are not all it can hit.
+    expect(codes({ type: 'BND', geneCount: null, genes: [] })).toEqual([]);
+    expect(codes({ type: 'BND', geneCount: null, genes: [overExon('GENE1')] })).toEqual([]);
   });
 
-  it('counts all genes for deletions but only disrupted genes for inv/bnd/ins', () => {
-    expect(cnvGeneCountMode('DEL')).toBe('all');
-    expect(cnvGeneCountMode('DUP')).toBe('all');
-    expect(cnvGeneCountMode('INV')).toBe('disrupted');
-    expect(cnvGeneCountMode('BND')).toBe('disrupted');
-    expect(cnvGeneCountMode('INS')).toBe('disrupted');
+  it('suggests 1B only for an SV that overlaps no gene, and says what it does not read', () => {
+    const intergenic = sv({ type: 'DEL', genes: [] });
+    expect(suggestion(intergenic, '1B')).toEqual({
+      code: '1B',
+      points: -0.6,
+      evidence: "Overlaps no protein-coding gene, by the assembly's transcripts.",
+      asks:
+        '1B also asks for no other known functionally important element, such as a regulatory ' +
+        'region or a non-coding gene: CoGA reads none of those.',
+    });
+    // The count still applies, and says the same number: 0 genes are 3A.
+    expect(codes(intergenic)).toEqual(['1B', '3A']);
+
+    // An SV wholly inside an intron is over no coding element, but within a gene: 1A is marked with
+    // that question and not ticked, the -0.60 of 1B is not suggested, and the count is 0.
+    const intronic = sv({ type: 'DEL', genes: [inIntron('GENEI')] });
+    expect(codes(intronic)).toEqual(['1A', '3A']);
+    expect(suggestion(intronic, '1A')).toEqual({
+      code: '1A',
+      points: 0,
+      evidence: 'Lies in an intron of GENEI, over no exon.',
+      asks:
+        '1A asks for a protein-coding or another known functionally important element: check whether ' +
+        'the event affects the gene. If it holds none, 1B applies.',
+    });
+    expect(evaluateCnv(intronic).filter(cnvSuggestionOpensTicked).map((s) => s.code)).toEqual(['3A']);
+    expect(suggestion(intronic, '3A')?.evidence).toBe(
+      "0 protein-coding genes with an exon hit, by the assembly's transcripts.",
+    );
+  });
+
+  it('counts for a breakend, an inversion and an insertion what their breakpoints disrupt', () => {
+    // Their span changes no copy number, so the tier is 3A whatever they span; the note says why.
+    ['INV', 'BND', 'INS'].forEach((type) => {
+      const spanning = sv({ type, genes: overExons(40) });
+      expect(suggestion(spanning, '3A')).toEqual({
+        code: '3A',
+        points: 0,
+        evidence:
+          "40 protein-coding genes with an exon hit, by the assembly's transcripts. Only the genes a " +
+          'breakpoint disrupts count for an inversion, translocation or insertion.',
+        asks: null,
+      });
+      expect(codes(spanning)).toEqual(['1A', '3A']);
+    });
+    // A breakend in an intron lies within the gene, as a deletion inside it does.
+    expect(codes(sv({ type: 'BND', genes: [inIntron('GENEI')] }))).toEqual(['1A', '3A']);
   });
 
   it('tiers section-3 gene counts per ClinGen thresholds', () => {
@@ -264,13 +330,16 @@ describe('cnvAcmg evaluate', () => {
     expect(tiers('loss', [0, 24, 25, 34, 35, 200])).toEqual(['3A', '3A', '3B', '3B', '3C', '3C']);
     // Gains use the higher thresholds.
     expect(tiers('gain', [0, 34, 35, 49, 50, 200])).toEqual(['3A', '3A', '3B', '3B', '3C', '3C']);
+    expect(codes(sv({ type: 'DEL', genes: overExons(30) }))).toEqual(['1A', '3B']);
+    expect(codes(sv({ type: 'DUP', genes: overExons(30) }))).toEqual(['1A', '3A']);
+    expect(codes(sv({ type: 'DUP', genes: overExons(60) }))).toEqual(['1A', '3C']);
   });
 
   it("scores every suggestion at the catalogue's points for it", () => {
     const inputs: CnvVariantInput[] = [
-      { type: 'DEL', gene: 'GENEX', genePli: 0.99, geneCount: 30, inheritance: 'de_novo' },
-      { type: 'DUP', gene: 'GENEX', geneCount: 60 },
-      { type: 'CNV', gene: null, geneCount: 0 },
+      sv({ type: 'DEL', genes: overExons(30), genePli: 0.99, inheritance: 'de_novo' }),
+      sv({ type: 'DUP', genes: overExons(60) }),
+      sv({ type: 'CNV', genes: [] }),
     ];
     (['loss', 'gain'] as const).forEach((kind) => {
       inputs.forEach((input) => {
@@ -280,41 +349,13 @@ describe('cnvAcmg evaluate', () => {
       });
     });
     // 1B is the table's -0.60, a 30-gene loss the 3B's +0.45, a 60-gene gain the 3C's +0.90.
-    expect(evaluateCnv(inputs[2], 'loss')).toEqual([
-      { code: '1B', points: -0.6, evidence: 'No protein-coding gene overlap detected.', asks: null },
-    ]);
-    expect(evaluateCnv(inputs[0], 'loss').find((s) => s.code === '3B')?.points).toBe(0.45);
-    expect(evaluateCnv(inputs[1], 'gain').find((s) => s.code === '3C')?.points).toBe(0.9);
-  });
-
-  it('auto-scores section 3 from gene content for a multi-gene deletion', () => {
-    const suggestions = evaluateCnv({ type: 'DEL', gene: 'GENE1', geneCount: 40 });
-    const tier = suggestions.find((s) => s.code.startsWith('3'));
-    expect(tier?.code).toBe('3C');
-    expect(tier?.points).toBe(0.9);
-  });
-
-  it('does not auto-score section 3 above 3A for inversions', () => {
-    const suggestions = evaluateCnv({ type: 'INV', gene: 'GENE1', geneCount: 40 });
-    const tier = suggestions.find((s) => s.code.startsWith('3'));
-    // The note states the rule that makes 3A stand beside 40 overlapped genes. It tells the
-    // evaluator nothing to do: it is saved and signed as the criterion's evidence.
-    expect(tier).toEqual({
-      code: '3A',
-      points: 0,
-      evidence:
-        '40 overlapped protein-coding genes. Only the genes a breakpoint disrupts count for an inversion, translocation or insertion.',
-      asks: null,
-    });
-    ['BND', 'INS'].forEach((type) => {
-      const breakpointTier = evaluateCnv({ type, gene: 'GENE1', geneCount: 40 }).find((s) => s.code.startsWith('3'));
-      expect(breakpointTier).toMatchObject({ code: '3A', asks: null });
-      expect(breakpointTier?.evidence).not.toMatch(/^Count|\. Count/);
-    });
+    expect(suggestion(inputs[2], '1B', 'loss')?.points).toBe(-0.6);
+    expect(suggestion(inputs[0], '3B', 'loss')?.points).toBe(0.45);
+    expect(suggestion(inputs[1], '3C', 'gain')?.points).toBe(0.9);
   });
 
   it('marks 2H for a constrained-gene loss without ticking it: the pLI is one predictor of two', () => {
-    const suggestions = evaluateCnv({ type: 'DEL', gene: 'TCF4', genePli: 0.99 });
+    const suggestions = evaluateCnv(sv({ type: 'DEL', genes: [overExon('TCF4')], genePli: 0.99 }));
     // What CoGA read is the note; what 2H asks beyond it is told apart, and is not the note.
     expect(suggestions.find((s) => s.code === '2H')).toEqual({
       code: '2H',
@@ -322,29 +363,42 @@ describe('cnvAcmg evaluate', () => {
       evidence: 'Constrained gene (pLI 0.990).',
       asks: 'The pLI is one haploinsufficiency predictor: 2H asks for two or more.',
     });
-    // What CoGA reads is all 1A asks.
     expect(suggestions.find((s) => s.code === '1A')).toEqual({
       code: '1A',
       points: 0,
-      evidence: 'Overlaps TCF4.',
+      evidence: 'Overlaps an exon of TCF4.',
       asks: null,
     });
     // Below a pLI of 0.9, and without one, nothing is marked.
-    expect(evaluateCnv({ type: 'DEL', gene: 'TCF4', genePli: 0.89 }).some((s) => s.code === '2H')).toBe(false);
-    expect(evaluateCnv({ type: 'DEL', gene: 'TCF4' }).some((s) => s.code === '2H')).toBe(false);
+    const gene = [overExon('TCF4')];
+    expect(codes(sv({ type: 'DEL', genes: gene, genePli: 0.89 }))).not.toContain('2H');
+    expect(codes(sv({ type: 'DEL', genes: gene }))).not.toContain('2H');
+    // The pLI is the caller's, of a gene that can lie beside the SV: an SV over no gene at all
+    // has no gene to call haploinsufficient.
+    expect(codes(sv({ type: 'DEL', genes: [], genePli: 0.99 }))).not.toContain('2H');
   });
 
-  it('ticks only what the gene content and the gene count tell', () => {
-    const suggestions = evaluateCnv({ type: 'DEL', gene: 'GENEX', genePli: 0.99, geneCount: 30, inheritance: 'de_novo' });
-    // Ticked: the suggestion asks nothing more of the evaluator.
-    expect(suggestions.map((s) => [s.code, s.asks === null])).toEqual([
+  it('ticks no row that carries points: a new classification opens at 0.00', () => {
+    // The owner's decision: CoGA marks, the analyst scores. 1A and 3A carry no points and ask
+    // nothing, so they open ticked; 3B (+0.45), 1B (-0.60), 2H (+0.15) and 5A are marked only.
+    const deletion = sv({ type: 'DEL', genes: overExons(30), genePli: 0.99, inheritance: 'de_novo' });
+    const suggestions = evaluateCnv(deletion);
+    expect(suggestions.map((s) => [s.code, cnvSuggestionOpensTicked(s)])).toEqual([
       ['1A', true],
-      ['3B', true],
+      ['3B', false],
       ['2H', false],
       ['5A', false],
     ]);
     const opened = buildInitialCnvSelections('loss', suggestions);
-    expect(opened.filter((selection) => selection.accepted).map((selection) => selection.code)).toEqual(['1A', '3B']);
+    expect(opened.filter((selection) => selection.accepted).map((selection) => selection.code)).toEqual(['1A']);
+    expect(computeCnvClassification('loss', opened).pointTotal).toBe(0);
+
+    const intergenic = evaluateCnv(sv({ type: 'DEL', genes: [] }));
+    expect(intergenic.map((s) => [s.code, cnvSuggestionOpensTicked(s)])).toEqual([
+      ['1B', false],
+      ['3A', true],
+    ]);
+    expect(computeCnvClassification('loss', buildInitialCnvSelections('loss', intergenic)).pointTotal).toBe(0);
   });
 
   it('suggests for the kind it is asked for, not the kind of the type', () => {
@@ -352,7 +406,7 @@ describe('cnvAcmg evaluate', () => {
     // suggests 2H; as a gain, 30 genes are 3A and 2H is not suggested (a gain's 2H is an HI
     // gene inside the gain). Seeded from the loss's suggestions, the gain would show 3B as an
     // accepted +0.45 and 2H with the constrained-gene note.
-    const deletion: CnvVariantInput = { type: 'DEL', gene: 'GENEX', genePli: 0.99, geneCount: 30 };
+    const deletion = sv({ type: 'DEL', genes: overExons(30), genePli: 0.99 });
     const asLoss = evaluateCnv(deletion, 'loss');
     expect(asLoss.find((s) => s.code.startsWith('3'))).toMatchObject({ code: '3B', points: 0.45 });
     expect(asLoss.map((s) => s.code)).toContain('2H');
@@ -363,7 +417,7 @@ describe('cnvAcmg evaluate', () => {
     expect(evaluateCnv(deletion)).toEqual(asLoss);
 
     // The other way: a 40-gene duplication is 3B as a gain, and 3C with 2H as a loss.
-    const duplication: CnvVariantInput = { type: 'DUP', gene: 'GENEX', genePli: 0.99, geneCount: 40 };
+    const duplication = sv({ type: 'DUP', genes: overExons(40), genePli: 0.99 });
     expect(evaluateCnv(duplication).find((s) => s.code.startsWith('3'))?.code).toBe('3B');
     const dupAsLoss = evaluateCnv(duplication, 'loss');
     expect(dupAsLoss.find((s) => s.code.startsWith('3'))).toMatchObject({ code: '3C', points: 0.9 });
@@ -374,11 +428,12 @@ describe('cnvAcmg evaluate', () => {
     // The server keeps a point value within its criterion's range (cnv_acmg_points.clamp_points):
     // a suggestion outside it would be shown and sent at one value and scored at another.
     const inputs: CnvVariantInput[] = [
-      { type: 'DEL', gene: 'GENEX', genePli: 0.99, geneCount: 30, inheritance: 'de_novo' },
-      { type: 'DUP:TANDEM', gene: 'GENEX', genePli: 0.95, geneCount: 60, inheritance: 'maternal' },
-      { type: 'CNV', gene: null, geneCount: 0 },
-      { type: 'INV', gene: 'GENEX', genePli: 0.99, geneCount: 12 },
-      { type: 'INS:ME', gene: 'GENEX', geneCount: 3 },
+      sv({ type: 'DEL', genes: overExons(30), genePli: 0.99, inheritance: 'de_novo' }),
+      sv({ type: 'DUP:TANDEM', genes: overExons(60), genePli: 0.95, inheritance: 'maternal' }),
+      sv({ type: 'CNV', genes: [] }),
+      sv({ type: 'INV', genes: overExons(12), genePli: 0.99 }),
+      sv({ type: 'INS:ME', genes: overExons(3) }),
+      { type: 'DEL', geneCount: null, genes: [], genePli: 0.99 },
     ];
     const kinds: CnvKind[] = ['loss', 'gain'];
     const outside = kinds.flatMap((kind) =>
@@ -396,7 +451,7 @@ describe('cnvAcmg evaluate', () => {
 
   it("reads section 5 from the inheritance the parents' calls give the SV", () => {
     const section5 = (inheritance: string | null) =>
-      evaluateCnv({ type: 'DEL', gene: 'GENEX', inheritance }).filter((s) => s.code.startsWith('5'));
+      evaluateCnv(sv({ type: 'DEL', genes: [overExon('GENEX')], inheritance })).filter((s) => s.code.startsWith('5'));
 
     // A de novo SV is the table's 5A, scored as the row of 4A to 4D that fits: its points depend
     // on the phenotype and on whether parentage is confirmed, so the row is marked at 0, unticked.
@@ -417,7 +472,7 @@ describe('cnvAcmg evaluate', () => {
   });
 
   it('builds a full selection list with saved precedence', () => {
-    const suggestions = evaluateCnv({ type: 'DEL', gene: 'TCF4', genePli: 0.99 });
+    const suggestions = evaluateCnv(sv({ type: 'DEL', genes: [overExon('TCF4')], genePli: 0.99 }));
     const selections = buildInitialCnvSelections('loss', suggestions, [
       { code: '2A', points: 1.0, accepted: true, pmids: [], auto_suggested: false },
     ]);
@@ -437,13 +492,15 @@ describe('cnvAcmg evaluate', () => {
     expect(computeCnvClassification('loss', selections).pointTotal).toBe(1);
   });
 
-  it('opens a suggestion ticked unless it asks more of the evaluator, and a criterion without one unticked at its default', () => {
+  it('opens a suggestion that carries points marked and unticked, and a criterion without one unticked at its default', () => {
     const selections = buildInitialCnvSelections('loss', [
       { code: '3B', points: 0.45, evidence: '30 genes.', asks: null },
+      { code: '3A', points: 0, evidence: '12 genes.', asks: null },
       { code: '5A', points: 0, evidence: 'De novo.', asks: 'Score as the row that fits.' },
     ]);
     const byCode = Object.fromEntries(selections.map((selection) => [selection.code, selection]));
-    expect(byCode['3B']).toEqual({ code: '3B', points: 0.45, accepted: true, evidence: '30 genes.', pmids: [], autoSuggested: true });
+    expect(byCode['3B']).toEqual({ code: '3B', points: 0.45, accepted: false, evidence: '30 genes.', pmids: [], autoSuggested: true });
+    expect(byCode['3A']).toEqual({ code: '3A', points: 0, accepted: true, evidence: '12 genes.', pmids: [], autoSuggested: true });
     expect(byCode['5A']).toEqual({ code: '5A', points: 0, accepted: false, evidence: 'De novo.', pmids: [], autoSuggested: true });
     expect(byCode['4I']).toEqual({ code: '4I', points: -0.45, accepted: false, evidence: undefined, pmids: [], autoSuggested: false });
     expect(selections.map((selection) => selection.code)).toEqual(cnvCriteriaForKind('loss').map((def) => def.code));

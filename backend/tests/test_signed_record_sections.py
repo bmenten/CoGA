@@ -29,8 +29,13 @@ from backend.app.schemas import (
     VariantPage,
 )
 from backend.app.schemas.couple_screen import CoupleScreenOut
-from backend.app.schemas.pgt import PgtCombinedCallOut, PgtIndicationOut
-from backend.app.schemas.signed_record import ReportSnapshotBody
+from backend.app.schemas.pgt import (
+    PgtCombinedCallOut,
+    PgtCopyNumberOut,
+    PgtEmbryoCopyNumberOut,
+    PgtIndicationOut,
+)
+from backend.app.schemas.signed_record import ReportSnapshotBody, Unavailable
 from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from backend.app.schemas.signed_record_searches import SnapshotMarkedSearches
@@ -40,6 +45,8 @@ from backend.app.services import signed_record_sections as srs
 from backend.app.services import signed_record_variants as srv
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.family_people import FamilyPeople
+from backend.app.services.haplotype_view_service import HaplotypeBlocksState
+from backend.app.services.pgt_copy_number import UNAVAILABLE as COPY_NUMBER_UNAVAILABLE
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests._query_results import FragmentSession as _Session
@@ -388,6 +395,10 @@ def _analysis() -> PgtAnalysisOut:
             )
         ],
         combined=[PgtCombinedCallOut(sample="E1", sex="female", call="affected_or_at_risk", indications=[1])],
+        copy_number=PgtCopyNumberOut(
+            longer_than=10_000_000,
+            embryos=[PgtEmbryoCopyNumberOut(sample="E1", callers=[], changes=[], shorter_calls=0)],
+        ),
         pipeline_reading=None,
         inputs=PgtInputsOut(),
         rules=PgtRulesOut(
@@ -410,6 +421,14 @@ def _stub_other_sections(monkeypatch) -> None:
     monkeypatch.setattr(srf, "get_family_paraphase_table_response", _no_paraphase)
 
 
+def _patch_pgt_analysis(monkeypatch, analysis_of, *, relatives_unread: bool = False) -> None:
+    async def _state(context):
+        return HaplotypeBlocksState(version="v1", relatives_unread=relatives_unread)
+
+    monkeypatch.setattr(srs, "haplotype_blocks_state", _state)
+    monkeypatch.setattr(srs, "family_pgt_analysis", analysis_of)
+
+
 def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeypatch) -> None:
     asked: list[Any] = []
 
@@ -418,7 +437,7 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
         return _analysis()
 
     _stub_other_sections(monkeypatch)
-    monkeypatch.setattr(srs, "family_pgt_analysis", _analysis_of)
+    _patch_pgt_analysis(monkeypatch, _analysis_of)
     session = _Session()
     context = _pgt_context("father", "mother", "embryo")
     sections = json_of(asyncio.run(
@@ -544,7 +563,7 @@ def test_a_nipt_family_whose_embryo_has_haplotype_blocks_keeps_the_pgt_section(m
         return _analysis()
 
     monkeypatch.setattr(srs, "nipt_results", _nipt)
-    monkeypatch.setattr(srs, "family_pgt_analysis", _analysis_of)
+    _patch_pgt_analysis(monkeypatch, _analysis_of)
     session = _Session(
         {
             "FROM families": [{"metadata": {"analyses": ["monogenic_nipt"]}}],
@@ -563,7 +582,7 @@ def test_a_pgt_familys_section_does_not_wait_on_its_embryos_blocks(monkeypatch) 
     async def _analysis_of(session, context):
         return _analysis()
 
-    monkeypatch.setattr(srs, "family_pgt_analysis", _analysis_of)
+    _patch_pgt_analysis(monkeypatch, _analysis_of)
     session = _Session({"FROM families": [{"metadata": {}}]})
     sections = _sections_of(session, monkeypatch, context=_pgt_context("father", "mother", "embryo"))
 
@@ -576,7 +595,7 @@ def test_a_pgt_analysis_that_cannot_be_read_is_frozen_as_unavailable_and_named(m
         raise RuntimeError("SELECT ... WHERE sample = 'E1-secret'")
 
     _stub_other_sections(monkeypatch)
-    monkeypatch.setattr(srs, "family_pgt_analysis", _fails)
+    _patch_pgt_analysis(monkeypatch, _fails)
     sections = json_of(asyncio.run(
         srs.build_record_sections(_Session(), context=_pgt_context("embryo"), **NOTHING_REPORTED)
     ))
@@ -630,6 +649,41 @@ def test_a_couple_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkeyp
     assert {"section": "carrier_couple", "item": "Carrier couple", "reason": reason} in srs.record_section_gaps(
         _record(**sections)
     )
+
+
+def test_while_a_relative_is_not_read_yet_the_section_holds_no_embryo_call(monkeypatch) -> None:
+    async def _never(session, context):  # pragma: no cover - must not be read
+        raise AssertionError("the calls made meanwhile are not the family's result")
+
+    _stub_other_sections(monkeypatch)
+    _patch_pgt_analysis(monkeypatch, _never, relatives_unread=True)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_pgt_context("mother", "embryo"), **NOTHING_REPORTED)
+    ))
+
+    assert sections["pgt_analysis"] == {
+        "unavailable": "A relative's haplotypes are still being read, so an embryo's result may still change."
+    }
+
+
+def test_copy_number_that_cannot_be_read_is_named_beside_the_embryo_calls_it_leaves(monkeypatch) -> None:
+    async def _analysis_of(session, context):
+        return _analysis().model_copy(update={"copy_number": Unavailable(unavailable=COPY_NUMBER_UNAVAILABLE)})
+
+    _stub_other_sections(monkeypatch)
+    _patch_pgt_analysis(monkeypatch, _analysis_of)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_pgt_context("embryo"), **NOTHING_REPORTED)
+    ))
+
+    assert sections["pgt_analysis"]["indications"] == _analysis().model_dump(mode="json")["indications"]
+    assert srs.record_section_gaps(_record(**sections)) == [
+        {
+            "section": "pgt_analysis.copy_number",
+            "item": "Embryos' gains and losses",
+            "reason": "The embryos' copy-number calls could not be read.",
+        }
+    ]
 
 
 def test_the_sections_that_belong_to_one_application() -> None:
