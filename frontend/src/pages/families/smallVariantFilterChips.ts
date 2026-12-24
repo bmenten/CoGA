@@ -1,6 +1,7 @@
 // The chips of the applied small-variant filters, and which filters a list applies: the family
 // list and the NIPT list each leave some out, and say so.
 
+import type { PedigreeRelationshipLike } from '../../lib/acmg';
 import {
   describeGenotypeSelection,
   hasNonDefaultGenotypeSelection,
@@ -8,11 +9,8 @@ import {
 } from '../../lib/sampleFilterState';
 import {
   ALL_GT_GROUPS,
-  HET_GT_GROUP,
-  HOM_GT_GROUP,
   MULTI_VALUE_FILTER_KEYS,
   RANKING_MODE_KEYS,
-  REF_GT_GROUP,
   SAMPLE_FIELD_LABELS,
   SAMPLE_THRESHOLD_FIELDS,
 } from './smallVariantFilterState';
@@ -21,12 +19,10 @@ import {
   isNiptInheritanceView,
   smallVariantInheritanceMode,
 } from './smallVariantInheritance';
-import { filterPeople, personSamples } from './smallVariantPeople';
+import { filterPeople, personSamples, type PersonMember } from './smallVariantPeople';
 import type {
   ActiveSmallFilterChip,
-  FamilyMember,
   SmallFilterState,
-  SmallVariantFamily,
   SmallVariantSampleFilter,
 } from './smallVariantTypes';
 import { prioritizationChipLabel } from './variantFilterFormUtils';
@@ -200,13 +196,11 @@ const SMALL_FILTER_LABELS: Record<keyof SmallFilterState, string> = {
   max_unexplained_recurrence: 'Max unexplained recurrence',
 };
 
-const SMALL_GT_GROUPS = { hom: HOM_GT_GROUP, het: HET_GT_GROUP, ref: REF_GT_GROUP };
-
 export const buildActiveFilterChips = (
   filters: SmallFilterState,
-  members: FamilyMember[],
+  members: PersonMember[],
   sampleFilters: Record<string, SmallVariantSampleFilter>,
-  relationships: SmallVariantFamily['relationships'],
+  relationships: PedigreeRelationshipLike[],
 ): ActiveSmallFilterChip[] => {
   const chips: ActiveSmallFilterChip[] = [];
   const people = filterPeople(members, relationships);
@@ -306,7 +300,7 @@ export const buildActiveFilterChips = (
     if (hasNonDefaultGenotypeSelection(filter.gt, ALL_GT_GROUPS)) {
       chips.push({
         id: `sample:${member.sample_id}:gt`,
-        label: `${who}: ${describeGenotypeSelection(filter.gt, SMALL_GT_GROUPS)}`,
+        label: `${who}: ${describeGenotypeSelection(filter.gt)}`,
         kind: 'sample-gt',
         sample: member.sample_id,
       });

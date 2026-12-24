@@ -47,7 +47,7 @@ export const membersWithoutCallsNote = (
 ): MembersWithoutCallsNote | null => {
   if (!members?.length) return null;
   const label = analysisLabel(analysis);
-  const where = label ? `in the ${label} analysis` : 'in the callsets this list reads';
+  const where = label ? `in the ${label} analysis` : 'in the callsets this search reads';
   const unaffected = members.filter((member) => member.inheritance_reading === 'unaffected');
   const affected = members.filter((member) => member.inheritance_reading === 'affected');
   const unread = members.filter((member) => !member.inheritance_reading);

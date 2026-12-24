@@ -19,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import KnownCnvRegionOut
 from ..schemas.common import CopyChange
+from ..schemas.signed_record_base import SnapshotClinicalCnvRelease
 from .data_scope import normalize_chromosome
+from .stored_values import iso_or_text, strict_int_or_none, text_or_none
 from .sv_copy_change import COPY_LOSS
 
 # ClinGen's score for sufficient evidence of dosage sensitivity: an established region, as the
@@ -83,6 +85,40 @@ async def fetch_known_cnv_regions(
         for row in result.mappings().all()
     ]
     return regions or None
+
+
+_CLINICAL_CNV_SQL = text(
+    """
+    SELECT source, source_version, source_release_date, source_url, performed_at, inserted
+    FROM reference_dataset_imports
+    WHERE assembly_id = CAST(:assembly_id AS uuid)
+      AND dataset_type = 'clinical_cnvs'
+    ORDER BY performed_at DESC
+    LIMIT 1
+    """
+)
+
+
+async def clinical_cnv_release(
+    session: AsyncSession, assembly_id: str | None
+) -> SnapshotClinicalCnvRelease | None:
+    """The clinical CNV knowledgebase loaded for the assembly: where it came from, the release
+    its source states and when it was loaded. A rebuild reads the data current on the day; its
+    release is the one pinned file it read, ClinGen's recurrent CNV file, by release and
+    SHA-256. None when none is loaded."""
+    if not assembly_id:
+        return None
+    row = (await session.execute(_CLINICAL_CNV_SQL, {"assembly_id": assembly_id})).mappings().first()
+    if row is None:
+        return None
+    return SnapshotClinicalCnvRelease(
+        source=text_or_none(row.get("source")),
+        release=text_or_none(row.get("source_version")),
+        release_date=iso_or_text(row.get("source_release_date")),
+        source_url=text_or_none(row.get("source_url")),
+        loaded_at=iso_or_text(row.get("performed_at")),
+        records=strict_int_or_none(row.get("inserted")),
+    )
 
 
 def known_cnv_region_overlaps(

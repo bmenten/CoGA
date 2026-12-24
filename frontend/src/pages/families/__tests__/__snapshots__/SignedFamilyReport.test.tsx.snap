@@ -1332,6 +1332,48 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       </ul>
     </section>
     <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Marked searches
+      </h2>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            Rare, high impact
+          </strong>
+           (
+          small variants
+          )
+          <br />
+          Impact: HIGH · Max gnomAD AF: 0.01
+          <br />
+          Returned 
+          132 variants in 87 genes
+          ; CoGA does not know which were looked at.
+           
+          <strong>
+            The family’s variants changed after this search was marked.
+          </strong>
+          <br />
+          <span
+            class="report-drift-meta"
+          >
+            Marked by 
+            analyst
+            , 
+            2026-12-23 10:15 UTC
+             · 
+            GRCh38 · ClinVar 2026-12-01
+          </span>
+        </li>
+      </ul>
+    </section>
+    <section
       aria-label="Other reviewed repeat and Paraphase findings"
       class="surface-card report-signed-checks"
     >

@@ -1,3 +1,5 @@
+import { formatGt } from './genotypes';
+
 const DIPLOID_GENOTYPE_PATTERN = /absent|hom_alt|hom_ref|hom|het|ref|wt|\.\/\.|[0-9.][/|][0-9.]/g;
 const GENOTYPE_ALIASES: Record<string, string[]> = {
   het: ['0/1', '1/0', '0|1', '1|0'],
@@ -61,17 +63,14 @@ export const parseCommaSeparatedValues = (value: string) =>
 export const joinFilterValues = (values: Iterable<string>) =>
   Array.from(new Set(Array.from(values).map((value) => value.trim()).filter(Boolean))).join(', ');
 
-export interface GenotypeGroups {
-  hom: readonly string[];
-  het: readonly string[];
-  ref: readonly string[];
-}
-
-/** Name the genotype groups a selection fully covers ("Hom / Het"), or "No genotype". */
-export const describeGenotypeSelection = (selection: string[], groups: GenotypeGroups) => {
-  const labels: string[] = [];
-  if (groups.hom.every((gt) => selection.includes(gt))) labels.push('Hom');
-  if (groups.het.every((gt) => selection.includes(gt))) labels.push('Het');
-  if (groups.ref.every((gt) => selection.includes(gt))) labels.push('WT');
-  return labels.length ? labels.join(' / ') : 'No genotype';
+/**
+ * A member's genotype selection in the words of its toggles, as the backend reads it
+ * (`parse_genotype_filter`): each genotype as its class, so a link's `0/1` alone is every
+ * heterozygous call. No genotype is no restriction.
+ */
+export const describeGenotypeSelection = (selection: string[]) => {
+  const read = new Set(selection.filter((gt) => gt !== 'absent').map(formatGt));
+  // The WT toggle covers the no-calls.
+  if (read.has('WT')) read.delete('No call');
+  return ['Hom', 'Het', 'WT', 'No call'].filter((label) => read.has(label)).join(' / ') || 'Any genotype';
 };

@@ -36,6 +36,7 @@ import type {
   SnapshotFindingReviewDrift,
   SnapshotGenePanels,
   SnapshotGeneReference,
+  SnapshotMarkedSearches,
   SnapshotMembers,
   SnapshotModule,
   SnapshotNipt,
@@ -364,6 +365,7 @@ export interface SignedReport {
   variantDescriptions: SignedRecordSection<SnapshotVariantDescriptions>;
   /** The class 4 and 5 variants without the Report tag. */
   unreportedPathogenic: SignedRecordSection<SnapshotUnreportedPathogenic>;
+  markedSearches: SignedRecordSection<SnapshotMarkedSearches>;
   genePanels: SignedRecordSection<SnapshotGenePanels>;
   referenceData: SignedReferenceData;
   /**
@@ -430,6 +432,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   reportedStructuralVariants: snapshot.reported_structural_variants.map(signedStructuralVariant),
   variantDescriptions: recordSection(snapshot.variant_descriptions),
   unreportedPathogenic: recordSection(snapshot.unreported_pathogenic),
+  markedSearches: recordSection(snapshot.marked_searches),
   genePanels: recordSection(snapshot.gene_panels),
   referenceData: {
     geneReference: recordSection(snapshot.reference_data.gene_reference),

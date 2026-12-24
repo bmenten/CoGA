@@ -339,6 +339,31 @@ them once under the active filters. *De novo in the fetus* is not
 > stopped. The count is then a lower bound (for example *12+*), and a match beyond the limit is not
 > shown. Narrow the filters with a region, a gene panel or a gene until the warning is gone.
 
+### Marking a search for the analysis
+
+**Mark this search for the analysis**, above the results, keeps the applied search with the analysis:
+which filters were set, what they read, and how many variants the search returned. Mark the searches
+your conclusion rests on. CoGA marks none by itself and never asks for one.
+
+- Give the search a name. CoGA starts with the preset's and the gene panel's.
+- CoGA runs the search itself and counts the variants. Where the list shows a lower bound, the mark
+  says so: *more than 10,000 variants*, or *at least 12 variants, among the first 5,000 candidates it
+  read*.
+- The mark keeps the panel's version, the ClinVar release and, for a ranked list, the HPO terms of that
+  moment. They stay as they were when the panel or the phenotype changes later.
+- **Marked searches** under the button lists the analysis's marks of this page. **Open** runs one again
+  on the data as they are now; **Remove** takes it off.
+- Marking the same filters and order again replaces the earlier mark. An analysis holds 20 at most.
+- *The family's variants changed after this search was marked*, or its pedigree, means that the count
+  is from before that change: open the search, look again and mark it again. An import for another
+  analysis of the family counts too.
+- While an import or an upload of the family's variants runs, or after an import stopped part-way, CoGA
+  refuses the mark and says so.
+
+A marked search says what was searched, not which variants you looked at. Whoever may review the family
+marks and removes; others see the list. The live report lists every marked search of the analysis, and
+the sign-out freezes them ([Clinical report](#clinical-report)).
+
 ### The phenotype ranking
 
 With *Phenotype priority* on, a **Score** column appears and the rows are ranked, best first. The score

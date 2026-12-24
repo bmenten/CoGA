@@ -14,12 +14,16 @@ import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import QueryFailure from '../../components/QueryFailure';
 import AnnotationProvenanceSummary from './AnnotationProvenanceSummary';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
+import { MarkSearch } from './MarkedSearchPanels';
+import { suggestedSearchName } from './markedSearches';
 import StructuralVariantFilterForm from './StructuralVariantFilterForm';
 import StructuralVariantResults from './StructuralVariantResults';
 import VariantResultsLoading from './VariantResultsLoading';
 import {
   STRUCTURAL_VARIANT_PAGE_SIZE,
   buildStructuralPresetPayload,
+  deserializeStructuralPresetFilters,
+  resolveStructuralSampleFiltersFromPreset,
   structuralLocationProblem,
   useStructuralVariantSearchState,
   withProjectId,
@@ -404,6 +408,29 @@ const FamilyStructuralVariantsPage: React.FC = () => {
           as any common SV is.
         </p>
       ) : null}
+
+      <MarkSearch
+        familyId={familyId ?? ''}
+        analysis={analysis}
+        projectId={projectId}
+        kind="structural_variants"
+        query={listQueryString}
+        suggestName={() =>
+          suggestedSearchName(
+            { filters, sampleFilters },
+            presets.map((preset) => ({
+              label: preset.name,
+              search: {
+                filters: deserializeStructuralPresetFilters(preset.filters),
+                sampleFilters: resolveStructuralSampleFiltersFromPreset(preset, orderedMembers),
+              },
+            })),
+            panels,
+          )
+        }
+        searchFailed={isError}
+        readOnly={Boolean(familyData.read_only)}
+      />
 
       <div className="variant-results-region">
         {/* A new search covers the previous results; the same search run again does not. */}

@@ -508,6 +508,7 @@ from . import (  # noqa: E402
     families_cnipt,
     families_chromosome_depth,
     families_gene_coverage,
+    families_marked_searches,
     families_nipt,
     families_reports,
     families_small_variants,
@@ -519,6 +520,7 @@ from . import (  # noqa: E402
 for _sub_router in (
     families_small_variants.router,
     families_structural_variants.router,
+    families_marked_searches.router,
     families_nipt.router,
     families_cnipt.router,
     families_chromosome_depth.router,

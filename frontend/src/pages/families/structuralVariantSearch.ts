@@ -295,14 +295,8 @@ export const createEmptyStructuralFilters = (): StructuralFilterState => ({
   rank_by: '',
 });
 
-const STRUCTURAL_GT_GROUPS = {
-  hom: STRUCTURAL_HOM_GT_GROUP,
-  het: STRUCTURAL_HET_GT_GROUP,
-  ref: STRUCTURAL_REF_GT_GROUP,
-};
-
 const buildDefaultSampleFilters = (
-  members: StructuralVariantFamilyMember[],
+  members: Pick<StructuralVariantFamilyMember, 'sample_id'>[],
 ): Record<string, StructuralSampleFilter> =>
   Object.fromEntries(
     members.map((member) => [
@@ -416,7 +410,7 @@ export const deserializeStructuralPresetFilters = (
   return filters;
 };
 
-const resolveStructuralSampleFiltersFromPreset = (
+export const resolveStructuralSampleFiltersFromPreset = (
   preset: StructuralVariantFilterPreset,
   members: StructuralVariantFamilyMember[],
 ) => {
@@ -514,9 +508,9 @@ export const buildStructuralVariantQueryParams = (
   return params;
 };
 
-const buildActiveFilterChips = (
+export const buildActiveStructuralFilterChips = (
   filters: StructuralFilterState,
-  members: StructuralVariantFamilyMember[],
+  members: Pick<StructuralVariantFamilyMember, 'sample_id'>[],
   sampleFilters: Record<string, StructuralSampleFilter>,
 ): ActiveStructuralFilterChip[] => {
   const chips: ActiveStructuralFilterChip[] = [];
@@ -549,7 +543,7 @@ const buildActiveFilterChips = (
     if (hasNonDefaultGenotypeSelection(filter.gt, STRUCTURAL_ALL_GT_GROUPS)) {
       chips.push({
         id: `sample:${member.sample_id}:gt`,
-        label: `${member.sample_id}: ${describeGenotypeSelection(filter.gt, STRUCTURAL_GT_GROUPS)}`,
+        label: `${member.sample_id}: ${describeGenotypeSelection(filter.gt)}`,
         kind: 'sample-gt',
         sample: member.sample_id,
       });
@@ -591,9 +585,9 @@ const STRUCTURAL_GENOTYPE_GROUPS: Record<GtGroupId, readonly string[]> = {
 };
 
 /** The SV search a URL holds, each of `members` at its default filter unless the URL sets one. */
-const readStructuralSearch = (
+export const readStructuralSearch = (
   params: URLSearchParams,
-  members: StructuralVariantFamilyMember[],
+  members: Pick<StructuralVariantFamilyMember, 'sample_id'>[],
 ): FilterSearch<StructuralFilterState, StructuralSampleFilter> => {
   const filters = createEmptyStructuralFilters();
   (Object.keys(filters) as (keyof StructuralFilterState)[]).forEach((key) => {
@@ -780,7 +774,7 @@ export const useStructuralVariantSearchState = ({
   );
 
   const activeFilterChips = useMemo(
-    () => buildActiveFilterChips(filters, orderedMembers, sampleFilters),
+    () => buildActiveStructuralFilterChips(filters, orderedMembers, sampleFilters),
     [filters, orderedMembers, sampleFilters],
   );
 

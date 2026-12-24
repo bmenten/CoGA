@@ -111,8 +111,8 @@ _KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section
 # How many records a worker process keeps: one is a fingerprint per section, a few kilobytes.
 MAX_KEPT_CHECKS = 128
 
-# What the check leaves out of a section, at any depth: the keys that say how a value was read, not
-# what it is. The list of what changed between two signed versions leaves out the same
+# What the check leaves out of a section, at any depth: the keys that say how or when a value was read,
+# not what it is. The list of what changed between two signed versions leaves out the same
 # (``NOT_COMPARED`` in ``signedRecordComparison.ts``).
 _NOT_COMPARED: dict[str, frozenset[str]] = {
     # Who found a package folder's change and when: one a sign-out's own check found, which the
@@ -121,6 +121,9 @@ _NOT_COMPARED: dict[str, frozenset[str]] = {
     # The release of ClinGen's dosage file a conventional NIPT's genes were looked up in: each file
     # holds the day it was made, and a newer one that names the same genes changes no result.
     "cnipt": frozenset({"dosage_releases"}),
+    # Whether the whole family's variants or pedigree changed since a search was marked: another
+    # analysis's import changes both, and is no change of this one.
+    "marked_searches": frozenset({"variants_changed", "pedigree_changed"}),
 }
 
 

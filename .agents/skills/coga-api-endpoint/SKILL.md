@@ -42,7 +42,8 @@ Use this skill whenever adding, changing, or wiring a backend `/api` route, Pyda
    python scripts/generate-api-types.py
    ```
    Commit the updated `frontend/src/lib/apiSchema.generated.ts`. CI runs `python scripts/generate-api-types.py --check`.
-3. If the route changes a clinical-critical service module, check whether the module belongs under `[tool.mypy]` in `pyproject.toml`. Every file listed under `[tool.mypy]` MUST also have a coverage floor in `scripts/check-coverage-floor.py` (`MODULE_FLOORS` or `COMBINED_FLOORS`).
+3. A new filter parameter of the small-variant or SV list is also held by a marked search (REQ-TRACE-032): add its name to `MarkedSearchParameterName` (`backend/app/schemas/signed_record_searches.py`), an example to `frontend/src/pages/families/__tests__/fixtures/markedSearchExamples.json` and its filter chip. `backend/tests/test_marked_searches.py` and `markedSearches.test.ts` fail until each is there.
+4. If the route changes a clinical-critical service module, check whether the module belongs under `[tool.mypy]` in `pyproject.toml`. Every file listed under `[tool.mypy]` MUST also have a coverage floor in `scripts/check-coverage-floor.py` (`MODULE_FLOORS` or `COMBINED_FLOORS`).
 
 ## Step 3 — Frontend Consumer, Routing & Styling
 

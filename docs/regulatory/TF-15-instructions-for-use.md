@@ -97,6 +97,11 @@ an ISO 15189-accredited laboratory.
   conventional NIPT's target that is not low risk and nobody assessed, a finding
   still tagged *Review* or sent for validation without an outcome, or a reported one whose
   validation did not confirm it.
+- Mark the searches the analysis rests on (**Mark this search for the analysis**, on the small-variant
+  and the SV page) and read them on the report before you sign out. CoGA marks nothing by itself and
+  does not ask for a marked search. A marked search says what was searched and how many variants that
+  returned, not that they were looked at. When it says that the family's variants or pedigree changed
+  after it was marked, open it, look again and mark it again.
 - Choose the outcome of the analysis yourself: CoGA proposes none. It is the analytical outcome; the
   medical conclusion is made in the EPD. When CoGA names something that does not fit your choice, such
   as a class 4 or 5 variant that is not on the report, check it before you give a reason. *No reportable

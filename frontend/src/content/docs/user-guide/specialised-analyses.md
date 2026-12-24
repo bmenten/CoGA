@@ -92,6 +92,10 @@ no inheritance.
 (reusable)*, for each family you open. Your saved searches are listed under the presets. Choose one and
 **Delete saved search** removes it; a reusable one goes from every family.
 
+**Mark this search for the analysis** keeps the applied search with the analysis, with its filters and
+the number of SVs it returned, as on the small-variant page
+([Marking a search for the analysis](#marking-a-search-for-the-analysis)).
+
 As on the small-variant page, a gene panel of any size keeps an SV whose annotation names one of its
 genes or that overlaps one of its regions. So the Mendeliome also keeps an SV in one of its genes whose
 annotation names that gene otherwise, and a small panel an SV annotated with one of its genes that does

@@ -306,6 +306,20 @@ De filter `exonic_only` (*Over exons only*, onder *Locations*) laat de SV's weg 
 
 **Waar in de code:** `backend/app/routers/families_structural_variants.py`; `get_family_structural_variants_page` in `clickhouse_family_variants.py`; de lengteregel in `structural_variant_length_filters_match` (`backend/app/services/family_variant_filters.py`); de genlocatie in `backend/app/services/sv_gene_location.py` en `frontend/src/pages/families/svGeneLocation.ts`; de rangschikking van de genen in `backend/app/services/sv_gene_ranking.py` en `frontend/src/pages/families/StructuralVariantGenes.tsx`; de ISCN-code in `backend/app/services/sv_iscn.py`; de gekende CNV-regio's in `backend/app/services/sv_known_cnv_regions.py` en `frontend/src/pages/families/SvKnownCnvRegions.tsx`.
 
+## Deel A — Een zoekopdracht markeren voor de analyse
+
+Met **Mark this search for the analysis** bewaart een analist de toegepaste zoekopdracht van de small-variant- of de SV-pagina bij de analyse, onder een naam (REQ-TRACE-032; beslissing van de eigenaar van 2026-12-23). CoGA markeert niets uit zichzelf, en een ondertekening vraagt er nooit naar. Wie de familie mag reviewen, markeert en verwijdert; de anderen zien de lijst.
+
+- **De server zoekt zelf.** `POST /api/families/{id}/small-variants/marked-searches` en `POST /api/families/{id}/structural-variants/marked-searches` nemen de querystring van de lijst en een naam. De server leest de filters met dezelfde dependency als de lijst, voert de zoekopdracht uit en telt: exact, *more than* als de telling haar grens bereikt, of *at least* als de zoekopdracht maar haar eerste kandidaten las. Een filter die geen van beide pagina's heeft, krijgt `422`.
+- **Wat ze bewaart.** De tabel `marked_searches` houdt elke filter en de volgorde bij de naam van zijn queryparameter, en wat de zoekopdracht las dat later kan wijzigen: het genpanel met zijn versie, de ClinVar-release, de CNV-kennisbank, de HPO-termen en releases van een rangschikking, de leden zonder calls en de labels van de reviewtags. Een recurrentiefilter en *Also hit by an SV* telden de families die CoGA op dat moment had.
+- **Niet tijdens een schrijfactie.** Loopt een import, upload of verwijdering, of stopte er een voordat de varianten die de zoekopdracht leest geschreven waren, dan weigert de server (409); ook als de data van de familie of wat de zoekopdracht las, wijzigde terwijl ze liep.
+- **Gewijzigd sindsdien.** Naast de telling staat het als de varianten of de stamboom van de familie na de markering wijzigden. De varianten zijn die van de hele familie: ook een import voor een andere analyse telt mee. Er wordt niets opnieuw gezocht.
+- **Eén markering per zoekopdracht.** Dezelfde filters en volgorde opnieuw markeren vervangt de vorige markering van de analyse; een analyse houdt er ten hoogste 20. Elke markering en elke verwijdering is een regel op het klinische auditspoor (hoofdstuk 11).
+
+Een gemarkeerde zoekopdracht zegt wat gezocht werd, niet welke varianten bekeken werden; elke telling zegt dat erbij. De woorden van de filters zijn die van de filterchips van de pagina, opgebouwd uit de bewaarde markering alleen. Een nieuwe filter zonder woorden laat een test falen (`markedSearchExamples.json`, gelezen door `test_marked_searches.py` en `markedSearches.test.ts`). De NIPT-, PGT-, repeat-, Paraphase- en mtDNA-pagina's en de Variant Explorer markeren geen zoekopdrachten.
+
+**Waar in de code:** `backend/app/services/marked_searches.py`, `backend/app/routers/families_marked_searches.py`, `backend/app/schemas/signed_record_searches.py`; `frontend/src/pages/families/markedSearches.ts` (de woorden), `MarkedSearchPanels.tsx` en `MarkedSearchEntry.tsx`.
+
 ## Veiligheid en traceerbaarheid in deel A
 
 - **Toegang aan de poort.** Elk endpoint vraagt `get_current_user` (uploads `get_current_admin_user`, het beheer van de eigen tags `get_current_superuser`) en doorloopt het toegangscheckpoint van de familie.
@@ -720,6 +734,7 @@ Elke vraag loopt via het toegangscheckpoint van de familie, zoals de andere endp
 | `backend/app/services/nipt_service.py` · `nipt_analysis.py` · `nipt_triage.py` | Monogene NIPT |
 | `backend/app/services/haplotype_lineage_service.py` · `phased_marker_service.py` | PGT: kleuring en ruwe markers |
 | `frontend/src/pages/families/FamilySmallVariantsPage.tsx` · `smallVariantSearch.ts` | Small-variantpagina en zoektoestand |
+| `backend/app/services/marked_searches.py` · `frontend/src/pages/families/markedSearches.ts` | De gemarkeerde zoekopdrachten van een analyse, en hun woorden |
 | `frontend/src/pages/families/VariantFilterAccordion.tsx` | De filtercategorieën onder *Advanced filters*, op de small-variant-, SV- en NIPT-pagina |
 | `frontend/src/pages/families/FamilyStructuralVariantsPage.tsx` | SV-pagina |
 | `backend/app/services/segment_calls.py` | De gain- en loss-calls uit de segmenten van WisecondorX en QDNAseq |

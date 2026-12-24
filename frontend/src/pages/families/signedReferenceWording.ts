@@ -6,6 +6,7 @@ import type {
   SnapshotAppliedGenePanel,
   SnapshotClinicalCnvRelease,
   SnapshotClinvarRelease,
+  SnapshotGenePanel,
   SnapshotGeneReference,
   SnapshotParaphaseCatalogue,
   SnapshotRepeatCatalogue,
@@ -41,8 +42,10 @@ export const describeModuleVersions = (
   return versioned.length ? versioned.map(describeModuleVersion).join(' · ') : null;
 };
 
-/** A panel version the analysis applied, and the release it was read from. */
-export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {
+/** A panel version, the release it was read from and, of one the analysis applied, when it first did. */
+export const describeGenePanel = (
+  panel: SnapshotGenePanel & Partial<Pick<SnapshotAppliedGenePanel, 'first_applied_at' | 'first_applied_by'>>,
+): string => {
   const head = `${panel.name ?? panel.panel_id}, version ${panel.version}, ${panel.gene_count} gene${
     panel.gene_count === 1 ? '' : 's'
   }`;

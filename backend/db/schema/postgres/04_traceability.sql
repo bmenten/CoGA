@@ -561,6 +561,31 @@ CREATE INDEX idx_signout_submissions_submitted_by_id
     ON signout_submissions (submitted_by_id) WHERE (submitted_by_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
+-- marked_searches — the searches an analyst marked for an analysis
+-- ---------------------------------------------------------------------------
+-- One row per search of the small-variant or the structural-variant page marked for one of the
+-- family's analyses (analysis '' for a family that holds none): what the server's own search read
+-- and found at that moment (services/marked_searches.py, schemas/signed_record_searches.py), and
+-- the state of the family's variants and pedigree then, which says whether they changed since. A
+-- working table: marking the same search again replaces its row, and an analyst may remove one.
+-- Each marking and removal is a clinical_audit_events row; a sign-out freezes the rows of its
+-- analysis into the signed record.
+CREATE TABLE marked_searches (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    family_id        UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    analysis         TEXT NOT NULL,
+    kind             TEXT NOT NULL CHECK (kind IN ('small_variants', 'structural_variants')),
+    name             TEXT NOT NULL,
+    search           JSONB NOT NULL,        -- the filters, what it read and what it returned
+    variants_version TEXT NOT NULL,         -- the data version of the family's variants it read
+    structure_hash   TEXT NOT NULL,         -- the family's pedigree it read
+    marked_by        TEXT NOT NULL,         -- denormalised actor identity (survives account removal)
+    marked_at        TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX idx_marked_searches_family_id ON marked_searches (family_id, analysis);
+
+-- ---------------------------------------------------------------------------
 -- integrity_anchors — external SIGNED CHAIN-HEAD ANCHOR
 -- ---------------------------------------------------------------------------
 -- The per-family hash chains (clinical_audit_events/report_signouts/
@@ -806,13 +831,14 @@ CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene
 -- (family_package_deliveries, and the deliveries they name, whose source_change says what changed
 -- in a folder since its import), its repeat and Paraphase calls, its coverage files
 -- (sample_interval_track_sources), the four review tables (tags, notes, pair reviews and ACMG
--- included), the clinical audit trail (panel use) and the pedigree's structure versions. Every
--- insert, update and delete of those rows adds one row per family and transaction here, by the
--- statement-level triggers below, so no writer can leave it out and a deleted review moves it as
--- an edited one does. The family's revision is the count of its rows (family_record_revision.py): every
--- transaction that changes the family's record adds one, which shows when it commits, whichever
--- commits first, and rows are removed only with the family, so the count never returns to an
--- earlier value. One row per transaction, not per statement: an import's many statements add one.
+-- included), its marked searches, the clinical audit trail (panel use) and the pedigree's structure
+-- versions. Every insert, update and delete of those rows adds one row per family and transaction
+-- here, by the statement-level triggers below, so no writer can leave it out and a deleted review
+-- moves it as an edited one does. The family's revision is the count of its rows
+-- (family_record_revision.py): every transaction that changes the family's record adds one, which
+-- shows when it commits, whichever commits first, and rows are removed only with the family, so the
+-- count never returns to an earlier value. One row per transaction, not per statement: an import's
+-- many statements add one.
 -- No foreign key: the triggers take no lock on families (an import holds its row FOR UPDATE while
 -- other writers add calls or reviews), and they skip a family that is being deleted, whose rows
 -- the families trigger removes. Not a traceability record: a cache of results kept under it reads
@@ -947,6 +973,10 @@ CREATE TRIGGER paraphase_reviews_record_change_insert AFTER INSERT ON paraphase_
 CREATE TRIGGER paraphase_reviews_record_change_update_new AFTER UPDATE ON paraphase_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER paraphase_reviews_record_change_update_old AFTER UPDATE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER paraphase_reviews_record_change_delete AFTER DELETE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER marked_searches_record_change_insert AFTER INSERT ON marked_searches REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER marked_searches_record_change_update_new AFTER UPDATE ON marked_searches REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER marked_searches_record_change_update_old AFTER UPDATE ON marked_searches REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER marked_searches_record_change_delete AFTER DELETE ON marked_searches REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER cnipt_target_assessments_record_change_insert AFTER INSERT ON cnipt_target_assessments REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER cnipt_target_assessments_record_change_update_new AFTER UPDATE ON cnipt_target_assessments REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER cnipt_target_assessments_record_change_update_old AFTER UPDATE ON cnipt_target_assessments REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

@@ -51,9 +51,9 @@ describe('membersWithoutCallsNote', () => {
     expect(note).toEqual({
       tone: 'warning',
       text:
-        'MOTHER (mother) and SIB1 (sibling) have no calls in the callsets this list reads: the inheritance ' +
+        'MOTHER (mother) and SIB1 (sibling) have no calls in the callsets this search reads: the inheritance ' +
         'filter reads their missing calls as reference, so it cannot leave out variants they carry. ' +
-        'PROBAND2 (proband) has no calls in the callsets this list reads: the inheritance filter asks every ' +
+        'PROBAND2 (proband) has no calls in the callsets this search reads: the inheritance filter asks every ' +
         'affected person for an ALT call in one of their samples, so it keeps no variant. EXTRA has no calls ' +
         'either; the filter does not read them: their status is unknown, or another sample of the same person ' +
         'holds calls.',

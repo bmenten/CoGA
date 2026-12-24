@@ -2996,6 +2996,32 @@ export interface ManualPedMemberCreate {
 }
 
 /**
+ * The name a search is marked by, one line of text. The search itself is the request's query,
+ * read as the list reads it.
+ */
+export interface MarkedSearchCreate {
+  name: string;
+}
+
+/** A marked search as the report and the variant pages list it. */
+export interface MarkedSearchOut {
+  filters: SnapshotSearchParameter[];
+  inputs: SnapshotSearchInputs;
+  variants: number;
+  count: "exact" | "more_than" | "at_least";
+  candidate_limit: number | null;
+  genes: number | null;
+  known_cnvs_unavailable: boolean;
+  kind: "small_variants" | "structural_variants";
+  name: string;
+  marked_by: string;
+  marked_at: string;
+  variants_changed: boolean;
+  pedigree_changed: boolean;
+  id: string;
+}
+
+/**
  * A member of the analysis a family's small-variant list reads whose sample holds no call
  * in the callsets the list reads (``family_members_without_calls``): a proband-only long-read
  * callset whose package lists the parents. An inheritance filter reads a call it does not find
@@ -5280,6 +5306,7 @@ export interface ReportSnapshot {
   clinical_question: Unavailable | SnapshotClinicalQuestion;
   variant_descriptions: Unavailable | SnapshotVariantDescriptions;
   unreported_pathogenic: Unavailable | SnapshotUnreportedPathogenic;
+  marked_searches: Unavailable | SnapshotMarkedSearches;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
   repeat_expansions: Unavailable | SnapshotRepeatExpansions;
@@ -6166,6 +6193,23 @@ export interface SnapshotGeneCoverageSample {
   not_assessed: string[];
 }
 
+/**
+ * What identifies a panel version and the release it was read from
+ * (``panel_use_audit.panel_identity``).
+ */
+export interface SnapshotGenePanel {
+  panel_id: string;
+  name: string | null;
+  version: number;
+  source: string | null;
+  gene_count: number;
+  external_id: string | null;
+  external_version: string | null;
+  external_version_created: string | null;
+  confidence_levels: string[] | null;
+  source_updated_at: string | null;
+}
+
 export interface SnapshotGenePanels {
   applied: SnapshotAppliedGenePanel[];
 }
@@ -6261,6 +6305,31 @@ export interface SnapshotKnownCnvRegion {
   hi_score: number | null;
   ts_score: number | null;
   covered: number;
+}
+
+/**
+ * A search marked for the analysis, by whom and when, and whether the family's variants or its
+ * pedigree changed between then and the reading. The counts stay those of the marking.
+ */
+export interface SnapshotMarkedSearch {
+  filters: SnapshotSearchParameter[];
+  inputs: SnapshotSearchInputs;
+  variants: number;
+  count: "exact" | "more_than" | "at_least";
+  candidate_limit: number | null;
+  genes: number | null;
+  known_cnvs_unavailable: boolean;
+  kind: "small_variants" | "structural_variants";
+  name: string;
+  marked_by: string;
+  marked_at: string;
+  variants_changed: boolean;
+  pedigree_changed: boolean;
+}
+
+/** The searches marked for the analysis, the first marked first; none is its own statement. */
+export interface SnapshotMarkedSearches {
+  searches: SnapshotMarkedSearch[];
 }
 
 /** A member whose sample the analysis read, as the family held it at sign-out. */
@@ -7061,6 +7130,42 @@ export interface SnapshotSampleQc {
   contamination: SnapshotContaminationEstimate[];
   autosomal_sites: number;
   notes: string[];
+}
+
+/** What the search read beside the family's variants; null or empty for what it did not read. */
+export interface SnapshotSearchInputs {
+  assembly: string;
+  panel: SnapshotGenePanel | null;
+  clinvar_release: string | null;
+  clinical_cnvs: SnapshotClinicalCnvRelease | null;
+  phenotype: SnapshotSearchPhenotype | null;
+  same_person: string[][];
+  without_calls: MemberWithoutCallsOut[];
+  tag_labels: Record<string, string>;
+}
+
+/**
+ * One filter as the search read it. A list of genes or of intervals holds an entry each, so
+ * ``gene`` is the gene list the search was limited to.
+ */
+export interface SnapshotSearchParameter {
+  name: "chr" | "start" | "end" | "gene" | "inheritance" | "type" | "source" | "sample_filter" | "panel_id" | "classification" | "review_tag" | "exclude_review_tag" | "has_notes" | "prioritize" | "rank_by" | "sort" | "order" | "intervals" | "expanded_carrier_screening" | "require_sv_second_hit" | "ps" | "transcript" | "impact" | "effect" | "clinvar" | "exclude_clinvar" | "clinvar_pathogenic_override" | "exclude_gene" | "exclude_intervals" | "rsid" | "hgvsc" | "hgvsp" | "canonical_only" | "mane_only" | "lof_only" | "max_gnomad_af" | "max_gnomad_exomes_af" | "max_gnomad_genomes_af" | "max_gnomad_popmax_af" | "max_topmed_af" | "max_gnomad_ac" | "max_gnomad_hom_count" | "max_gnomad_hemi_count" | "max_callset_families" | "min_cadd" | "min_revel" | "min_spliceai" | "keep_spliceai" | "sift" | "polyphen" | "pass_only" | "length" | "min_length" | "remote_chr" | "remote_start" | "exonic_only" | "phenotype" | "hpo" | "moi" | "gencc_support" | "region_flag" | "max_control_af" | "max_population_af" | "min_pli" | "max_other_families" | "keep_known_cnvs";
+  values: string[];
+}
+
+/**
+ * What a ranking by the phenotype read: the HPO terms present in the affected members (in any
+ * member where none is affected) and the releases it matched them with.
+ */
+export interface SnapshotSearchPhenotype {
+  terms: SnapshotSearchTerm[];
+  hpo_release: string | null;
+  monarch_release: string | null;
+}
+
+export interface SnapshotSearchTerm {
+  hpo_id: string;
+  label: string | null;
 }
 
 /**

@@ -10,14 +10,17 @@
 import { personOfSamples, type PedigreeRelationshipLike } from '../../lib/acmg';
 import type { ApiFamilyMember } from '../../lib/apiTypes';
 
-export type FilterPerson = {
+/** What a person is read from: a member's sample and clinical status. */
+export type PersonMember = Pick<ApiFamilyMember, 'sample_id' | 'affected' | 'clinical_status'>;
+
+export type FilterPerson<M extends PersonMember = ApiFamilyMember> = {
   /**
    * The member whose status, role and sex the person's genotypes are read from: its first member
    * with a clinical status (the statuses of one person's samples agree), else its first.
    */
-  standIn: ApiFamilyMember;
+  standIn: M;
   /** Every member of the person, in the order of the family's members. */
-  members: ApiFamilyMember[];
+  members: M[];
 };
 
 /** Where a person's genotypes go: on `sample`, as a filter of the person when `person`. */
@@ -29,12 +32,12 @@ export type PersonPlacement<T> = {
 };
 
 /** The family's people, each in the order of its first member. */
-export const filterPeople = (
-  members: readonly ApiFamilyMember[],
+export const filterPeople = <M extends PersonMember>(
+  members: readonly M[],
   relationships?: readonly PedigreeRelationshipLike[] | null,
-): FilterPerson[] => {
+): FilterPerson<M>[] => {
   const personOf = personOfSamples(relationships);
-  const people = new Map<string, ApiFamilyMember[]>();
+  const people = new Map<string, M[]>();
   members.forEach((member) => {
     const key = personOf[member.sample_id] ?? member.sample_id;
     people.set(key, [...(people.get(key) ?? []), member]);
@@ -46,11 +49,14 @@ export const filterPeople = (
 };
 
 /** The person `sample` is a sample of. */
-export const personOf = (people: readonly FilterPerson[], sample: string): FilterPerson | undefined =>
+export const personOf = <M extends PersonMember>(
+  people: readonly FilterPerson<M>[],
+  sample: string,
+): FilterPerson<M> | undefined =>
   people.find((person) => person.members.some((member) => member.sample_id === sample));
 
 /** The samples of `sample`'s person: `sample` alone when it is a person of its own. */
-export const personSamples = (people: readonly FilterPerson[], sample: string): string[] =>
+export const personSamples = <M extends PersonMember>(people: readonly FilterPerson<M>[], sample: string): string[] =>
   personOf(people, sample)?.members.map((member) => member.sample_id) ?? [sample];
 
 /** What the Inheritance section says of the people sampled more than once; null when none is. */

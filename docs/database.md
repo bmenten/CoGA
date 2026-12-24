@@ -994,6 +994,7 @@ erDiagram
     report_signouts }o..o{ integrity_anchors : "heads"
     families ||--o{ signout_submissions : "family_id (cascade)"
     users |o--o{ signout_submissions : "submitted_by_id (set null)"
+    families ||--o{ marked_searches : "family_id (cascade)"
     family_structure_versions }o..o{ integrity_anchors : "heads"
     integrity_anchors |o..o| integrity_anchors : "prev_anchor_hash"
 
@@ -1028,6 +1029,14 @@ erDiagram
         uuid submitted_by_id FK
         timestamptz submitted_at
         timestamptz returned_at "null while it waits"
+    }
+    marked_searches {
+        uuid id PK
+        uuid family_id FK
+        text analysis "empty: the family holds none"
+        text kind "small_variants or structural_variants"
+        jsonb search "filters, what it read, counts"
+        timestamptz marked_at
     }
     report_signouts {
         uuid id PK
@@ -1067,6 +1076,7 @@ erDiagram
 | `clinical_audit_events` | **append-only**, hash-chained log of clinical actions: classification, tags, notes, phenotype changes, compound-het pair reviews, pedigree changes, each change of a family's indications (`family_indications_set`), each save that changes a family's status, assignee or reviewer (`family_case_set`), an admin's replacement of the annotation manifest (`annotation_manifest`), a family's deletion (its last event), the first search of a family that applies each gene-panel version (`panel_applied`), each change of an analysis's diagnostic gene panel (`diagnostic_panel_set`) and sign-out, with before and after; one chain per family, and chains of their own for the NIPT artifact list (`system:nipt-artifacts`), the repeat loci's counting-unit record (`system:repeat-loci`), the deliveries of the watched import folders (`system:import-inbox`, by `system:import-watcher`), the ClinVar releases made current (`system:clinvar-releases`) and the event-log months removed after their export (`system:event-log-retention`) |
 | `report_signouts` | **append-only**, hash-chained signed reports: each sign-out is a new version with a content hash and the frozen snapshot (the JSON of `schemas/signed_record.py`'s `ReportSnapshot`, the record's one definition), which names the analysis it closes (`snapshot.analysis_type`, null for a family that holds none: each of a family's analyses is signed out on its own, in the family's one series of versions); its report code is made from the family identifier, the version and the content hash, so no column holds it ([clinical-traceability.md](clinical-traceability.md#the-report-code)). Versions are numbered per family identifier, on across every family made under it, and unique per identifier (`uq_report_signouts_family_identifier_version`); `idx_report_signouts_family_analysis` finds the latest version of each analysis of a family, for the family catalogue |
 | `signout_submissions` | the sign-out queue: one row per analysis handed over for sign-out (`analysis`: its key, empty for a family that holds none), with who submitted it and when, what its sign-out would have to acknowledge at that moment (`concerns`), and, when it was sent back, by whom, when and why. Submitting again replaces the row; the sign-out of the analysis removes it. It is a work list, not a record: each submission and return is a clinical audit event (`signout_submitted`, `signout_returned`), and whether the analysis changed since is read from that trail |
+| `marked_searches` | the searches analysts marked for an analysis of a family (`analysis`: its key, empty for a family that holds none; REQ-TRACE-032): one row per search of the small-variant or the SV page (`kind`), with the name it was given, its filters and order, what it read that can change (the gene panel's version, the ClinVar and CNV knowledgebase releases, the phenotype) and what it returned (`search`: the JSON of `schemas/signed_record_searches.py`'s `MarkedSearchContent`), the data version of the family's variants and the hash of its pedigree then (`variants_version`, `structure_hash`: whether they changed since), and who marked it and when. At most 20 per analysis. It is a work list, not a record: marking the same search again replaces its row, an analyst may remove one, each is a clinical audit event (`search_marked`, `marked_search_removed`), and a sign-out freezes the rows of its analysis. Deleting the family deletes them |
 | `integrity_anchors` | **append-only**, signed snapshots of every hash chain's head |
 
 **The family record's revision.** The signed record (`build_report_snapshot`) reads Postgres
@@ -1078,7 +1088,7 @@ import marks, QC profile), `family_projects`, `family_members`, `family_indicati
 `repeat_expansions`, `sample_paraphase_results`, `sample_gene_depths`, `sample_interval_track_sources` (the coverage
 files), the four review tables (`small_variant_reviews` with its tags, notes, pair reviews and
 ACMG, `structural_variant_reviews`, `repeat_expansion_reviews`, `paraphase_reviews`), the
-conventional NIPT's assessments (`cnipt_target_assessments`) and
+searches marked for its analyses (`marked_searches`), the conventional NIPT's assessments (`cnipt_target_assessments`) and
 `clinical_audit_events` (the gene panels applied) and `family_structure_versions` (the
 pedigree). On each of these tables four statement-level
 `AFTER` triggers (`<table>_record_change_insert`, `…_update_new`, `…_update_old`, `…_delete`;

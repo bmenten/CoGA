@@ -1037,6 +1037,86 @@ SNAPSHOT_BODY: dict[str, Any] = {
         ],
         "one_partner_only": 0,
     },
+    "marked_searches": {
+        "searches": [
+            {
+                "kind": "small_variants",
+                "name": "Epilepsy panel, ranked",
+                "marked_by": "analyst",
+                "marked_at": "2026-11-19T11:00:00+00:00",
+                "variants_changed": True,
+                "pedigree_changed": False,
+                "filters": [
+                    {"name": "panel_id", "values": ["panel-1"]},
+                    {"name": "review_tag", "values": ["to_check"]},
+                    {"name": "prioritize", "values": ["true"]},
+                ],
+                "inputs": {
+                    "assembly": "GRCh38",
+                    "panel": {
+                        "panel_id": "panel-1",
+                        "name": "BeGECS v3",
+                        "version": 2,
+                        "source": "panelapp",
+                        "gene_count": 1400,
+                        "external_id": "1234",
+                        "external_version": "3.1",
+                        "external_version_created": "2026-01-10",
+                        "confidence_levels": ["3"],
+                        "source_updated_at": "2026-01-10T00:00:00+00:00",
+                    },
+                    "clinvar_release": "2026-11-01",
+                    "clinical_cnvs": None,
+                    "phenotype": {
+                        "terms": [{"hpo_id": "HP:0001250", "label": "Seizure"}],
+                        "hpo_release": "2026-09-01",
+                        "monarch_release": "2026-10",
+                    },
+                    "same_person": [["PROBAND", "PROBAND_LR"]],
+                    "without_calls": [
+                        {"sample_id": "FATHER1", "role": "father", "inheritance_reading": "unaffected"}
+                    ],
+                    "tag_labels": {"to_check": "To check"},
+                },
+                "variants": 5000,
+                "count": "at_least",
+                "candidate_limit": 5000,
+                "genes": 812,
+                "known_cnvs_unavailable": False,
+            },
+            {
+                "kind": "structural_variants",
+                "name": "Rare CNVs",
+                "marked_by": "analyst",
+                "marked_at": "2026-11-19T11:05:00+00:00",
+                "variants_changed": False,
+                "pedigree_changed": False,
+                "filters": [{"name": "keep_known_cnvs", "values": ["true"]}],
+                "inputs": {
+                    "assembly": "GRCh38",
+                    "panel": None,
+                    "clinvar_release": None,
+                    "clinical_cnvs": {
+                        "source": "clingen",
+                        "release": "2026-09-01",
+                        "release_date": "2026-09-01",
+                        "source_url": "https://example.org/clingen",
+                        "loaded_at": "2026-10-01T00:00:00+00:00",
+                        "records": 1234,
+                    },
+                    "phenotype": None,
+                    "same_person": [],
+                    "without_calls": [],
+                    "tag_labels": {},
+                },
+                "variants": 12,
+                "count": "exact",
+                "candidate_limit": None,
+                "genes": 9,
+                "known_cnvs_unavailable": False,
+            },
+        ]
+    },
     "gene_panels": {
         "applied": [
             {
@@ -1497,6 +1577,7 @@ def record_sections() -> dict[str, Any]:
         "clinical_question": {"phenotypes": [], "indications": []},
         "variant_descriptions": {"small": [], "structural": []},
         "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
+        "marked_searches": {"searches": []},
         "gene_panels": {"applied": []},
         "reference_data": {
             "gene_reference": {"genes": [], "sources": [], "not_in_reference": []},
@@ -1660,6 +1741,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "reported_variants": [],
             "reported_structural_variants": [],
             "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
+            "marked_searches": {"searches": []},
             "pgt_analysis": None,
             "nipt": None,
             "cnipt": None,

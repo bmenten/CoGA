@@ -4,6 +4,7 @@ import FamilyStructuralVariantsPage from '../FamilyStructuralVariantsPage';
 import api from '../../../lib/api';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { findAssemblyScopeBanner, offScopeProject } from '../../../test/familyPageBanners';
+import { listedSearch } from '../../../test/markedSearch';
 import { held, settle } from '../../../test/settle';
 import { factText } from '../../../test/factText';
 
@@ -390,6 +391,28 @@ describe('FamilyStructuralVariantsPage', () => {
     } finally {
       get.mockImplementation(workingGet);
     }
+  });
+
+  it('marks the search the list was read with, and no other by itself', async () => {
+    const [get, post] = [api.get as unknown as Mock, api.post as unknown as Mock];
+    post.mockClear();
+    renderPage('/families/F1/structural-variants?type=DEL&prioritize=false&sort=length&order=desc');
+    const mark = await screen.findByRole('button', { name: 'Mark this search for the analysis' });
+    await waitFor(() => expect(screen.getByText(factText(/Showing 1/))).toBeInTheDocument());
+    expect(post).not.toHaveBeenCalled();
+
+    post.mockResolvedValueOnce({ data: listedSearch({ kind: 'structural_variants', name: 'Deletions', genes: null }) });
+    fireEvent.click(mark);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name of the marked search' }), { target: { value: 'Deletions' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark' }));
+
+    expect(await screen.findByText('Marked “Deletions”: 132 variants.')).toBeInTheDocument();
+    const listed = String(get.mock.calls.findLast(([url]) => String(url).includes('type=DEL'))?.[0]);
+    expect(post).toHaveBeenCalledWith(
+      listed.replace('/structural-variants?', '/structural-variants/marked-searches?'),
+      { name: 'Deletions' },
+    );
+    expect(listed).toContain('sort=length&order=desc');
   });
 
   it("saves the review dialog without a small variant's ACMG or compound-het fields", async () => {

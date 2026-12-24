@@ -710,6 +710,7 @@ const SIGNED_SNAPSHOT = {
     drifted_count: 0
   },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
+  marked_searches: { searches: [] },
   variant_descriptions: {
     small: [
       {
@@ -1817,6 +1818,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     drifted_count: 0
   },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
+  marked_searches: { searches: [] },
   variant_descriptions: {
     small: [
       {

@@ -119,7 +119,7 @@ export const createEmptySmallFilters = (): SmallFilterState => ({
   max_unexplained_recurrence: '',
 });
 export const buildDefaultSampleFilters = (
-  members: FamilyMember[],
+  members: Pick<FamilyMember, 'sample_id'>[],
 ): Record<string, SmallVariantSampleFilter> =>
   Object.fromEntries(members.map((member) => [member.sample_id, cloneSingleSampleFilter()]));
 export const cloneSampleFilters = (filters: Record<string, SmallVariantSampleFilter>) =>

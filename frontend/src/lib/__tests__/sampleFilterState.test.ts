@@ -80,14 +80,16 @@ describe('comma-separated filter values', () => {
 });
 
 describe('describeGenotypeSelection', () => {
-  const groups = { hom: ['1/1'], het: ['0/1', '1/0'], ref: ['0/0'] };
-
-  it('names every group the selection fully covers', () => {
-    expect(describeGenotypeSelection(['1/1', '0/1', '1/0'], groups)).toBe('Hom / Het');
-    expect(describeGenotypeSelection(['0/0'], groups)).toBe('WT');
+  it('names each genotype by the class the backend reads it as', () => {
+    expect(describeGenotypeSelection(['0/1', '1/0', '0|1', '1|0', '1/1', '1|1'])).toBe('Hom / Het');
+    expect(describeGenotypeSelection(['0/0', '0|0', './.', 'absent'])).toBe('WT');
+    // Of a link: one genotype of a class keeps every call of it.
+    expect(describeGenotypeSelection(['0/1'])).toBe('Het');
+    expect(describeGenotypeSelection(['0/1', './.'])).toBe('Het / No call');
   });
 
-  it('says so when no group is fully covered', () => {
-    expect(describeGenotypeSelection(['0/1'], groups)).toBe('No genotype');
+  it('says that a selection of no genotype keeps any', () => {
+    expect(describeGenotypeSelection([])).toBe('Any genotype');
+    expect(describeGenotypeSelection(['absent'])).toBe('Any genotype');
   });
 });
