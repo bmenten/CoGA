@@ -6,7 +6,9 @@ A finding is listed for one or more of these reasons:
 * ``no_review``: a repeat locus or Paraphase region with an abnormal call, or a locked
   diagnostic candidate of a monogenic NIPT, that nobody reviewed: no classification, tag or
   note. Of the mother's own alleles, listed as candidates whatever the probability that the
-  fetus inherited them, only those ClinVar calls pathogenic count here. Also a conventional NIPT's
+  fetus inherited them, only those ClinVar calls pathogenic count here. Also a small variant that
+  puts a carrier screen's couple at risk by its ClinVar class alone (an SV does so only by the
+  class of its review). Also a conventional NIPT's
   target that is not low risk and that nobody assessed: high risk, inconclusive, or without a
   result in a plasma that has one (a plasma without any result gates the sign-out as a quality
   concern: ``signed_record_cnipt.cnipt_signout_concerns``). Segmental CNVs below the limit of
@@ -32,6 +34,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any, get_args
 
+from ..schemas.couple_screen import CoupleScreenOut
 from ..schemas.signed_record import Unavailable
 from ..schemas.signed_record_findings import (
     SnapshotParaphase,
@@ -132,6 +135,21 @@ def _abnormal_paraphase(section: SnapshotParaphase, reviewed: set[str]) -> Itera
             yield _finding("paraphase", gene.gene, ["no_review"], gene=gene.region or gene.gene, samples=samples)
 
 
+def _unreviewed_at_risk(couple: CoupleScreenOut, reviewed: set[str]) -> Iterator[SnapshotUnreviewedFinding]:
+    """The small variants that put the couple at risk and nobody reviewed, each once whichever partners
+    carry it. Its repeats and Paraphase results are listed as every family's are."""
+    genes = {
+        finding.key: gene.gene
+        for gene in couple.at_risk
+        for partner in gene.partners
+        for finding in partner.findings
+        if finding.kind == "small_variant" and finding.weight == "known"
+    }
+    for variant_id, gene in genes.items():
+        if variant_id not in reviewed:
+            yield _finding("small_variant", variant_id, ["no_review"], gene=gene)
+
+
 def _unassessed_candidates(section: SnapshotNipt, reviewed: set[str]) -> Iterator[SnapshotUnreviewedFinding]:
     """The locked diagnostic candidates (REQ-NIPT-020) nobody reviewed, each once however many
     views list it."""
@@ -200,9 +218,11 @@ def _all_unfinished(reviews: SignoutReviews, sections: RecordSections) -> Iterat
             yield _finding("paraphase", None, ["unreadable"])
         else:
             yield from _abnormal_paraphase(sections.paraphase, _reviewed_findings(regions))
+    reviewed_small = {row["variant_id"] for row in reviews.small if _review_document_has_any_content(row)}
+    if isinstance(sections.carrier_couple, CoupleScreenOut):
+        yield from _unreviewed_at_risk(sections.carrier_couple, reviewed_small)
     if isinstance(sections.nipt, SnapshotNipt):
-        reviewed = {row["variant_id"] for row in reviews.small if _review_document_has_any_content(row)}
-        yield from _unassessed_candidates(sections.nipt, reviewed)
+        yield from _unassessed_candidates(sections.nipt, reviewed_small)
     if isinstance(sections.cnipt, SnapshotCnipt):
         yield from _unassessed_targets(sections.cnipt)
 

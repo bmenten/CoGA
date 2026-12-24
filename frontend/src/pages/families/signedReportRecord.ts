@@ -21,6 +21,7 @@ import {
 import type { ApiRepeatInheritanceReading, QcStatus } from '../../lib/apiTypes';
 import type { FamilyPurpose } from '../../lib/familyPurpose';
 import type {
+  CoupleScreenOut,
   PgtAnalysisOut,
   ReportSnapshot,
   SnapshotAmendment,
@@ -80,7 +81,7 @@ import {
 export type SignedRecordSection<T> = { state: 'unavailable'; reason: string } | { state: 'recorded'; value: T };
 
 /**
- * A section of one application (the PGT embryo calls, the NIPT results): `absent` from the record
+ * A section of one application (the carrier couple, the PGT embryo calls, the NIPT results): `absent` from the record
  * of a family of any other application, which holds it as null.
  */
 export type SignedApplicationSection<T> = SignedRecordSection<T> | { state: 'absent' };
@@ -385,6 +386,8 @@ export interface SignedReport {
   clinicalQuestion: SignedRecordSection<SnapshotClinicalQuestion>;
   /** The delivered package and its corrections at intake. */
   packageIntake: SignedRecordSection<SnapshotPackageIntake>;
+  /** What the partners of a carrier screen carry together; `absent` from a record of any other family. */
+  carrierCouple: SignedApplicationSection<CoupleScreenOut>;
   /** A PGT family's embryo calls at each indication; `absent` from a record of any other family. */
   pgtAnalysis: SignedApplicationSection<PgtAnalysisOut>;
   /** The signer confirmed the indications the PGT embryo calls were made for as exactly those of
@@ -447,6 +450,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   members: recordSection(snapshot.members),
   clinicalQuestion: recordSection(snapshot.clinical_question),
   packageIntake: recordSection(snapshot.package_intake),
+  carrierCouple: applicationSection(snapshot.carrier_couple),
   pgtAnalysis: applicationSection(snapshot.pgt_analysis),
   indicationsConfirmed: snapshot.indications_confirmed,
   nipt: applicationSection(snapshot.nipt),

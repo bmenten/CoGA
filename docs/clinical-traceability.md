@@ -676,8 +676,8 @@ around, and the chain verification names it). The detail endpoint serves the sna
 that model, and the frontend reads it through the TypeScript types generated from it
 (`scripts/generate-api-types.py`, `frontend/src/lib/apiSchema.generated.ts`). Every key is
 present in every record: a section
-only one application's families hold (`pgt_analysis`, `nipt`, `cnipt`) is null in every other
-record, and a section that could not be read is the fixed sentence frozen in its place
+only one application's families hold (`carrier_couple`, `pgt_analysis`, `nipt`, `cnipt`) is null in
+every other record, and a section that could not be read is the fixed sentence frozen in its place
 (`{"unavailable": …}`).
 
 **The reviews are read once.** A sign-out reads the reviews it freezes once, before the
@@ -783,6 +783,10 @@ check, read it.
 that cannot be read is frozen as `{"unavailable": <a fixed sentence>}`, never as an empty section,
 and named in `not_captured` (a part of `reference_data` on its own). The error's own text, which
 may quote what it read, is not frozen.
+
+The record is the same for every reader. No section reads a review of another family, or of this family's
+other analyses (`report_signout_service._report_snapshot`), because one reader may open it and another not.
+What a page shows only for the class of such a review, the record does not hold.
 
 **`members`** (REQ-TRACE-007; `signed_record_sections.analysis_members`). Each member whose sample
 the analysis read (not a member only another analysis's package lists,
@@ -1001,6 +1005,25 @@ from (`mitochondrial_analysis.family_mtdna_analysis`):
 
 A family without mtDNA data holds the section without a sample, so mtDNA loaded after the sign-out
 reads as a change. It is not a gate: a failed mtDNA QC does not hold the sign-out.
+
+**`carrier_couple`** (REQ-CARR-005; a carrier screen only: `expanded_carrier_screening`, or a family
+without an analysis whose Sample QC reads it as a couple; `services/couple_screen.py`,
+`couple_screen_record`). What the two partners carry together, as the *Carrier couple* page shows it:
+
+- the panel read by (`panel`: its name, version and number of genes) and the fixed criteria
+  (`criteria`, whole sentences with every limit), so the record says by what rule it was read;
+- the partners, each with their samples and recorded sex;
+- what was not loaded, not called or not covered in each partner (`not_read`);
+- the genes that put the couple's children at risk (`at_risk`), those to assess (`to_assess`) and those
+  with a finding in a gene that is not on the panel (`unmatched`). Each gene states its reason and, per
+  partner, the findings (kind, key, name, genotype, weight with its reason, the place of a variant or an SV, and the number
+  of other families in CoGA with it) and what was not read of the gene;
+- the genes a review of class 1 or 2, or *Exclude*, left out (`set_aside`).
+
+A sign-out of one analysis reads the data, reviews and coverage limits of that analysis, as the rest of
+its record does. A couple the page refuses (the panel is not in CoGA, or there are no two known partners)
+holds the page's sentence as unavailable. The number of other families with an SV is frozen and not
+compared since signing: any import can move it, and no limit reads it.
 
 **`pgt_analysis`** (REQ-PGT-005; the owner's decisions of 2026-10-14 and 2026-12-17). The PGT
 analysis at each of the family's indications, the object the family page reads its embryo calls from
@@ -1344,6 +1367,7 @@ A sign-out of analysis X freezes and checks:
 | `gene_coverage` | over the genes of those panels, the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `mitochondrial` | the chrM calls, the depth and the chrM structural variants of X's sources, of X's members, judged by the limits of X's profile |
+| `carrier_couple` | for a carrier screen, the couple read from X's own callsets, calls and reviews |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
 | `sample_qc` | the QC of X's own application (the conventional NIPT runs no check), of X's members (not a member only another analysis's package lists), on genotypes from a callset of X's own: of several of one kind, the one with calls for the most of them |
 | `sequencing_qc` | the sequencing QC X's own import recorded, and that of a package that named no analysis, each judged against its analysis's cut-offs |
@@ -1406,7 +1430,9 @@ report*, *The NIPT report*, below).
   before any row they version, and the record built is kept only if they read the same once it is
   built (`kept_computations`): a change, also one made while the record was being built, makes the
   check build it again, never answer "unchanged" from a record built before it. A version that
-  cannot be read keeps nothing. The package folders are read at every check, never kept. Only the
+  cannot be read keeps nothing. The package folders are read at every check, never kept. A carrier
+  screen's record is never kept either, so each of its checks builds it: its couple is also read on how
+  many other families have a variant, which no version covers. Only the
   check keeps records: a sign-out, and the signed record it freezes, are built whole each time.
 
 | Input the record reads | Its version | Where |
@@ -1705,7 +1731,7 @@ review is not finished, for one or more `reasons`:
 
 | Reason | The finding |
 | --- | --- |
-| `no_review` | A repeat locus or Paraphase region with an abnormal call, or a locked NIPT diagnostic candidate (REQ-NIPT-020), without a review: a classification, a tag or a note makes one. A conventional NIPT's target that is high risk, inconclusive or without a result, without an assessment (REQ-CNIPT-012) |
+| `no_review` | A repeat locus or Paraphase region with an abnormal call, or a locked NIPT diagnostic candidate (REQ-NIPT-020), without a review: a classification, a tag or a note makes one. In a carrier screen also a small variant that puts the couple *at risk* (`carrier_couple`) by its ClinVar class alone, once even when both partners carry it; its repeats and Paraphase results are listed as any family's are, and an SV puts a couple at risk only by the class of its review. A conventional NIPT's target that is high risk, inconclusive or without a result, without an assessment (REQ-CNIPT-012) |
 | `result_changed` | A target of a conventional NIPT whose assessment was made of another result than the one it has now |
 | `unreadable` | Repeat or Paraphase calls that could not be read (`key` null) |
 | `to_review` | A small variant, SV/CNV, repeat locus or Paraphase region still tagged *Review* |
@@ -1807,7 +1833,10 @@ outcome; the medical conclusion is made in the EPD.
     locus reviewed as *Pathogenic expansion* or a Paraphase region reviewed as *Affected* is not on
     the report, each named, or while the class 4 and 5 variants could not be read. In a carrier screen
     also a locus reviewed as *Premutation* (*FMR1*, X-linked) or a region reviewed as *Carrier*: the
-    review of a region does not say whether one partner carries it or both.
+    review of a region does not say whether one partner carries it or both;
+  - in a carrier screen, *no finding* and *uncertain*, while the record's `carrier_couple` lists a gene
+    under *At risk* (each named, the report or not), or could not be read. A gene under *To assess*
+    asks nothing here: the signed version lists it.
 - **The reason.** *Inconclusive* always takes one, an outcome that does not fit too (1 to 2,000
   characters; 422 without it). An outcome that fits takes none: the record holds no free-text
   conclusion. In a carrier screen no reason is asked for a class 4 or 5 variant that one partner only
@@ -2079,6 +2108,8 @@ results). It shows:
   read; in a carrier screen also how many are not listed;
 - *Marked searches*: each search marked for the analysis in the words of its filters, with what it
   returned, what it read and whether the family changed after it was marked; or that none was marked;
+- in a carrier screen, what the partners carry together (*Carrier couple*), in the layout of its page
+  and without links: the panel version, what was not read, the groups and the criteria;
 - in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
   indication states of a donor, the disease haplotype, and per embryo its call, the homologs it carries at the ROI as the track names
   them (P1, P2, M1, M2), its warnings, its QC at the ROI, that QC's verdict and the thresholds it was
@@ -2183,8 +2214,8 @@ The list is no part of the signed record, so it is not printed.
 - A section frozen as unavailable shows as not captured, with its reason, never as empty. A record
   the detail endpoint cannot serve as `ReportSnapshot` is not rendered at all: the page says the
   record cannot be read here and offers the download, which holds it as stored.
-- A record without `pgt_analysis`, `nipt` or `cnipt` is another application's family's: it shows no
-  PGT, NIPT or conventional NIPT section.
+- A record without `carrier_couple`, `pgt_analysis`, `nipt` or `cnipt` is another application's
+  family's: it shows no carrier couple, PGT, NIPT or conventional NIPT section.
 - A repeat or Paraphase section without a call names whose calls it holds: those of the analysis
   the record closes (*The short-read WGS had no repeat-expansion calls.*), or, for a family that
   holds no analysis, its samples'. Another analysis's calls are in that analysis's record (*One
@@ -2258,17 +2289,17 @@ report's notice ("Draft …", "Not the signed report …", "Not verified …").
 
 ### Adding a section to the signed record
 
-A new section of what the analysis looked at (as the PGT embryo calls, `pgt_analysis`, and the NIPT
-and conventional NIPT results, `nipt` and `cnipt`, are) is added in the five places below. Without
+A new section of what the analysis looked at (as the carrier couple, `carrier_couple`, the PGT embryo
+calls, `pgt_analysis`, and the NIPT and conventional NIPT results, `nipt` and `cnipt`, are) is added in the five places below. Without
 its model the sign-out refuses the record; without its reading or rendering it is missing from the
 signed view without a trace.
 
 A section only one application's families hold names that application in its `RecordSection`
-(`application="pgt"`, `application="nipt"`, `application="cnipt"`). `build_record_sections` builds
+(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`). `build_record_sections` builds
 it for those families alone, and sets it null in another family's record. The sign-out check
 compares it where the record or the family's current data holds it (one side alone is a change),
 and skips it where neither does. The signed view renders it only for a record that holds it
-(`PgtAnalysisSection`, `isNiptRecord`, `CniptResults`). A section of data that one of a family's
+(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`). A section of data that one of a family's
 analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_record_sections` is
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
 
@@ -2343,9 +2374,10 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   the choice. It does not judge whether what is on the report amounts to a finding: a report with
   uncertain variants alone is signed as *Reportable finding* without a reason. Nor does it name what was
   not covered or not searched beside *No reportable finding*: the record's gene coverage and panels
-  say that. In a carrier screen the couple rule reads the class 4 and 5 small variants and SVs alone: a
-  variant one partner carries is counted, not named, also when the other partner's change in that gene
-  is a VUS, a repeat or a Paraphase result.
+  say that. In a carrier screen `unreported_pathogenic` reads the class 4 and 5 small variants and SVs
+  alone: a variant one partner carries is counted there, not named, also when the other partner's change in
+  that gene is a VUS, a repeat or a Paraphase result. The record's `carrier_couple` reads them together
+  and lists such a gene under *At risk* or *To assess*.
 - A marked search says which filters were run and how many variants they returned, never that a
   variant was looked at, nor that the marked searches are all that was searched: an analyst marks by
   hand, and an analysis without a marked search is signed without a question.

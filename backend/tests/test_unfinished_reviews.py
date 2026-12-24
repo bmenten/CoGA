@@ -1,5 +1,6 @@
 """The findings a sign-out lists because their review is not finished (REQ-TRACE-016): an
-abnormal repeat or Paraphase call and a locked NIPT candidate nobody reviewed, a conventional
+abnormal repeat or Paraphase call, a variant that puts a couple at risk and a locked NIPT candidate
+nobody reviewed, a conventional
 NIPT's target nobody assessed, a review still tagged Review or sent for validation, and a reported
 finding whose validation failed."""
 
@@ -25,7 +26,7 @@ from backend.tests._finding_calls import (
     repeat_section,
     sections_with,
 )
-from backend.tests._signed_record_fixture import cnipt_section, json_of, nipt_section
+from backend.tests._signed_record_fixture import cnipt_section, couple_section, json_of, nipt_section
 
 _HTT = repeat_locus("HTT", "HTT", "pathogenic", [repeat_call("PROBAND", "pathogenic", [18, 42])])
 
@@ -91,6 +92,32 @@ def _reasons(listed: list[dict[str, Any]]) -> dict[tuple[str, str | None], list[
 )
 def test_which_tags_leave_a_review_unfinished(tags: list[str], reasons: list[str]) -> None:
     assert open_tag_reasons(tags) == reasons
+
+
+def test_a_variant_that_puts_a_couple_at_risk_is_listed_once_until_it_is_reviewed() -> None:
+    """GENE1's variant is both partners' and pathogenic by ClinVar alone; the SV beside it is uncertain,
+    and SMN1's copies are listed by the Paraphase section."""
+    couple = sections_with(carrier_couple=couple_section())
+    [listed] = _listed(couple)
+    assert (listed["kind"], listed["key"], listed["gene"]) == ("small_variant", "1-2000-C-T", "GENE1")
+    assert listed["reasons"] == ["no_review"]
+    # Still tagged Review: listed for that, and not a second time.
+    assert _reasons(_listed(couple, small=[_small("1-2000-C-T", tags=["review"])])) == {
+        ("small_variant", "1-2000-C-T"): ["to_review"]
+    }
+    assert _listed(couple, small=[_small("1-2000-C-T", classification="Pathogenic")]) == []
+
+
+@pytest.mark.parametrize(
+    "couple",
+    [
+        couple_section(at_risk=[], to_assess=couple_section()["at_risk"]),
+        {"unavailable": "The carrier couple could not be read."},
+    ],
+    ids=["only to assess", "not read"],
+)
+def test_only_the_genes_at_risk_ask_a_couple_for_a_review(couple: dict[str, Any]) -> None:
+    assert _listed(sections_with(carrier_couple=couple)) == []
 
 
 def test_every_kind_of_review_is_read_for_its_open_tags() -> None:

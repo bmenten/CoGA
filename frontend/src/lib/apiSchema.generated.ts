@@ -5413,6 +5413,7 @@ export interface ReportSnapshot {
   coverage_tracks: Unavailable | SnapshotCoverageTracks;
   gene_coverage: Unavailable | SnapshotGeneCoverage;
   package_intake: Unavailable | SnapshotPackageIntake;
+  carrier_couple: Unavailable | CoupleScreenOut | null;
   pgt_analysis: Unavailable | PgtAnalysisOut | null;
   nipt: Unavailable | SnapshotNipt | null;
   cnipt: Unavailable | SnapshotCnipt | null;

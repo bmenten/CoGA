@@ -53,6 +53,10 @@ of its own:
   changed, its value before and after and whether the pipeline used it (a member's sex or
   parents, the couples), why, by whom and when (``import_delivery_revisions``; owner decision of
   2026-11-10). A family not imported from a delivery holds ``{"deliveries": []}``;
+* ``carrier_couple`` — in a carrier screen only: what the two partners carry together over the small
+  variants, SVs, Paraphase results and repeats, with the panel version, the fixed criteria and what
+  was not read, as the *Carrier couple* page shows it (``couple_screen``, REQ-CARR-005). A couple the
+  page refuses holds its reason. Null in another family's record;
 * ``pgt_analysis`` — in a PGT family (one with an embryo) only: the PGT analysis at the ROI,
   each embryo's call with what it rests on, as the family page shows it (``pgt_analysis``,
   REQ-PGT-005). Null for a family without an embryo, and for a monogenic NIPT family none of
@@ -81,9 +85,9 @@ Adding a section (as the PGT and NIPT results were added):
 2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
    ``ReportSnapshotBody``. It is then hashed with the record, compared whole by the sign-out
    check (``REPORT_CONTENT_SECTIONS`` includes every key here) and named in ``not_captured`` when
-   it could not be read. A section of one application (``pgt_analysis``, ``nipt``, ``cnipt``) is
-   added only for a family of it: the check compares it where the record or the family's current
-   data holds it, and skips it where neither does;
+   it could not be read. A section of one application (``carrier_couple``, ``pgt_analysis``,
+   ``nipt``, ``cnipt``) is added only for a family of it: the check compares it where the record or
+   the family's current data holds it, and skips it where neither does;
 3. read it in ``frontend/src/pages/families/signedReportRecord.ts`` (``recordSection``
    gives the unavailable / recorded states, and absent for another application's section)
    and render it in
@@ -103,6 +107,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import FamilyParaphaseTableOut, FamilyRepeatExpansionTableOut
+from ..schemas.couple_screen import CoupleScreenOut
 from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.signed_record import (
     ReportSnapshotBody,
@@ -132,6 +137,7 @@ from ..schemas.signed_record_mito import SnapshotMitochondrial
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from ..schemas.signed_record_searches import SnapshotMarkedSearches
 from .clinvar_releases import current_clinvar_release
+from .couple_screen import couple_screen_record
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
 from .family_metadata_context import FamilyMetadataContext
@@ -177,8 +183,8 @@ class RecordSection:
     key: str
     label: str
     unavailable: str
-    # The application whose families alone hold the section ("pgt", "nipt", "cnipt"); None: every
-    # family. In the record of a family of another application the section is null.
+    # The application whose families alone hold the section ("couple", "pgt", "nipt", "cnipt"); None:
+    # every family. In the record of a family of another application the section is null.
     application: str | None = None
 
 
@@ -241,6 +247,10 @@ PACKAGE_INTAKE = RecordSection(
     "Package intake",
     "The delivered package and its corrections could not be read.",
 )
+# In a carrier screen only (``is_carrier_screen``).
+CARRIER_COUPLE = RecordSection(
+    "carrier_couple", "Carrier couple", "The carrier couple could not be read.", application="couple"
+)
 # In a PGT family only (``is_pgt_family``; a monogenic NIPT family's fetus is no PGT embryo
 # unless it has haplotype blocks, ``embryo_has_haplotype_blocks``).
 PGT_ANALYSIS = RecordSection(
@@ -275,6 +285,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     COVERAGE_TRACKS,
     GENE_COVERAGE,
     PACKAGE_INTAKE,
+    CARRIER_COUPLE,
     PGT_ANALYSIS,
     NIPT_RESULTS,
     CNIPT_RESULTS,
@@ -638,6 +649,7 @@ class RecordSections:
     coverage_tracks: SnapshotCoverageTracks | Unavailable
     gene_coverage: SnapshotGeneCoverage | Unavailable
     package_intake: SnapshotPackageIntake | Unavailable
+    carrier_couple: CoupleScreenOut | Unavailable | None
     pgt_analysis: PgtAnalysisOut | Unavailable | None
     nipt: SnapshotNipt | Unavailable | None
     cnipt: SnapshotCnipt | Unavailable | None
@@ -657,12 +669,12 @@ async def build_record_sections(
     finding_kinds: Collection[str] = FINDING_KINDS,
 ) -> RecordSections:
     """Every section of ``RECORD_SECTIONS`` the family's record holds: each one without an
-    application, the PGT section of a PGT family (of a monogenic NIPT family, only where an
-    embryo has haplotype blocks of its own), the NIPT section of a monogenic NIPT family (from
-    ``shared_nipt``'s analysis, when the sign-out's Sample QC has read it) and the conventional
-    NIPT section of a family that holds a ccnv output. ``reported_ids`` names every small variant
-    the report tag selects, by the variant's own review or its compound-het pair's
-    (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV;
+    application, the carrier couple of a ``carrier_screen``, the PGT section of a PGT family (of a
+    monogenic NIPT family, only where an embryo has haplotype blocks of its own), the NIPT section of
+    a monogenic NIPT family (from ``shared_nipt``'s analysis, when the sign-out's Sample QC has read
+    it) and the conventional NIPT section of a family that holds a ccnv output. ``reported_ids``
+    names every small variant the report tag selects, by the variant's own review or its
+    compound-het pair's (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV;
     ``pathogenic_small`` and ``pathogenic_structural`` hold the class of each variant and SV whose
     review shows class 4 or 5, reported or not (``signout_reviews.pathogenic_reviews``), read as a
     couple's in a ``carrier_screen``.
@@ -747,6 +759,13 @@ async def build_record_sections(
         ),
         package_intake=await _guarded(
             session, PACKAGE_INTAKE.unavailable, lambda: package_intake(session, context, scope)
+        ),
+        carrier_couple=(
+            await _guarded(
+                session, CARRIER_COUPLE.unavailable, lambda: couple_screen_record(session, context, scope)
+            )
+            if carrier_screen
+            else None
         ),
         pgt_analysis=(
             await _guarded(session, PGT_ANALYSIS.unavailable, lambda: pgt_embryo_results(session, context))

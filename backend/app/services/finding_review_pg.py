@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Collection, Mapping
+from typing import TYPE_CHECKING, Any, Collection, Mapping
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -80,8 +80,10 @@ from .signed_record_findings import (
     paraphase_results,
     repeat_expansion_calls,
 )
-from .signed_record_sections import RecordSections
 from .small_variant_review_tags import list_small_variant_tag_definitions
+
+if TYPE_CHECKING:
+    from .signed_record_sections import RecordSections
 
 # The tag that puts a finding on the report, as for the variants.
 REPORT_TAG = "report"

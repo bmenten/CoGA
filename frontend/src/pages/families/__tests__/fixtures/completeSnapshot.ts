@@ -9,11 +9,36 @@ import {
   structuralEvidence,
 } from '../../../../test/signedAnalysisFixture';
 import { markedSearch } from '../../../../test/markedSearch';
+import { coupleFinding, coupleGene, coupleScreen } from '../../../../test/coupleScreen';
 import type {
   ReportSnapshot,
   SnapshotCnipt,
   SnapshotPackageSourceChange,
 } from '../../../../lib/apiSchema.generated';
+
+/** A couple with one gene at risk: an SV of the woman's, which three other families have, and his variant. */
+export const COUPLE = coupleScreen({
+  not_read: ['MAN: no depth per gene loaded.'],
+  at_risk: [
+    coupleGene('GENE1', {
+      partners: [
+        {
+          findings: [
+            coupleFinding({
+              kind: 'structural_variant',
+              key: '1-2100-2900-DEL',
+              name: 'DEL 1:2100-2900',
+              locus: '1:2100-2900',
+              other_families: 3,
+            }),
+          ],
+          not_read: [],
+        },
+        { findings: [coupleFinding()], not_read: ['depth per gene not loaded'] },
+      ],
+    }),
+  ],
+});
 
 export const CNIPT = {
   analysis: 'conventional_nipt:ZW1',
@@ -305,6 +330,7 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
       evidence_snapshot: null,
     },
   ],
+  carrier_couple: COUPLE,
   pgt_analysis: SIGNED_PGT_ANALYSIS,
   nipt: SIGNED_NIPT,
   cnipt: CNIPT,

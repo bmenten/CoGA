@@ -34,6 +34,8 @@ export const unfinishedReviewPath = (
     case 'structural_variant':
       return taggedVariantsPath(familyId, 'structural-variants', tag, analysis, undefined);
     case 'small_variant':
+      // One without a review puts a carrier screen's couple at risk: that page opens it in the list.
+      if (finding.reasons.includes('no_review')) return routePath`/families/${familyId}/carrier-couple${query}`;
       // A monogenic NIPT's calls are reviewed on its own page.
       return analysis && analysisTypeOf(analysis) === MONOGENIC_NIPT_ANALYSIS_TYPE
         ? routePath`/families/${familyId}/nipt${query}`

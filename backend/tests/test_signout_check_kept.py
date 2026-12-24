@@ -17,6 +17,7 @@ and check that:
 - a version that cannot be read keeps nothing;
 - a build one of whose reads failed (a section frozen as unavailable, a Sample QC note of a
   failed read) keeps nothing;
+- a carrier screen's record is never kept;
 - a worker keeps at most ``MAX_KEPT_CHECKS`` records of a fingerprint per section;
 - the sign-out and the signed record never read a kept record.
 """
@@ -40,6 +41,7 @@ from backend.app.services import signout_check as check
 from backend.tests._signout_check_fakes import LatestSignout
 from backend.tests._signed_record_fixture import (
     built,
+    couple_section,
     package_source_change,
     quiet_body,
     reported_variant,
@@ -198,6 +200,24 @@ def test_a_degraded_build_with_unavailable_section_is_never_cached(world: _World
     recovered = _check(signed)
     assert recovered["matches"] is True
     assert world.builds == 2
+
+
+def test_a_carrier_screens_record_is_built_at_every_check(world: _World) -> None:
+    """The class another family's review gives an SV may count for the couple, and moves no version."""
+    world.body["carrier_couple"] = couple_section()
+    signed = copy.deepcopy(world.body)
+    assert _check(signed)["matches"] is True
+
+    world.body["carrier_couple"] = couple_section(at_risk=[])
+    after = _check(signed)
+    assert world.builds == 2 and after["changed_sections"] == ["carrier_couple"]
+
+
+def test_how_many_other_families_have_a_couples_sv_is_no_change(world: _World) -> None:
+    world.body["carrier_couple"] = couple_section()
+    signed = copy.deepcopy(world.body)
+    world.body["carrier_couple"]["at_risk"][0]["partners"][1]["findings"][1]["other_families"] = 4
+    assert _check(signed)["matches"] is True
 
 
 @pytest.mark.parametrize("note", sorted(check.READ_FAILURE_NOTES))

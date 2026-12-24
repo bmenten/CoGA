@@ -32,6 +32,12 @@ describe('unfinishedReviewPath', () => {
     ['the repeats', { kind: 'repeat', key: 'HD_HTT', reasons: ['no_review'] }, null, '/families/FAM1/repeat-expansions'],
     ['Paraphase', { kind: 'paraphase', key: null, reasons: ['unreadable'] }, null, '/families/FAM1/paraphase'],
     [
+      'the carrier couple for a variant that puts it at risk and nobody reviewed',
+      { gene: 'GENE1', reasons: ['no_review'] },
+      'expanded_carrier_screening',
+      '/families/FAM1/carrier-couple?analysis=expanded_carrier_screening',
+    ],
+    [
       'the NIPT page for a tagged NIPT variant',
       {},
       'monogenic_nipt:ZW1',

@@ -13,6 +13,9 @@ served only while none of its inputs changed: a change, also one made while the 
 built, makes the check build it again. The package folders are the exception: the check walks
 them itself at every view (``package_folder_sign_out``), and their section is never kept.
 
+A carrier screen's record is never kept: its couple is also read on how many other families have a variant,
+which has no version.
+
 Only the check keeps records: a sign-out, and the signed record it freezes, are built whole each
 time (``report_signout_service.sign_out_report``).
 """
@@ -89,15 +92,15 @@ REPORT_CONTENT_SECTIONS = (
     # What the analysis looked at (signed_record_sections): the members it read, the variant
     # descriptions, the gene panels applied, the reference-data releases, the repeat
     # expansions, the Paraphase results, the coverage tracks, the delivered package and its
-    # corrections at intake and, in a PGT family, the embryo calls, in a monogenic NIPT
-    # family, the NIPT results.
+    # corrections at intake and, in a carrier screen, what the couple carries together, in a PGT
+    # family, the embryo calls, in a monogenic NIPT family, the NIPT results.
     *(section.key for section in RECORD_SECTIONS),
 )
 # Each section is compared whole, but for what ``_NOT_COMPARED`` names. A section of one
-# application (the PGT embryo calls, the NIPT results) that neither the record nor the family's
-# current data holds is no section of this family and is not compared. The record's format and its
-# statement of what it is ("record_format", "record_statement") are not report content either: they
-# are the same for every record of one build.
+# application (the carrier couple, the PGT embryo calls, the NIPT results) that neither the record nor
+# the family's current data holds is no section of this family and is not compared. The record's
+# format and its statement of what it is ("record_format", "record_statement") are not report content
+# either: they are the same for every record of one build.
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +127,9 @@ _NOT_COMPARED: dict[str, frozenset[str]] = {
     # Whether the whole family's variants or pedigree changed since a search was marked: another
     # analysis's import changes both, and is no change of this one.
     "marked_searches": frozenset({"variants_changed", "pedigree_changed"}),
+    # How many other families in CoGA have an SV of the couple: each import can move it, and no limit
+    # reads it.
+    "carrier_couple": frozenset({"other_families"}),
 }
 
 
@@ -266,7 +272,7 @@ async def _record_fingerprints(
     project_id: str | None,
     analysis: str | None,
     *,
-    had_gaps: list[bool],
+    not_to_keep: list[bool],
 ) -> _RecordPrints:
     """The fingerprint of each section of the record a sign-out of ``analysis`` would freeze now
     (``section_fingerprint``) but the package folders', and of each indication's PGT results, on a
@@ -281,8 +287,12 @@ async def _record_fingerprints(
             analysis_type=analysis,
             include_package_source_changes=False,
         )
-    if snapshot_gaps(record) or READ_FAILURE_NOTES.intersection(record.sample_qc.notes):
-        had_gaps.append(True)
+    if (
+        record.carrier_couple is not None
+        or snapshot_gaps(record)
+        or READ_FAILURE_NOTES.intersection(record.sample_qc.notes)
+    ):
+        not_to_keep.append(True)
     return _RecordPrints(
         sections={section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS},
         indications=indication_fingerprints(record),
@@ -305,19 +315,20 @@ async def _kept_record_fingerprints(
     key = _CheckKey(
         family_uuid=context.family_uuid, project_ids=tuple(sorted(context.project_ids)), analysis=analysis
     )
-    had_gaps: list[bool] = []
+    not_to_keep: list[bool] = []
 
     async def _after_version() -> str:
         # A build one of whose reads failed (a section frozen as unavailable, a Sample QC
-        # note of a failed read) is answered and never kept: a value no other read gives.
-        if had_gaps:
-            return f"gapped:{secrets.token_hex(8)}"
+        # note of a failed read) and a carrier screen's are answered and never kept: a value no
+        # other read gives.
+        if not_to_keep:
+            return f"not-kept:{secrets.token_hex(8)}"
         return await _input_versions(context, nipt)
 
     return await _KEPT_CHECKS.result(
         key,
         inputs,
-        lambda: _record_fingerprints(family_id, user, project_id, analysis, had_gaps=had_gaps),
+        lambda: _record_fingerprints(family_id, user, project_id, analysis, not_to_keep=not_to_keep),
         _after_version,
     )
 

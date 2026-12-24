@@ -308,6 +308,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     QA's count correction there, with the reason, by whom and when. With both, the repeat loci and the
     Paraphase regions of the catalogue that gave **no answer**, and in whom, so that nothing there reads
     as normal;
+- in a carrier screening, what the two partners carry together (*Carrier couple*), as its page shows it:
+  the genes *At risk*, those *To assess* and those not on the panel, each with the findings of either
+  partner and why they count or not; what was not read; the panel version and the criteria read by;
 - in a PGT family, the **embryo calls** at each of the family's indications, as the family page shows
   them:
   - for each indication: its ROI, the inheritance model, the members' statuses it lists, what it
@@ -392,7 +395,8 @@ that analysis's data only:
   holds none of them and says so of its analysis (*The short-read WGS had no repeat-expansion
   calls.*): the other analysis's record freezes them;
 - its application's results: the NIPT results for the monogenic NIPT, the cNIPT results for the
-  conventional NIPT, each of its own pregnancy, and the embryo calls for PGT or the monogenic NIPT;
+  conventional NIPT, each of its own pregnancy, the embryo calls for PGT or the monogenic NIPT, and the
+  carrier couple for the carrier screening;
 - its Sample QC, on genotypes of its own (the conventional NIPT runs no check);
 - its sequencing QC, judged against its own cut-offs;
 - its package's delivery and package-folder changes, and what its own imports failed to import or
@@ -513,7 +517,7 @@ Sign-out stops at each of these, in this order:
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a relationship the pedigree records (parent and child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples recorded as the same individual), a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent, or a member whose only recorded relatives are of the third degree or of unknown degree). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
 | **Package folder changed** | A package folder the family was imported from (one per analysis it was imported for) changed, or is gone, since its import, as the watcher or the sign-out's own check of the folder found. The pages carry *Package folder changed after import* (below). | Import the folder's new delivery with overwrite, or refuse it, or acknowledge with a reason (*Package folder changed after import — acknowledgement required*). A gone folder confirmed as archived needs no reason. |
-| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic); or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result. A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). |
+| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result. A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). |
 
 An acknowledgement and its reason are frozen into the signed version and written to the audit trail.
 So "signed out over a known problem, and why" is part of the permanent record. So is your confirmation
@@ -661,6 +665,9 @@ the medical conclusion is made in the EPD. CoGA proposes none and selects none b
   classified *Pathogenic expansion* or a Paraphase region classified *Affected* is not on the report. In
   carrier screening that holds for a *Premutation* and a *Carrier* region too: the review of a region does
   not say whether one partner carries it or both.
+- In carrier screening, neither fits while the **Carrier couple** page lists a gene under *At risk*,
+  whether its findings are on the report or not, or while the couple could not be read. The dialog names
+  the genes. A gene under *To assess* asks for no reason: look at it before you choose.
 - In carrier screening, a class 4 or 5 variant that only one partner carries asks for no reason, unless
   it is X-linked. That holds for a dominant gene too.
 - **Inconclusive** always asks for a reason. An outcome that fits takes none.
@@ -761,6 +768,8 @@ It shows what the record holds (section 4):
   when it showed none, and beside it the ACMG (or CNV) score when that is another class: *VUS - class
   3 (ACMG score: Likely pathogenic - class 4 · 8 pts)*, *Not classified (CNV score: Pathogenic - class
   5 · +1.00 pts)*;
+- in a carrier screening, the *Carrier couple* as its page showed it when the version was signed, without
+  links;
 - in a PGT family, the embryo calls (*PGT embryo results*): under each indication (*Indication 1:
   GENE1*) the calls there, with the haplotypes named as the track names them (P1, P2, M1, M2), then
   each embryo's calls read together (*Combined*). CoGA checks the QC against thresholds, and the

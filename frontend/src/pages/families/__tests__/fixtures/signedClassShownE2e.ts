@@ -1139,6 +1139,7 @@ const SIGNED_SNAPSHOT = {
   package_source_changes: [],
   acknowledged_package_source_change: false,
   package_source_change_acknowledgement_reason: null,
+  carrier_couple: null,
   pgt_analysis: null,
   nipt: null,
   cnipt: null
@@ -2247,6 +2248,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
   package_source_changes: [],
   acknowledged_package_source_change: false,
   package_source_change_acknowledgement_reason: null,
+  carrier_couple: null,
   pgt_analysis: null,
   nipt: null,
   cnipt: null

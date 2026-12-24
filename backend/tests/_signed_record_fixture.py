@@ -609,6 +609,68 @@ _PGT = {
     },
 }
 
+def _couple_finding(kind: str, key: str, name: str, basis: str, **overrides: Any) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "key": key,
+        "name": name,
+        "genotype": None,
+        "weight": "known",
+        "basis": basis,
+        "locus": None,
+        "other_families": None,
+        **overrides,
+    }
+
+
+_COUPLE_CLINVAR = _couple_finding(
+    "small_variant", "1-2000-C-T", "GENE1 c.20C>T", "ClinVar Pathogenic", genotype="0/1", locus="1:2000-2000"
+)
+_COUPLE: dict[str, Any] = {
+    "panel": {"panel_id": "panel-1", "name": "BeGECS v3", "version": 2, "gene_count": 2},
+    "partners": [{"samples": ["MOTHER"], "sex": "female"}, {"samples": ["FATHER1"], "sex": "male"}],
+    "criteria": ["Genes: BeGECS v3 version 2 (2 genes)."],
+    "not_read": ["FATHER1: no SVs loaded."],
+    "at_risk": [
+        {
+            "gene": "GENE1",
+            "on_panel": True,
+            "reason": "Both partners carry a disease-causing finding",
+            "partners": [
+                {"findings": [_COUPLE_CLINVAR], "not_read": []},
+                {
+                    "findings": [
+                        _COUPLE_CLINVAR,
+                        _couple_finding(
+                            "structural_variant",
+                            "1-2100-2900-DEL",
+                            "DEL 1:2100-2900",
+                            "not classified",
+                            weight="uncertain",
+                            genotype="0/1",
+                            locus="1:2100-2900",
+                            other_families=3,
+                        ),
+                    ],
+                    "not_read": ["SVs not loaded"],
+                },
+            ],
+        },
+        {
+            "gene": "SMN1",
+            "on_panel": True,
+            "reason": "Both partners carry a disease-causing finding",
+            "partners": [
+                {"findings": [_couple_finding("paraphase", "smn1", "SMN1: 1 copy", "Paraphase: carrier")], "not_read": []}
+                for _partner in range(2)
+            ],
+        },
+    ],
+    "to_assess": [],
+    "unmatched": [],
+    "set_aside": [],
+}
+
 SNAPSHOT_BODY: dict[str, Any] = {
     "record_format": "coga-signed-record/1",
     "record_statement": STATEMENT,
@@ -1330,6 +1392,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             }
         ]
     },
+    "carrier_couple": _COUPLE,
     "pgt_analysis": _PGT,
     "nipt": _NIPT,
     "cnipt": {
@@ -1616,6 +1679,7 @@ def record_sections() -> dict[str, Any]:
             "without_depth": [],
         },
         "package_intake": {"deliveries": []},
+        "carrier_couple": None,
         "pgt_analysis": None,
         "nipt": None,
         "cnipt": None,
@@ -1630,6 +1694,12 @@ def sequencing_qc() -> dict[str, Any]:
 def nipt_section(**overrides: Any) -> dict[str, Any]:
     """A monogenic NIPT family's ``nipt`` section (``signed_record_nipt.nipt_section``)."""
     return {**copy.deepcopy(_NIPT), **overrides}
+
+
+def couple_section(**overrides: Any) -> dict[str, Any]:
+    """A carrier screen's ``carrier_couple`` section (``couple_screen.couple_screen_record``): SMN1 at
+    risk by two Paraphase results, GENE1 by a ClinVar pathogenic variant of both partners."""
+    return {**copy.deepcopy(_COUPLE), **overrides}
 
 
 def cnipt_section(**overrides: Any) -> dict[str, Any]:
@@ -1744,6 +1814,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "reported_structural_variants": [],
             "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
             "marked_searches": {"searches": []},
+            "carrier_couple": None,
             "pgt_analysis": None,
             "nipt": None,
             "cnipt": None,

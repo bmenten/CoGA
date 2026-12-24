@@ -36,8 +36,9 @@ def _row(key: int = 11, *, calls: Sequence[tuple[Any, ...]] = (("PROBAND", "0|1"
 class _Session:
     """Postgres as the index uses it: the status it holds, and each statement run."""
 
-    def __init__(self, *, current: bool = False) -> None:
+    def __init__(self, *, current: bool = False, in_savepoint: bool = False) -> None:
         self.current = current
+        self.in_savepoint = in_savepoint
         self.executed: list[tuple[str, Any]] = []
         self.commits = 0
         self.rows: list[tuple[Any, ...]] = []
@@ -46,6 +47,9 @@ class _Session:
         sql = " ".join(str(statement).split())
         self.executed.append((sql, params))
         return SimpleNamespace(one=lambda: ("2 2026-12-01", self.current), all=lambda: self.rows)
+
+    def in_nested_transaction(self) -> bool:
+        return self.in_savepoint
 
     async def commit(self) -> None:
         self.commits += 1
@@ -132,6 +136,13 @@ def test_an_index_out_of_date_is_replaced_and_stamped_with_what_it_was_built_fro
         {"fid": "family-uuid", "sv_data_version": "3:9", "gene_reference": "2 2026-12-01"}
     ]
     assert session.commits == 1
+
+
+def test_an_index_built_inside_a_callers_savepoint_leaves_the_transaction_open(monkeypatch) -> None:
+    """A sign-out reads the couple's SVs while it holds the family's locks: a commit would let them go."""
+    session = _Session(in_savepoint=True)
+    assert _build(monkeypatch, session, [_row()])["scans"] == 1
+    assert session.written("family_sv_gene_index_status") and session.commits == 0
 
 
 def test_each_sv_is_stored_once_and_read_back_as_it_was(monkeypatch) -> None:

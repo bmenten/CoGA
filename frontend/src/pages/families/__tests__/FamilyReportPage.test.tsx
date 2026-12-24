@@ -1848,6 +1848,7 @@ describe('FamilyReportPage', () => {
         evidence_snapshot: null,
       },
     ],
+    carrier_couple: null,
     pgt_analysis: null,
     nipt: null,
     cnipt: null,
