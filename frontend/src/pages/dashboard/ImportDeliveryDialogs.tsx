@@ -219,7 +219,10 @@ export const RefuseDialog: React.FC<{
       </div>
       <p className="text-sm">
         CoGA leaves the folder as it is until it changes; a new delivery of it
-        is checked again. The reason is on the audit trail.
+        is checked again. If a family was imported from this folder before, the
+        change of its folder is settled: signing out asks for no reason, and the
+        signed version states the refusal and your reason. The reason is on the
+        audit trail.
       </p>
       <label className="field-label">
         Reason

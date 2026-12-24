@@ -1074,6 +1074,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "detected_at": "2026-11-21T06:00:00+00:00",
             "found_at_sign_out": False,
             "archived": None,
+            "refused": None,
             "analysis_type": "monogenic_nipt:ZW1",
         }
     ],
@@ -2017,6 +2018,7 @@ def package_source_change(**overrides: Any) -> dict[str, Any]:
         "detected_at": None,
         "found_at_sign_out": True,
         "archived": None,
+        "refused": None,
         "analysis_type": "short_read_wgs",
         **overrides,
     }

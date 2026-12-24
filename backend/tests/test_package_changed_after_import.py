@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -517,11 +518,21 @@ def test_a_change_is_read_in_one_shape_with_its_lists_sorted() -> None:
         "detected_at": None,
         "found_at_sign_out": False,
         "archived": None,
+        "refused": None,
     }
     assert followed.source_change_out(None) is None
 
 
 # --- one followed delivery, in its transaction --------------------------------------------------
+
+
+# A refusal as the refused delivery keeps it, and as a sign-out over its folder state freezes it.
+_REFUSAL = {
+    "delivery_id": "d2",
+    "refused_at": "2026-12-24T10:00:00+00:00",
+    "refused_by": "superuser",
+    "reason": "A note only, nothing to import.",
+}
 
 
 class _Locked:
@@ -547,7 +558,8 @@ class _Locked:
         if "FOR UPDATE" in sql:
             return SimpleNamespace(mappings=lambda: SimpleNamespace(first=lambda: locked))
         if "state = 'refused'" in sql:
-            return SimpleNamespace(first=lambda: (refused,) if refused else None)
+            row = {**_REFUSAL, "delivery_id": refused} if refused else None
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(first=lambda: row))
         return SimpleNamespace()
 
     async def commit(self) -> None:
@@ -1089,13 +1101,20 @@ def test_an_archived_change_is_read_with_its_archiving_and_does_not_gate_a_sign_
 
 class _Records:
     """A session for ``check_family_package_folders``: it answers the read of the family's package
-    records, one row per analysis."""
+    records, one row per analysis, and the look-up of a refused delivery by the folder states
+    ``refused`` (its fingerprints), whose parameters it keeps."""
 
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
+    def __init__(self, rows: list[dict[str, Any]], refused: Sequence[str] = ()) -> None:
         self.rows = rows
+        self.refused = refused
+        self.looked_up: list[dict[str, Any]] = []
 
-    async def execute(self, _statement: Any, _params: Any = None) -> Any:
+    async def execute(self, statement: Any, params: Any = None) -> Any:
         rows = self.rows
+        if "state = 'refused'" in str(statement):
+            self.looked_up.append(dict(params))
+            refusal = _REFUSAL if params["fingerprint"] in self.refused else None
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(first=lambda: refusal))
         return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
 
 
@@ -1103,6 +1122,7 @@ def _record(folder: Path | str | None, fingerprint: str, listing: dict[str, Any]
     return {
         "reference": {"id": "d1", "package_fingerprint": fingerprint},
         "folder_path": str(folder) if folder is not None else None,
+        "registered_at": "2026-12-23T10:00:00+00:00",
         "file_listing": listing,
     }
 
@@ -1144,6 +1164,47 @@ async def test_a_sign_out_checks_each_analysiss_folder_against_its_own_reference
     changes = await sign_out.check_family_package_folders(_Records(rows), "family-uuid")  # type: ignore[arg-type]
 
     assert [(change["analysis_type"], change["kind"]) for change in changes] == [("conventional_nipt", "changed")]
+
+
+@pytest.mark.asyncio
+async def test_a_sign_out_names_the_refusal_of_the_state_its_folder_is_in(
+    served: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (served / "a.txt").write_text("a", encoding="utf-8")
+    kept = fingerprints.package_listing(served)
+    (served / "b.txt").write_text("b", encoding="utf-8")
+    refused_state = fingerprints.package_listing(served).fingerprint.sha256
+    session = _Records([{"analysis": "long_read_wgs", **_record(served, kept.fingerprint.sha256, kept.entries)}], [refused_state])
+
+    async def check() -> dict[str, Any]:
+        [change] = await sign_out.check_family_package_folders(session, "family-uuid")  # type: ignore[arg-type]
+        return change
+
+    refused = await check()
+    # The change is named as any other, with the refusal beside it.
+    assert (refused["kind"], refused["added"], refused["refused"]) == ("changed", ["b.txt"], _REFUSAL)
+    assert session.looked_up == [{"folder": str(served), "fingerprint": refused_state}]
+
+    # Refused before the import, the state is one the import did not take: a folder back in it asks.
+    session.rows = [{**session.rows[0], "registered_at": _REFUSAL["refused_at"]}]
+    assert (await check())["refused"] is None
+
+    # Changed once more, the folder is in a state nobody refused.
+    (served / "c.txt").write_text("c", encoding="utf-8")
+    assert (await check())["refused"] is None
+
+    # A folder without a fingerprint has no state to refuse: nothing is looked up.
+    session.looked_up.clear()
+    with monkeypatch.context() as patch:
+
+        def too_large(_folder: str) -> Any:
+            raise fingerprints.PackageFolderTooLarge(1)
+
+        patch.setattr(followed, "package_listing", too_large)
+        assert (await check())["refused"] is None
+    served.rename(served.with_name("moved"))
+    assert (await check())["refused"] is None
+    assert session.looked_up == []
 
 
 @pytest.mark.asyncio
@@ -1301,6 +1362,9 @@ def test_a_sign_out_keeps_the_watchers_finding_unless_its_own_check_finds_someth
     assert combine(archived, own_gone) == archived and combine(archived, None) == archived
     assert combine(archived, own_other) == own_other
     assert combine(archived, own_gone)["archived"] is not None
+    # A refused state is the own check's, whatever the watcher last found.
+    refused = {**own_same, "refused": _REFUSAL}
+    assert all(combine(found, refused) == refused for found in (None, watcher, archived))
 
 
 # --- an update keeps the change: the reference is followed in the folder the record names now ---

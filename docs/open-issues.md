@@ -67,7 +67,6 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
 | TRACE-21 | P3 | Decide whether a family that loses a project link gets a clinical audit event | owner | |
 | TRACE-22 | P3 | Decide what deleting a status or a user's account does to the families that name it: the field is emptied with no clinical audit event | owner | |
-| TRACE-23 | P3 | Decide whether sign-out still asks about a changed package folder once its new delivery was refused | owner | |
 | OPS-12 | P3 | Finish what Dependabot cannot update: the workflow pins, a Terraform lock file, the Cloud Build builder | owner | |
 | OPS-26 | P3 | At the first apply, check the ClickHouse VM's certificate refresh runs (`/etc` may be no-exec) | ops | |
 
@@ -77,7 +76,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-83, CLIN-88, CLIN-94, UI-8, TRACE-10, TRACE-21, TRACE-22, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-97, CLIN-99, CLIN-100, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -436,10 +435,6 @@ An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017
 - The laboratory writes who may see such a finding, who tells whom, and what is reported, for the relatedness as well as for a region marked a possible uniparental disomy. CoGA shows it to whoever may read the family's Sample QC and keeps it off every list page, log and audit text.
 - Until the policy exists the finding is not used clinically (TF-15 §3 item 15).
 - Done when: the policy is written and TF-15 names it.
-
-### TRACE-23 · Sign-out after a refused delivery
-
-- A changed package folder is no longer shown on the family once a superuser refuses its new delivery with a reason, but sign-out compares the folder itself with the import and still asks for a reason. `docs/clinical-traceability.md` and REQ-TRACE-018 name the refusal among what ends the change. The owner decides which holds.
 
 ### CLIN-73 · Multi-allelic records
 

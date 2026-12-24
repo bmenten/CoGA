@@ -100,9 +100,10 @@ async def package_source_changes_state(session: AsyncSession, family_uuid: str) 
     deliberately gone (``package_changed_after_import``). The sign-out also takes the folder's
     fingerprint itself (``package_folder_sign_out``), so a change the watcher has not seen
     yet, or a folder that cannot be read now, warns as well (``sign_out_source_change``). Frozen
-    into the snapshot, and gating sign-out unless archived, so a record is never signed over source
-    files that are no longer those imported without a warning (the owner's decisions of
-    2026-11-11). Read outside any savepoint: a read that fails stops the sign-out, never lets the
+    into the snapshot, and gating sign-out unless the folder is archived or its state was refused as
+    a delivery (``refused``), so a record is never signed over source files that are no longer those
+    imported without a warning or a superuser's decision (the owner's decisions of 2026-11-11 and
+    2026-12-24). Read outside any savepoint: a read that fails stops the sign-out, never lets the
     gate pass."""
     watcher = await family_package_source_changes(session, family_uuid)
     own = await check_family_package_folders(session, family_uuid)

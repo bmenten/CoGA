@@ -483,6 +483,7 @@ _SOURCE_CHANGED = {
     "detected_at": "2026-11-11T10:00:00+00:00",
     "found_at_sign_out": False,
     "archived": None,
+    "refused": None,
     "analysis_type": "unspecified",
 }
 _SOURCE_REASON = "The CRAM was re-aligned with the same reads."

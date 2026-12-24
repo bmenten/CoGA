@@ -4,9 +4,10 @@ The import watcher follows each folder after its import and keeps what changed o
 delivery (``package_changed_after_import``), but only at its rounds. A sign-out, and the sign-out
 check, also list each folder themselves when they run (the owner's decisions of 2026-11-11), by its
 package fingerprint alone: each file's size and modification time (``package_listing``), so a
-change the watcher has not seen yet, or a folder that cannot be read now, warns as well. The sign-out
-check reads the folders at every check, never from a result kept by its worker
-(``signout_check``).
+change the watcher has not seen yet, or a folder that cannot be read now, warns as well. A folder
+state a superuser refused as a delivery since the import is named with its refusal, and asks nothing
+(the owner's decision of 2026-12-24). The sign-out check reads the folders at every check, never
+from a result kept by its worker (``signout_check``).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,7 @@ from .package_changed_after_import import (
     changed_source,
     gone_source,
     listing_difference,
+    refused_delivery,
     source_change_out,
 )
 
@@ -82,6 +85,7 @@ _FAMILY_PACKAGE_RECORDS = text(
     SELECT r.analysis,
            r.record -> 'reference_delivery' AS reference,
            r.record ->> 'folder_path' AS folder_path,
+           r.record ->> 'registered_at' AS registered_at,
            d.file_listing
     FROM families f {PACKAGE_RECORDS_OF_A_FAMILY}
     LEFT JOIN family_package_deliveries l ON l.family_id = f.id AND l.analysis = r.analysis
@@ -105,14 +109,29 @@ async def check_family_package_folders(session: AsyncSession, family_uuid: str) 
     """A sign-out's own check of each package folder the family's source files are served from,
     one per analysis it was imported for (``check_family_package_folder``, over
     ``_FAMILY_PACKAGE_RECORDS``), each change with the analysis it is the folder of
-    (``analysis_type``), in the order of the analyses. Empty when each folder is as imported, or the
-    family was not imported from a delivery."""
+    (``analysis_type``) and the refusal that settled it (``refused``, ``_refusal_since_import``), in
+    the order of the analyses. Empty when each folder is as imported, or the family was not imported
+    from a delivery."""
     rows = (await session.execute(_FAMILY_PACKAGE_RECORDS, {"family_uuid": family_uuid})).mappings().all()
-    return [
-        change
-        for row in rows
-        if (change := of_analysis(row.get("analysis"), await check_family_package_folder(row))) is not None
-    ]
+    changes: list[dict[str, Any]] = []
+    for row in rows:
+        change = of_analysis(row.get("analysis"), await check_family_package_folder(row))
+        if change is not None:
+            changes.append({**change, "refused": await _refusal_since_import(session, row, change["fingerprint"])})
+    return changes
+
+
+async def _refusal_since_import(
+    session: AsyncSession, row: Mapping[str, Any], fingerprint: str | None
+) -> dict[str, Any] | None:
+    """The refusal of the state ``fingerprint`` of a package record's folder (``refused_delivery``),
+    when it was made after the analysis's last import. An older one decided on the delivery, not on
+    a change of the imported folder: a folder back in a state refused before the import still asks."""
+    refusal = await refused_delivery(session, str(row["folder_path"]), fingerprint)
+    if refusal is None:
+        return None
+    imported_at = datetime.fromisoformat(row["registered_at"])
+    return refusal if datetime.fromisoformat(refusal["refused_at"]) > imported_at else None
 
 
 async def check_family_package_folder(row: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -181,11 +200,13 @@ def sign_out_source_change(
     ``family_package_source_changes``) and its own check (``own``, ``check_family_package_folder``),
     together. The own check's change, unless the watcher found the same already (the same kind
     and, for a changed folder, the same fingerprint), whose finding it keeps, or the watcher's
-    folder was confirmed as archived and the check finds it still gone. With no own change, the
-    watcher's finding, a change the watcher raised still warning: the next round ends it."""
+    folder was confirmed as archived and the check finds it still gone. A change to a state that was
+    refused is the own check's, with the refusal, also while the watcher's finding still stands:
+    its next round ends that. With no own change, the watcher's finding, a change the watcher
+    raised still warning: the next round ends it."""
     if own is None:
         return dict(watcher) if watcher is not None else None
-    if watcher is not None:
+    if watcher is not None and own.get("refused") is None:
         if watcher.get("archived") is not None:
             if own.get("kind") == "gone":
                 return dict(watcher)

@@ -267,7 +267,10 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             {"run": f"%{run}"},
         )
         await session.execute(
-            text("UPDATE import_deliveries SET state = 'refused' WHERE folder_name LIKE :run AND state <> 'imported'"),
+            text(
+                "UPDATE import_deliveries SET state = 'refused', refusal = '{}' "
+                "WHERE folder_name LIKE :run AND state <> 'imported'"
+            ),
             {"run": f"%{run}"},
         )
         await session.commit()

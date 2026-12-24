@@ -824,6 +824,7 @@ describe('parseSignedReport', () => {
       detected_at: '2026-11-11T10:00:00+00:00',
       found_at_sign_out: false,
       archived: null,
+      refused: null,
     };
     const record = parseSignedReport({
       ...SNAPSHOT,

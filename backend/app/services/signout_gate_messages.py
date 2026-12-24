@@ -712,6 +712,7 @@ class SignoutGateContext:
     cnipt_concerns: list[str]
     qc_warnings: list[str]
     package_source_archived: bool
+    package_source_refused: bool
     gate_inputs: tuple[GateEvaluationInput, ...]
 
 
@@ -794,8 +795,10 @@ def build_signout_gate_context(
     }
 
     package_source_changes = body.package_source_changes
-    package_source_gating = [change for change in package_source_changes if change.archived is None]
-    package_source_archived = len(package_source_gating) < len(package_source_changes)
+    # A superuser settled an archived folder and a refused folder state: the record says so.
+    package_source_gating = [
+        change for change in package_source_changes if change.archived is None and change.refused is None
+    ]
     package_source_concerns = _package_source_concerns(package_source_gating)
     package_source_refusal = {
         "message": " ".join(_package_source_gate_message(change) for change in package_source_gating),
@@ -821,7 +824,8 @@ def build_signout_gate_context(
         nipt_failed=nipt_failed,
         cnipt_concerns=cnipt_concerns,
         qc_warnings=qc_warnings,
-        package_source_archived=package_source_archived,
+        package_source_archived=any(change.archived is not None for change in package_source_changes),
+        package_source_refused=any(change.refused is not None for change in package_source_changes),
         gate_inputs=(
             GateEvaluationInput(
                 spec=DRIFT_GATE_SPEC,

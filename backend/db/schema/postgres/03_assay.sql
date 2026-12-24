@@ -336,8 +336,9 @@ CREATE INDEX idx_package_file_reads_path_prefix ON package_file_reads USING btre
 -- changed_after_import, and source_change says what changed (the files added, removed and
 -- changed, from file_listing) or that it is gone; a gone one a superuser confirmed as
 -- deliberately gone is archived, its source_change keeping who, when and why. source_change is
--- set exactly in those two states. Mutable state: each change of state is an event on the
--- clinical audit chain system:import-inbox, which is the record.
+-- set exactly in those two states. refusal is who refused a delivery, when and why, set exactly
+-- in the state refused: a sign-out over a folder in that state freezes it. Mutable state: each
+-- change of state is an event on the clinical audit chain system:import-inbox, which is the record.
 CREATE TABLE import_deliveries (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     watch_root text NOT NULL,
@@ -359,6 +360,7 @@ CREATE TABLE import_deliveries (
     package_check jsonb,
     file_listing jsonb,
     source_change jsonb,
+    refusal jsonb,
     origin text DEFAULT 'watched'::text NOT NULL,
     job_id uuid,
     missing_rounds integer DEFAULT 0 NOT NULL,
@@ -372,6 +374,7 @@ CREATE TABLE import_deliveries (
     CONSTRAINT import_deliveries_manifest_check CHECK (((manifest_text IS NULL) = (manifest_sha256 IS NULL))),
     CONSTRAINT import_deliveries_state_check CHECK ((state = ANY (ARRAY['incomplete'::text, 'ready'::text, 'needs_attention'::text, 'queued'::text, 'imported'::text, 'failed'::text, 'refused'::text, 'superseded'::text, 'changed_after_import'::text, 'archived'::text, 'gone'::text]))),
     CONSTRAINT import_deliveries_source_change_check CHECK (((source_change IS NOT NULL) = (state = ANY (ARRAY['changed_after_import'::text, 'archived'::text])))),
+    CONSTRAINT import_deliveries_refusal_check CHECK (((refusal IS NOT NULL) = (state = 'refused'::text))),
     CONSTRAINT import_deliveries_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
     CONSTRAINT import_deliveries_job_id_fkey FOREIGN KEY (job_id) REFERENCES family_import_jobs(id) ON DELETE SET NULL
 );

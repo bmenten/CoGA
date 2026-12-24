@@ -123,8 +123,9 @@ professionals only**, in an ISO 15189-accredited laboratory.
   a reason, which the signed record keeps: evidence drift; a failed or unverifiable Sample QC
   (for monogenic NIPT, also a failed quality check; for the conventional NIPT, a maternal plasma
   without a result or a result that rests on a provisional bound); an incomplete import; a
-  package folder changed after its import; a finding whose review is not finished (or finish it):
-  an abnormal repeat or Paraphase call, a NIPT diagnostic candidate, or a small variant that puts a
+  package folder changed after its import, unless a superuser refused its new delivery; a finding
+  whose review is not finished (or finish it): an abnormal repeat or Paraphase call, a NIPT
+  diagnostic candidate, or a small variant that puts a
   screened couple at risk, that nobody reviewed; a conventional NIPT's target that is not low risk and
   nobody assessed; a finding still tagged *Review* or sent for validation without an outcome; or a
   reported one whose validation did not confirm it.

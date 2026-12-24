@@ -84,7 +84,7 @@ Always percent-encode path segments (`family_id`, `sample_id`, `delivery_id`, `j
   - `conflict_mode`: `"cancel"` (new family), `"update"` (existing family: add/update without destructive overwrite), or `"overwrite"` (admin-only full replacement for non-dry-run).
   - If the delivery has warnings, both `acknowledge_warnings: true` and the exact `warnings_sha256` from the delivery are required; if warnings changed since inspection, CoGA refuses approval.
 - **Poll import job until terminal state:** `GET /api/family-imports/{job_id}` (the full job: log, validation issues, dataset reports). `GET /api/family-imports?limit=25` lists recent jobs as summaries (id, family, status, timestamps, requester, the running dataset's progress) without those; read a job's own route for its log and reports.
-- **Refuse an open delivery:** `POST /api/family-imports/deliveries/{delivery_id}/refuse` with `{ "reason": "..." }`.
+- **Refuse an open delivery:** `POST /api/family-imports/deliveries/{delivery_id}/refuse` with `{ "reason": "..." }` (for the new delivery of a folder that changed after its import, this settles that change: sign-out asks for no reason, and the signed record states the refusal and its reason).
 - **Confirm an archived (gone) package folder** after import: `POST /api/family-imports/deliveries/{delivery_id}/archive` with `{ "reason": "..." }` (clears the gone-folder warning on sign-out).
 - **After an import:** a package folder that is settled with an import (a delivery imported, none open) is looked at every 30 minutes, not each watch round: its change after import (`changed_after_import`) or a new delivery of it can take that long to be listed. A sign-out checks the folder itself.
 

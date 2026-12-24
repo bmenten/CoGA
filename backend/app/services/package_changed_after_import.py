@@ -47,7 +47,8 @@ the watcher has not seen yet is warned of too. The change ends only:
   delivery, and the one it was before is no longer followed (``end_changes_no_family_names``);
 - when the folder's new delivery is refused with a reason (``resolve_refused``): a folder state a
   refused delivery of the folder has is never raised again, and a state neither imported nor
-  refused is.
+  refused is. A sign-out over a state refused since the import asks for no reason: its record holds
+  the change with the refusal (``package_folder_sign_out``).
 
 Each transition is an event on the clinical audit chain ``system:import-inbox``; the log names
 counts, never a folder or a family.
@@ -293,15 +294,19 @@ def _describe(change: Mapping[str, Any]) -> str:
     )
 
 
-async def _refused_delivery(session: AsyncSession, folder: str, fingerprint: str | None) -> str | None:
-    """The refused delivery of ``folder`` with ``fingerprint``, the latest; None when none was."""
+async def refused_delivery(session: AsyncSession, folder: str, fingerprint: str | None) -> dict[str, Any] | None:
+    """The refusal that settled the state ``fingerprint`` of ``folder``: the latest refused delivery
+    of it (``delivery_id``), when and by whom it was refused, and why. None when none was, or for a
+    folder without a fingerprint (gone, unreadable, too large)."""
     if fingerprint is None:
         return None
     row = (
         await session.execute(
             text(
                 """
-                SELECT id::text FROM import_deliveries
+                SELECT id::text AS delivery_id, refusal ->> 'refused_at' AS refused_at,
+                       refusal ->> 'refused_by' AS refused_by, refusal ->> 'reason' AS reason
+                FROM import_deliveries
                 WHERE folder_path = :folder AND package_fingerprint = :fingerprint AND state = 'refused'
                 ORDER BY state_changed_at DESC
                 LIMIT 1
@@ -309,8 +314,8 @@ async def _refused_delivery(session: AsyncSession, folder: str, fingerprint: str
             ),
             {"folder": folder, "fingerprint": fingerprint},
         )
-    ).first()
-    return str(row[0]) if row is not None else None
+    ).mappings().first()
+    return dict(row) if row is not None else None
 
 
 async def end_changes_no_family_names(session_factory: async_sessionmaker[AsyncSession]) -> int:
@@ -534,7 +539,7 @@ async def _follow_one(
         change = _json_object(locked["source_change"])
         # A refusal and what changed are read only for a folder that is not as it was imported.
         differs = not now.gone and now.fingerprint != row["package_fingerprint"]
-        refused_id = await _refused_delivery(session, folder, now.fingerprint) if differs else None
+        refusal = await refused_delivery(session, folder, now.fingerprint) if differs else None
         difference = (
             listing_difference(_json_object(locked["file_listing"]), now.listing.entries)
             if differs and now.listing is not None
@@ -546,7 +551,7 @@ async def _follow_one(
             change=change,
             missing_rounds=int(locked["missing_rounds"] or 0),
             now=now,
-            refused=refused_id is not None,
+            refused=refusal is not None,
             difference=difference,
             detected_at=_now(),
         )
@@ -616,7 +621,7 @@ async def _follow_one(
                     "state": "imported",
                     "resolution": step.resolution,
                     "folder_fingerprint": now.fingerprint,
-                    "refused_delivery_id": refused_id if step.resolution == "refused" else None,
+                    "refused_delivery_id": refusal["delivery_id"] if refusal is not None else None,
                     "previous_state": locked["state"],
                     "change": change,
                 },
@@ -802,7 +807,9 @@ def source_change_out(raw: Any) -> dict[str, Any] | None:
     fingerprint imported and the folder's now, whether its files are named, the paths added,
     removed and changed with their counts, when the watcher found it (or that a sign-out's own
     check did), and, for a gone folder confirmed as deliberately gone, when, by whom and why it
-    was archived. None for no change. Each list sorted: the record hashes it."""
+    was archived. ``refused`` is None here: a refusal ends the watcher's finding, and a sign-out's
+    own check names the one of the folder's state (``package_folder_sign_out``). None for no
+    change. Each list sorted: the record hashes it."""
     change = _json_object(raw)
     if change is None:
         return None
@@ -823,6 +830,7 @@ def source_change_out(raw: Any) -> dict[str, Any] | None:
         "detected_at": str(change["detected_at"]) if change.get("detected_at") else None,
         "found_at_sign_out": change.get("found_at_sign_out") is True,
         "archived": _archived_out(change.get("archived")) if kind == "gone" else None,
+        "refused": None,
     }
 
 

@@ -2482,6 +2482,7 @@ describe('FamilyReportPage', () => {
         detected_at: null,
         found_at_sign_out: false,
         archived: null,
+        refused: null,
       });
       mockSignedCase({
         snapshot: {
@@ -4825,6 +4826,7 @@ describe('FamilyReportPage', () => {
       detected_at: '2026-11-11T10:00:00+00:00',
       found_at_sign_out: false,
       archived: null,
+      refused: null,
     };
     const ARCHIVED: SnapshotPackageSourceChange = {
       ...CHANGE,
@@ -4969,6 +4971,40 @@ describe('FamilyReportPage', () => {
         'The package folder the family’s data came from (F1) was gone since its import, and had been confirmed as archived by superuser on 2026-11-11 11:00 UTC. Its source files (the read files IGV shows, the signal tracks and the QC report) were archived and no longer available; no acknowledgement was needed.',
       );
       expect(checks).toHaveTextContent('Reason: The run folder was archived to tape.');
+    });
+
+    it('renders a refused folder state in the signed version, with no acknowledgement needed', async () => {
+      mockSignedCase({
+        snapshot: {
+          ...SIGNED_SNAPSHOT,
+          package_source_changes: [
+            {
+              ...CHANGE,
+              detected_at: null,
+              found_at_sign_out: true,
+              refused: {
+                delivery_id: 'd2',
+                refused_at: '2026-12-24T10:00:00+00:00',
+                refused_by: 'superuser',
+                reason: 'The CRAM was copied again from the same run.',
+              },
+            },
+          ],
+          acknowledged_package_source_change: false,
+          package_source_change_acknowledgement_reason: null,
+        },
+      });
+      renderPage();
+
+      await signedRecordCard();
+      const checks = screen.getByRole('heading', { name: 'Checks at sign-out' }).closest('section')!;
+      expect(checks).toHaveTextContent('had changed: 1 changed in size or time since its import');
+      expect(checks).toHaveTextContent(
+        'This state of the folder had been refused as a delivery by superuser on 2026-12-24 10:00 UTC; no acknowledgement was needed.',
+      );
+      expect(checks).toHaveTextContent('Reason: The CRAM was copied again from the same run.');
+      expect(checks).toHaveTextContent('Changed in size or time: alignments/PROBAND.cram');
+      expect(checks).not.toHaveTextContent('No acknowledgement is recorded.');
     });
 
     it('says in the signed version when the sign-out’s own check found the change', async () => {
