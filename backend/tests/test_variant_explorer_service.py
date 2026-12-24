@@ -862,8 +862,14 @@ def _review_row(**fields: Any) -> dict[str, Any]:
     }
 
 
-def _shown_row(monkeypatch: pytest.MonkeyPatch, review_rows: list[dict[str, Any]], session=None):
-    """The Explorer row of variant 1-100-A-G, its reviews read as ``review_rows``."""
+def _shown_row(
+    monkeypatch: pytest.MonkeyPatch,
+    review_rows: list[dict[str, Any]],
+    session=None,
+    classifications: tuple[str, ...] = (),
+):
+    """The Explorer row of variant 1-100-A-G, its reviews read as ``review_rows``, under the class
+    filter ``classifications``."""
 
     async def fake_execute(query, params):
         if "row_gene_symbols" in query:
@@ -880,7 +886,7 @@ def _shown_row(monkeypatch: pytest.MonkeyPatch, review_rows: list[dict[str, Any]
     rows, _cursors = asyncio.run(
         ves._fetch_variant_rows(
             session or _RecordingSession(rows=review_rows),
-            _search(),
+            _search(GlobalVariantFilters(classifications=list(classifications))),
             sort_expr="total_samples",
             direction="DESC",
             limit=10,
@@ -1010,6 +1016,56 @@ def test_the_explorer_row_carries_the_text_of_the_review_whose_class_it_shows(mo
     ]
     row = _shown_row(monkeypatch, review_rows)
     assert (row.classification, row.classification_text) == (shown, text)
+    # Without a class filter the row shows the most severe class: no review shows a more severe one.
+    assert row.more_severe_classification is None
+
+
+_CLASS_5 = {"classification": "Pathogenic - class 5"}
+_CLASS_4 = {"classification": "Likely pathogenic - class 4"}
+_CLASS_3 = {"classification": "VUS"}
+_CLASS_2 = {"classification": "Likely benign - class 2"}
+
+
+@pytest.mark.parametrize(
+    ("reviews", "asked", "shown", "text", "more_severe"),
+    [
+        ([_CLASS_5, _CLASS_3], ("VUS - class 3",), "VUS - class 3", "VUS", "Pathogenic - class 5"),
+        # The filter's own reading of a class: a bare class word, in any case.
+        ([_CLASS_5, _CLASS_3], ("vus",), "VUS - class 3", "VUS", "Pathogenic - class 5"),
+        # Several classes: the most severe of those that match.
+        (
+            [_CLASS_5, _CLASS_4, _CLASS_2],
+            ("Likely benign - class 2", "Likely pathogenic - class 4"),
+            "Likely pathogenic - class 4",
+            "Likely pathogenic - class 4",
+            "Pathogenic - class 5",
+        ),
+        ([_CLASS_5, _CLASS_3], ("VUS - class 3", "Pathogenic - class 5"), "Pathogenic - class 5", "Pathogenic - class 5", None),
+        # A milder class of another review is not named.
+        ([_CLASS_3, _CLASS_2], ("VUS - class 3",), "VUS - class 3", "VUS", None),
+        # A review that shows the class by its tag alone has no text.
+        ([{"tags": ["acmg_class_3"]}, _CLASS_5], ("VUS - class 3",), "VUS - class 3", None, "Pathogenic - class 5"),
+        # The variant's own class, and its compound-het pair's.
+        (
+            [{"classification": "VUS", "compound_het_classification": "Pathogenic - class 5"}],
+            ("VUS - class 3",),
+            "VUS - class 3",
+            "VUS",
+            "Pathogenic - class 5",
+        ),
+    ],
+)
+def test_under_a_class_filter_the_row_shows_the_class_that_matched_and_a_more_severe_one_beside_it(
+    monkeypatch, reviews, asked, shown, text, more_severe
+) -> None:
+    # The owner's decision of 2026-12-24.
+    review_rows = [
+        _review_row(family_id=f"00000000-0000-0000-0000-00000000000{index}", **fields)
+        for index, fields in enumerate(reviews)
+    ]
+    row = _shown_row(monkeypatch, review_rows, classifications=asked)
+    assert (row.classification, row.classification_text) == (shown, text)
+    assert row.more_severe_classification == more_severe
 
 
 def test_the_classification_filter_keeps_a_review_by_the_class_it_shows_as_the_family_search_does() -> None:

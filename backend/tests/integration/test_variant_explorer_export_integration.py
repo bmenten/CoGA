@@ -191,7 +191,7 @@ def test_explorer_finds_and_shows_a_classification_whatever_the_case_of_its_labe
     # The class labels are in sentence case; the classification filter, lowercased on both
     # sides in Postgres, finds a review by its label in any case. A variant reviewed in two
     # families shows the more severe classification, as stored, whichever review Postgres
-    # reads first.
+    # reads first; under a class filter it shows the class asked for and names the other.
     import backend.app.services.variant_explorer_service as svc
     from sqlalchemy import text
 
@@ -239,10 +239,15 @@ def test_explorer_finds_and_shows_a_classification_whatever_the_case_of_its_labe
         for wanted in ("Likely pathogenic - class 4", "Likely Pathogenic - class 4"):
             found = await _export(classifications=[wanted])
             assert sorted(row.variant_id for row in found.rows) == ["1-400-A-G", "1-500-A-G"], wanted
-        shown = {row.variant_id: row.classification for row in (await _export()).rows}
-        assert shown["1-400-A-G"] == "Likely pathogenic - class 4"
-        assert shown["1-500-A-G"] == "Likely pathogenic - class 4"
-        assert (await _export(classifications=["likely benign - class 2"])).rows[0].variant_id == "1-400-A-G"
+        def _classes(export) -> dict[str, tuple[str | None, str | None]]:
+            return {row.variant_id: (row.classification, row.more_severe_classification) for row in export.rows}
+
+        shown = _classes(await _export())
+        assert shown["1-400-A-G"] == ("Likely pathogenic - class 4", None)
+        assert shown["1-500-A-G"] == ("Likely pathogenic - class 4", None)
+        assert _classes(await _export(classifications=["likely benign - class 2"])) == {
+            "1-400-A-G": ("Likely benign - class 2", "Likely pathogenic - class 4")
+        }
 
     run_closing_stores(_scenario)
 

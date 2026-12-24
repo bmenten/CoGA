@@ -122,6 +122,21 @@ describe('GlobalSmallVariantTable', () => {
     ]);
   });
 
+  it('names a more severe class of another review under the class the filter asked for', () => {
+    renderTable({
+      variants: [
+        makeVariant({
+          classification: 'VUS - class 3',
+          more_severe_classification: 'Pathogenic - class 5',
+        }),
+      ],
+    });
+
+    const [cells] = bodyCells();
+    expect(cells[2]).toHaveTextContent('VUS - class 3');
+    expect(within(cells[2]).getByText('Another review: Pathogenic - class 5')).toBeInTheDocument();
+  });
+
   it('labels and colours tags from their definitions, falling back to the key and a neutral colour', () => {
     renderTable({
       variants: [

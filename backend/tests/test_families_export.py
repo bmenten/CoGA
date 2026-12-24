@@ -407,7 +407,7 @@ def test_each_export_writes_the_classification_text_next_to_the_class_shown(colu
     assert labels.count("Classification") == 1, export
     assert labels.count("Classification text") == 1, export
     at = labels.index("Classification")
-    assert labels[at : at + 3] == ["Classification", "Classification text", "Tags"], export
+    assert labels[at : at + 2] == ["Classification", "Classification text"], export
     assert dict(columns)["classification_text"] == "Classification text", export
 
 
@@ -442,8 +442,8 @@ def test_the_sv_export_writes_the_iscn_code_beside_the_bands() -> None:
 
 
 def test_the_explorer_export_writes_the_class_shown_and_its_text() -> None:
-    # The Explorer row carries the class shown (the most severe its reviews show) and the
-    # text of the review that shows it; the export writes both, each in its column.
+    # The Explorer row carries the class shown, the text of the review that shows it and, under a
+    # class filter, a more severe class of another review; the export writes each in its column.
     row = GlobalVariantRowOut(
         key="1",
         variant_id="1-100-A-T",
@@ -451,8 +451,10 @@ def test_the_explorer_export_writes_the_class_shown_and_its_text() -> None:
         pos=100,
         classification="VUS - class 3",
         classification_text="VUS",
+        more_severe_classification="Likely pathogenic - class 4",
         tags=["acmg_class_4"],
     )
+    assert _explorer_export_cell(row, "more_severe_classification") == "Likely pathogenic - class 4"
     assert _explorer_export_cell(row, "classification") == "VUS - class 3"
     assert _explorer_export_cell(row, "classification_text") == "VUS"
     assert _explorer_export_cell(row.model_copy(update={"classification_text": None}), "classification_text") == ""

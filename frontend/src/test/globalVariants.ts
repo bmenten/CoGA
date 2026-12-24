@@ -27,6 +27,7 @@ export const globalVariantRow = (overrides: Partial<GlobalVariantRow> = {}): Glo
   clinvar_coga: [],
   classification: null,
   classification_text: null,
+  more_severe_classification: null,
   tags: [],
   total_samples: 5,
   het_samples: 3,

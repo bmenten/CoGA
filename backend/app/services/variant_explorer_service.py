@@ -70,6 +70,7 @@ from .clinvar_coga import (
     clinvar_classification,
     clinvar_coga_values,
 )
+from .review_pg_utils import review_class_filter
 from .variant_carrier_summary import (
     VARIANT_CARRIER_COUNTS_SQL as _VARIANT_COUNTS,
     pending_variant_carrier_families,
@@ -609,6 +610,8 @@ async def _fetch_variant_rows(
     review_map = await _review_display_map(
         session, project_ids=scope.project_ids, variant_ids=variant_ids
     )
+    # The classes the class filter asks for, read as the filter reads them; none without one.
+    requested_classes = review_class_filter(search.filters.classifications)
 
     variants: list[GlobalVariantRowOut] = []
     for row in ranked:
@@ -627,14 +630,22 @@ async def _fetch_variant_rows(
         effects = annotation.get("effects", [])
         # The transcript the row's consequence and HGVS come from: [effect, HGVSc, HGVSp].
         shown = annotation.get("shown", [])
-        # The class the reviews show, the most severe, and beside it the text of the review
-        # that shows it, as stored.
+        # The class the row shows: the most severe its reviews show, of those the class filter
+        # asks for where one is set, and beside it the text of the review that shows it, as stored.
         shown_classes: list[str] = review.get("classifications", [])
-        shown_index = _most_severe_index(shown_classes, _classification_rank)
+        shown_index = _most_severe_index(
+            [
+                value if not requested_classes or value.strip().lower() in requested_classes else ""
+                for value in shown_classes
+            ],
+            _classification_rank,
+        )
         classification = None if shown_index is None else shown_classes[shown_index].strip()
         classification_text = (
             None if shown_index is None else review["classification_texts"][shown_index]
         )
+        most_severe = _most_severe(shown_classes, _classification_rank) or ""
+        outranked = _classification_rank(most_severe) > _classification_rank(classification or "")
         impact = _most_severe(impacts, _IMPACT_RANK) or _first_non_empty(impacts)
 
         variants.append(
@@ -657,6 +668,7 @@ async def _fetch_variant_rows(
                 hgvsp=_first_non_empty(shown[2:3]) if shown else _first_non_empty(annotation.get("hgvsp_values", [])),
                 classification=classification,
                 classification_text=classification_text,
+                more_severe_classification=most_severe if outranked else None,
                 tags=sorted(review.get("tags", set())),
                 total_samples=int(row[5] or 0),
                 het_samples=int(row[4] or 0),

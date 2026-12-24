@@ -88,6 +88,9 @@ const GlobalSmallVariantTable = ({
                   ) : (
                     <span className="table-empty">—</span>
                   )}
+                  {variant.more_severe_classification ? (
+                    <div className="table-subtle">Another review: {variant.more_severe_classification}</div>
+                  ) : null}
                 </td>
                 <td className="table-wrap-cell">
                   {variant.consequence || <span className="table-empty">—</span>}

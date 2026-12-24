@@ -332,7 +332,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     says for how many families it is not.
   - The review-classification filters, on the family page and in the Variant Explorer, keep a
     variant by the class its review shows: a bare class word in the text, else its class tag,
-    else the text; the compound-het pair's review alike.
+    else the text; the compound-het pair's review alike. Under that filter a row of the Variant
+    Explorer shows the class asked for, the most severe of several, and names a more severe class
+    another review shows; without it, the most severe class.
 - **Inheritance**
   - De novo and hemizygous calls on a son's X and Y, and the sex-aware PM6/PS2 rule.
   - Compound-heterozygote pairing with read-backed phasing and informative relatives.

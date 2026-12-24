@@ -47,11 +47,14 @@ class GlobalVariantRowOut(BaseModel):
     # ClinVar is not shown.
     clinvar: Optional[str] = None
     clinvar_coga: List[ClinvarCogaOut] = Field(default_factory=list)
-    # The most severe class the variant's reviews show, each by the family page's rule
-    # (review_class_label), and the classification text of the review that shows it, as
-    # stored: its own text, or its compound-het pair's.
+    # The most severe class the variant's reviews show, of those the class filter asks for where
+    # one is set, each by the family page's rule (review_class_label), and the classification
+    # text of the review that shows it, as stored: its own text, or its compound-het pair's.
     classification: Optional[str] = None
     classification_text: Optional[str] = None
+    # Under a class filter, the most severe class another review of the variant shows, where it
+    # is more severe than ``classification``.
+    more_severe_classification: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
     total_samples: int = 0
     het_samples: int = 0

@@ -396,9 +396,10 @@ review in each.
   review keeps it empty while a shared review of the variant holds something, so X reads the
   variant as not reviewed; an empty review is no review to every reader. A compound-het pair is
   made and broken up within one analysis.
-- **Read across analyses.** The Variant Explorer shows, for each family, the tags and classes of
-  every review in effect in one of its analyses (each analysis's own, and a shared one an analysis
-  still reads). A tag-catalogue change, a family's tag list, a structure change (a member renamed or
+- **Read across analyses.** The Variant Explorer reads every review in effect in one of a family's
+  analyses (each analysis's own, and a shared one an analysis still reads): a variant's row shows
+  the tags of all of them and the most severe class, under a class filter the most severe of the
+  classes asked for, with a more severe class of another review named beside it. A tag-catalogue change, a family's tag list, a structure change (a member renamed or
   removed) and the family's data clear act on the reviews of every analysis.
 
 ### Concurrent review saves
