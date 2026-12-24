@@ -488,8 +488,8 @@ async def sign_out_report(
     they are now. A gate without concerns needs no acknowledgement.
 
     A record that holds the PGT embryo calls is first refused while an indication is incomplete,
-    and signed only once the signer confirmed its indications as they are
-    (``indications_confirmation_fingerprint``, ``signout_indications``). Every analysis but a PGT and
+    and signed only once the signer confirmed its indications as they are, with the analyst's conclusions
+    listed below them (``indications_confirmation_fingerprint``, ``signout_indications``). Every analysis but a PGT and
     a conventional NIPT is signed with its ``outcome`` (``signout_outcome``), and one with a signed
     version again only with the ``amendment`` that says why (``signout_amendment``).
     """

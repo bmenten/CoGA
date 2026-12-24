@@ -1,4 +1,4 @@
-"""What a PGT sign-out's embryo calls were made for (``signout_indications``, REQ-PGT-014).
+"""What a PGT sign-out's embryo calls were made for, and what was concluded (``signout_indications``, REQ-PGT-014).
 
 The owner's decisions of 2026-12-17 and 2026-12-18: a sign-out whose record holds the PGT embryo
 calls is refused, with no acknowledgement, while the family has no indication, an indication has
@@ -8,7 +8,8 @@ members' statuses, as exactly those of the request. The confirmation covers the 
 dialog listed: one that changed since is refused with them as they are now. It is refused too, by
 the owner's decision of 2026-12-24, while a relative of unknown degree is not read yet, and the
 refusal has the relatives read again. And, by the owner's decision of 2026-12-23, while a carrier test
-the calls rest on is not recorded (REQ-PGT-016). A record without the PGT embryo calls passes all of them.
+the calls rest on is not recorded (REQ-PGT-016). The same confirmation lists what the analyst concluded
+of each embryo (REQ-PGT-017), and covers it. A record without the PGT embryo calls passes all of them.
 """
 
 from __future__ import annotations
@@ -91,17 +92,35 @@ def _indication(position: int, label: str, *, region: bool = True, model: str | 
     }
 
 
-def _analysis(*indications: dict) -> PgtAnalysisOut:
+def _analysis(*indications: dict, embryos: tuple[dict, ...] = ()) -> PgtAnalysisOut:
     return PgtAnalysisOut.model_validate(
         {
             "indications": list(indications),
-            "combined": [],
+            "combined": list(embryos),
             "copy_number": {"longer_than": 10_000_000, "embryos": []},
             "pipeline_reading": None,
             "inputs": {"haplotype_sources": [], "blocks_outdated": False},
             "rules": _RULES,
         }
     )
+
+
+def _embryo(sample: str, conclusion: dict | None, *, call: str = "carrier") -> dict:
+    """An embryo's calls read together, with what the analyst concluded of it."""
+    return {"sample": sample, "sex": None, "call": call, "indications": [1], "conclusion": conclusion}
+
+
+def _concluded(chromosomes: str, *, by: str = "analyst", current: bool = True) -> dict:
+    return {
+        "results": [
+            {"position": 1, "label": "Disorder A", "call": "carrier", "one_side": None, "result": "carrier"}
+        ],
+        "chromosomes": chromosomes,
+        "note": None,
+        "current": current,
+        "updated_by": by,
+        "updated_at": "2026-12-24T10:00:00Z",
+    }
 
 
 def _refusal(analysis: PgtAnalysisOut | Unavailable | None, confirmation: str | None = None) -> dict:
@@ -336,11 +355,38 @@ def test_indications_that_changed_after_the_dialog_listed_them_are_refused_as_th
 
 def test_the_embryo_calls_are_no_part_of_what_the_signer_confirms() -> None:
     # The confirmation is of what the calls were made for, not of the calls: the record freezes
-    # them as they are when it is signed.
+    # them as they are when it is signed. An embryo without a conclusion is listed at gate 8.
     first = _indication(1, "Disorder A")
-    shown = _refusal(_analysis(first))["concerns_fingerprint"]
+    detail = _refusal(_analysis(first, embryos=(_embryo("EMB1", None),)))
+    shown = detail["concerns_fingerprint"]
+    assert detail["conclusions"] == []
     called = {**copy.deepcopy(first), "disease_haplotype_resolved": True}
     # Nor is what the analysis reads of a parent, which changes with her haplotypes, not with the request.
     called["members"][0]["risk_state"] = "affected_or_at_risk"
-    assert confirm_pgt_indications(_analysis(called), shown) == shown
+    uninformative = _embryo("EMB1", None, call="uninformative")
+    assert confirm_pgt_indications(_analysis(called, embryos=(uninformative,)), shown) == shown
     assert "risk_state" not in _refusal(_analysis(called))["indications"][0]["members"][0]
+
+
+@pytest.mark.parametrize(
+    "now",
+    [_concluded("no_abnormality_seen", by="another-analyst"), _concluded("abnormal", current=False), None],
+    ids=["replaced", "made of an earlier result since", "removed"],
+)
+def test_a_conclusion_that_changed_after_the_signer_saw_it_is_listed_as_it_is_now(now: dict | None) -> None:
+    first, second = _indication(1, "Disorder A"), _embryo("EMB2", _concluded("not_requested"))
+    seen = _analysis(first, embryos=(_embryo("EMB1", _concluded("abnormal")), second))
+    detail = _refusal(seen)
+    assert detail["conclusions"] == [
+        {"sample": "EMB1", "conclusion": _concluded("abnormal")},
+        {"sample": "EMB2", "conclusion": _concluded("not_requested")},
+    ]
+    shown = detail["concerns_fingerprint"]
+    assert confirm_pgt_indications(seen, shown) == shown
+
+    detail = _refusal(_analysis(first, embryos=(_embryo("EMB1", now), second)), shown)
+    assert (detail["gate"], detail["concerns_changed"]) == (INDICATIONS_CONFIRMATION_GATE, True)
+    assert [(listed["sample"], listed["conclusion"]) for listed in detail["conclusions"]] == [
+        *([("EMB1", now)] if now else []),
+        ("EMB2", _concluded("not_requested")),
+    ]

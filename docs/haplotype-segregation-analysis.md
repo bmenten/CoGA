@@ -345,7 +345,8 @@ disease haplotype it is at risk, as its call would say, and *Carrier* would read
 - **At sign-out** three kinds of embryo are listed among the unfinished reviews (gate 8 of
   [clinical-traceability.md](clinical-traceability.md)): one without a conclusion, one whose conclusion was made of an
   earlier result, and one of which the analyst concluded a genetic result where CoGA made no call. One reason
-  acknowledges them.
+  acknowledges them. Before that, the confirmation of the indications (gate 3) lists every conclusion the record will
+  hold, and the sign-out is refused when one was replaced after the signer saw it.
 - Nothing here says whether an embryo is transferred: that is the clinical report's.
 
 `EmbryoConclusion.tsx` and `EmbryoConclusionDialog.tsx` show and make it in the *Embryo results* table,

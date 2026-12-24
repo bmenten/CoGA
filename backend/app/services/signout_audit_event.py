@@ -125,8 +125,8 @@ def sign_out_event(
         "import_incomplete_concerns_fingerprint": outcomes[IMPORT_GATE].fingerprint,
         "package_source_change_concerns_fingerprint": outcomes[PACKAGE_SOURCE_GATE].fingerprint,
         "unreviewed_findings_concerns_fingerprint": outcomes[UNREVIEWED_GATE].fingerprint,
-        # The fingerprint of the PGT indications the signer confirmed as the request's, as
-        # the confirmation listed them (None: the record holds no PGT embryo calls).
+        # The fingerprint of the PGT indications the signer confirmed as the request's, and of the
+        # conclusions, as the confirmation listed them (None: the record holds no PGT embryo calls).
         "indications_confirmation_fingerprint": indications_confirmation,
         # What the signed record could not capture (a failed lookup), so the trail
         # says the record is incomplete rather than leaving it to be noticed.

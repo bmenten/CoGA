@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useReportSignOut } from '../reportSignOut';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { pgtConclusion } from '../../../test/pgtAnalysis';
 
 // The sign-out of a record that holds the PGT embryo calls (signout_indications.py): refused while
 // an indication is incomplete, and signed only once the signer confirmed the indications listed,
-// by the fingerprint of the refusal that listed them (the owner's decisions of 2026-12-17).
+// with the analyst's conclusions below them, by the fingerprint of the refusal that listed them (the
+// owner's decisions of 2026-12-17).
 
 const apiMock = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
@@ -46,6 +48,7 @@ const CONFIRMATION_409 = refusal({
   gate: 'pgt_indications_confirmation',
   message: 'Sign-out freezes the PGT embryo calls at these indications. Confirm that they are exactly the indications of the request.',
   indications: INDICATIONS,
+  conclusions: [],
   concerns_fingerprint: FINGERPRINT,
   concerns_changed: false,
 });
@@ -143,6 +146,7 @@ describe('the sign-out of a PGT family’s embryo calls', () => {
           gate: 'pgt_indications_confirmation',
           message: 'Confirm them.',
           indications: INDICATIONS.slice(0, 1),
+          conclusions: [],
           concerns_fingerprint: changedFingerprint,
           concerns_changed: true,
         }),
@@ -151,13 +155,47 @@ describe('the sign-out of a PGT family’s embryo calls', () => {
     renderSignOut();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm and sign out' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/the indications changed after this dialog listed them/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /the indications or the conclusions changed after this dialog listed them/,
+    );
     const dialog = screen.getByRole('dialog', { name: 'Confirm the indications' });
     expect(within(within(dialog).getByRole('list', { name: 'Indications' })).getAllByRole('listitem')).toHaveLength(1);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and sign out' }));
     await waitFor(() => expect(apiMock.post).toHaveBeenCalledTimes(3));
     expect(posted()[2]).toMatchObject({ indications_confirmation_fingerprint: changedFingerprint });
+  });
+
+  it('lists what was concluded of each embryo, and again as it is now when it was replaced meanwhile', async () => {
+    const seen = pgtConclusion({ chromosomes: 'abnormal', note: 'Trisomy 21.' });
+    const replaced = pgtConclusion({ updated_by: 'another-analyst' });
+    const listing = (conclusions: unknown[], concerns_fingerprint: string, concerns_changed: boolean) =>
+      refusal({ ...CONFIRMATION_409.response.data.detail, conclusions, concerns_fingerprint, concerns_changed });
+    const earlier = { sample: 'EMB2', conclusion: { ...seen, current: false } };
+    apiMock.post
+      .mockRejectedValueOnce(listing([{ sample: 'EMB1', conclusion: seen }, earlier], FINGERPRINT, false))
+      .mockRejectedValueOnce(listing([{ sample: 'EMB1', conclusion: replaced }], 'e'.repeat(64), true))
+      .mockResolvedValueOnce({ data: { version: 1 } });
+    renderSignOut();
+    const listed = () =>
+      within(screen.getByRole('list', { name: 'Conclusions' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+
+    const confirm = await screen.findByRole('button', { name: 'Confirm and sign out' });
+    expect(screen.getByText('The record will hold these conclusions:')).toBeInTheDocument();
+    expect(listed()).toEqual([
+      'EMB1: Unaffected; chromosomes: Abnormal. “Trisomy 21.” (lab-analyst, 2026-10-02 09:30 UTC)',
+      'EMB2: ⚠ made of an earlier result: Unaffected (CoGA then: Unaffected); chromosomes: Abnormal. “Trisomy 21.” (lab-analyst, 2026-10-02 09:30 UTC)',
+    ]);
+
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/the conclusions changed after this dialog listed them/);
+    expect(listed()).toEqual([
+      'EMB1: Unaffected; chromosomes: No abnormality seen. (another-analyst, 2026-10-02 09:30 UTC)',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and sign out' }));
+    await waitFor(() => expect(posted()[2]).toMatchObject({ indications_confirmation_fingerprint: 'e'.repeat(64) }));
   });
 
   it('says why an incomplete indication is not signed out, and offers no way past it', async () => {

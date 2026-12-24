@@ -35,7 +35,10 @@ import { describeSignedDrift, describeSignedStructuralDrift } from './signedDrif
 import AmendmentDialog, { type AmendedVersion } from './AmendmentDialog';
 import OutcomeDialog, { type OutcomeRefusal } from './OutcomeDialog';
 import SignOutFailure from './SignOutFailure';
-import IndicationsConfirmationDialog, { type ConfirmedIndication } from './IndicationsConfirmationDialog';
+import IndicationsConfirmationDialog, {
+  type ConfirmedIndication,
+  type ListedConclusion,
+} from './IndicationsConfirmationDialog';
 
 /** What a page that signs a family out holds of the sign-out (`useReportSignOut`). */
 export interface ReportSignOut {
@@ -134,7 +137,7 @@ type SignOutVars = {
   acknowledgeUnreviewed?: boolean;
   unreviewedReason?: string;
   unreviewedFingerprint?: string;
-  /** The PGT indications confirmed: the fingerprint of those the confirmation listed. */
+  /** The PGT indications confirmed: the fingerprint of those, and of the conclusions, the confirmation listed. */
   indicationsFingerprint?: string;
   /** What the signer concludes of the analysis. */
   outcome?: ReportOutcome;
@@ -179,10 +182,11 @@ type AcknowledgedGate =
       findings: SnapshotUnreviewedFinding[];
     });
 
-/** The PGT indications the signer confirms, in `IndicationsConfirmationDialog`. */
+/** The PGT indications the signer confirms, and the conclusions listed below them, in `IndicationsConfirmationDialog`. */
 type IndicationsConfirmation = ShownConcerns & {
   kind: 'pgt_indications_confirmation';
   indications: ConfirmedIndication[];
+  conclusions: ListedConclusion[];
 };
 
 /** The outcome the signer chooses, in `OutcomeDialog`. */
@@ -300,12 +304,13 @@ const parseGateRefusal = (
     };
   }
   if (gate === 'pgt_indications_confirmation') {
-    const confirmation = detail as { message?: string; indications?: ConfirmedIndication[] };
+    const confirmation = detail as Pick<IndicationsConfirmation, 'message' | 'indications' | 'conclusions'>;
     return {
       active: {
         kind: 'pgt_indications_confirmation',
-        message: confirmation.message || 'Confirm that these are exactly the indications of the request.',
-        indications: confirmation.indications ?? [],
+        message: confirmation.message,
+        indications: confirmation.indications,
+        conclusions: confirmation.conclusions,
         ...shownConcerns(detail),
         vars,
       },
@@ -752,6 +757,7 @@ export const useReportSignOut = (
         return (
           <IndicationsConfirmationDialog
             indications={gate.indications}
+            conclusions={gate.conclusions}
             message={gate.message}
             changed={gate.changed}
             error={signOutError}

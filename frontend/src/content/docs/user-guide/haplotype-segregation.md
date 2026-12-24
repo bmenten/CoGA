@@ -294,7 +294,8 @@ later cycle leave your earlier conclusions standing, unless they change how CoGA
 refused when a colleague changed the conclusion, or CoGA's results changed, while your dialog was open.
 
 The live report shows the conclusions, and the signed version opens its embryo results with them, naming who concluded
-and who signed. One made of an earlier result is told there beside CoGA's call, not as the embryo's conclusion. The sign-out lists each embryo without a conclusion, each one concluded on an earlier result, and each
-one concluded where CoGA made no call.
+and who signed. One made of an earlier result is told there beside CoGA's call, not as the embryo's conclusion. The
+sign-out first lists every conclusion the record will hold, then asks a reason for each embryo without a conclusion, each
+one concluded on an earlier result, and each one concluded where CoGA made no call.
 
 [Haplotype segregation reference (colours, inference rules, embryo calls)](/docs/reference/haplotype-segregation "further-reading")

@@ -1886,10 +1886,16 @@ other passes it unasked (`services/signout_indications.py`).
   as the embryo calls read it (`position`, `label`, `region_of_interest`, `inheritance_model`,
   `clear_donor`, `causal_variants`, `causal_variants_outside`, `members` with their statuses and carrier tests
   for its disorder, and `carrier_tests_of`), with its `concerns_fingerprint`. The sign-out
-  dialog lists them, with **⚠** at a causal variant outside the region, and its *Confirm and sign out* sends the fingerprint back as
-  `indications_confirmation_fingerprint`, as an acknowledgement does (*An acknowledgement covers
+  dialog lists them, with **⚠** at a causal variant outside the region, and its *Confirm and sign out*
+  sends the fingerprint back as `indications_confirmation_fingerprint`, as an acknowledgement does (*An acknowledgement covers
   the concerns its dialog showed*, below). The record freezes `indications_confirmed`, and the
   audit event the fingerprint.
+- The same 409 lists what the analyst concluded of each embryo, as the record will hold it (`conclusions`:
+  the `sample` and its `conclusion`; REQ-PGT-017), and the dialog shows it below the indications. An analyst
+  may replace a conclusion while the signer's page is open, and for the chromosomes it is the only verdict there
+  is. When one is replaced or removed after that, or becomes one of an earlier result, nothing is signed and the
+  dialog shows the list as it is now. No reason is asked, and CoGA's own calls are not listed: an embryo CoGA reads otherwise since, or
+  one nobody concluded on, is a finding of gate 8.
 
 **4. Evidence drift.** Any drifted, unknown, missing or unsnapshotted classification, of a small
 variant or of an SV or CNV; a `noted` one is frozen with them and neither counted nor listed. One acknowledgement covers both; the message says how many are SVs or
@@ -2099,7 +2105,7 @@ acknowledgement.
 | Incomplete import | `import_incomplete` and `import_unfinished`, each without its `at` (the message names the time; the jobs and datasets say which failure it is) | `import_incomplete_concerns_fingerprint` |
 | Package folder | `package_source_changes`: each change that gates (one per analysis), without `detected_at` (a change found again, as it was, is the same concern; a change the sign-out's own check found has none) | `package_source_change_concerns_fingerprint` |
 | Unfinished reviews | `unreviewed_findings` | `unreviewed_findings_concerns_fingerprint` |
-| PGT indications (gate 3) | `indications`, as listed | `indications_confirmation_fingerprint` |
+| PGT indications (gate 3) | `indications` and `conclusions`, as listed | `indications_confirmation_fingerprint` |
 
 The sign-out reads the gate again and compares the fingerprint it was sent with:
 

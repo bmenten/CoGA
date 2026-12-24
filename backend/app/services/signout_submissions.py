@@ -34,7 +34,7 @@ from .family_package_records import analysis_label
 from .report_signout_service import read_signable_report
 from .signout_gate_messages import build_signout_gate_context
 from .signout_gates import QC_GATE, UNREVIEWED_GATE
-from .signout_indications import complete_pgt_indications
+from .signout_indications import complete_pgt_analysis
 from .signout_submission_mail import SignoutNotice
 from .signout_submission_pg import (
     RETURNED_ACTION,
@@ -106,7 +106,7 @@ async def _preview(
     body = await read_signable_report(
         session, context, family_id=context.family_id, user=user, project_id=project_id, analysis_type=analysis_type
     )
-    complete_pgt_indications(body.pgt_analysis)
+    complete_pgt_analysis(body.pgt_analysis)
     return SignoutPreviewOut(analysis_type=body.analysis_type, concerns=signout_concerns(body))
 
 
