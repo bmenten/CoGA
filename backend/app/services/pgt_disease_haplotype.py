@@ -829,10 +829,11 @@ def sides_read(
     """By sample, the sides the members the calls rest on are read on for them. Under a recessive model
     each side with a disease haplotype is read apart, and one where the members contradict each other;
     X-linked, with the members whose X from the mother clears her other one, or the father's
-    (:func:`_clearing_an_x`). Under a dominant model the members' homologs of both parents were compared, and a
-    block that names the wrong one on either side may hide the disease haplotype: every side a member shows a
-    homolog on (the owner's decision of 2026-12-23), and the disease haplotype's for one who counts by the record
-    alone (:func:`_gave_it_unread`)."""
+    (:func:`_clearing_an_x`), and for both sides where a member shows a homolog on either: of one who shows none,
+    such as an affected female who was not sequenced, nothing was read. Under a dominant model the members' homologs
+    of both parents were compared, and a block that names the wrong one on either side may hide the disease
+    haplotype: every side a member shows a homolog on (the owner's decision of 2026-12-23), and the disease
+    haplotype's for one who counts by the record alone (:func:`_gave_it_unread`)."""
     dominant = model.mode in DOMINANT_MODES
     resolved = {signature.origin for signature in model.signatures}
     read: dict[str, list[Origin]] = {}
@@ -848,7 +849,8 @@ def sides_read(
         for member in members:
             if member not in readers and not (origin == "maternal" and member in clearing):
                 continue
-            by_record = origin in resolved and has_the_disease(member) and not carried_signatures(member, segments, region)
-            if not dominant or by_record or carried_signatures(member, segments, region, origin):
+            shown = carried_signatures(member, segments, region)
+            by_record = dominant and origin in resolved and has_the_disease(member) and not shown
+            if by_record or any(not dominant or homolog.origin == origin for homolog in shown):
                 read.setdefault(str(member["sample_id"]), []).append(origin)
     return read

@@ -587,7 +587,8 @@ not recorded, who may be a son.
     `combined_call` does not read it, and an embryo with it counts as uninformative at that indication.
   - Each disease haplotype, under every model, comes with the members it is read from, their statuses and their
     homologs there (`PgtDiseaseHaplotypeOut.read_from`), by the blocks that were read in the end: a relative not used
-    is named, if at all, as one who was not sequenced is, by its status alone. `frontend/src/lib/pgtRelativeReadings.ts` words them for
+    is named, if at all, as one who was not sequenced is, by its status alone. Nor is an affected female who was not
+    sequenced named under an X-linked recessive model, as her status does not tell which X has the disease. `frontend/src/lib/pgtRelativeReadings.ts` words them for
     the family page, the live report, the signed view and the tracks (*M1 (recessive, the mother's side): MGF is not
     a carrier and has M2*), and says what would tell a side that is not told (`recessiveRemedies`).
   - The package import makes an index affected, under this model or another, only where no status was recorded for

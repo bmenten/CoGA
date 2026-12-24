@@ -246,6 +246,21 @@ def test_the_sides_a_member_is_read_on_for_the_disease_haplotype(
     assert disease.sides_read(model, affected, segments, Region("X", 40, 60)) == expected
 
 
+def test_an_affected_female_is_held_to_both_sides_unless_she_shows_nothing() -> None:
+    # X-linked recessive, read from affected females alone: one unread on the mother's side is held to the markers
+    # there all the same, and one who was not sequenced is read on neither.
+    daughters = _placed([{"sample_id": name, "clinical_status": "affected", "sex": "female"} for name in ("D1", "D2", "D3")])
+    segments = segment_map([
+        {"sample": sample, "segments": [{"chr": "X", "start": 0, "end": 100, "hap1": "0", "hap2": hap2}]}
+        for sample, hap2 in (("D1", "1"), ("D2", "?"))
+    ])
+    region = Region("X", 40, 60)
+    signatures = (disease.DiseaseSignature("paternal", "0", "x-linked"), disease.DiseaseSignature("maternal", "1", "x-linked"))
+    model = disease.DiseaseModel("x_linked_recessive", signatures, True)
+    both = ["paternal", "maternal"]
+    assert disease.sides_read(model, daughters, segments, region) == {"D1": both, "D2": both}
+
+
 @pytest.mark.parametrize(
     ("mode", "her_paternal", "expected"),
     [
