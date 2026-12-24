@@ -396,6 +396,10 @@ the window is a maternal allele, one below it noise: both are left out (*outside
 | Paternal signal | −2 when the father has a low-level, thin or missing call, or calls part of the allele |
 | Variant class | SNV +1, indel −1, MNV −2; an indel in a repeat of 3 units or more a further −2 |
 
+The caller's FILTER counts only when the plasma has a VCF of its own. In one combined VCF of the father
+and the plasma it describes the whole record, so every plasma call counts as passed, and the same
+variant can score 2 points higher there than from two files.
+
 **The priority.**
 
 - *High*: in the strict window, a score of 10 or more, an SNV or an indel not in a repeat, and no
