@@ -317,10 +317,18 @@ page gets the choices with the analysis (`conclusion_choices`), and a save is ch
 | Uninformative or not called | each choice |
 | Uninformative, one side telling *Not affected, carrier status unknown* | Carrier; Unaffected; Not affected, carrier status unknown; Inconclusive; No result |
 | Uninformative, one side telling *Carrier or affected* | Affected / at risk; Carrier; Carrier or affected; Inconclusive; No result |
+| Uninformative, a disease haplotype seen in the embryo and the other side open | the same as under *Carrier or affected* |
 
 An embryo that cannot be a carrier is offered none of *Carrier*, *Not affected, carrier status unknown* and *Carrier or
 affected* (`can_be_carrier`): each embryo under a dominant model, and a son under an X-linked recessive one. With the
 disease haplotype it is at risk, as its call would say, and *Carrier* would read as cleared.
+
+An embryo may stay uninformative with a disease haplotype seen in it, where its own haplotype from the other parent
+does not cover the ROI or that parent's side is undecided. The page gives it no line, but it is a carrier or affected,
+so *Unaffected* and *Not affected, carrier status unknown* are not offered (`_told_without_call`). Every choice stays
+where the haplotype may not be the embryo's: the family's members contradict each other, no marker was counted, or the
+markers of that side do not bear out the embryo's block. The same holds for the father's X in an embryo whose sex is
+not recorded, who may be a son.
 
 - **The chromosomes** (`chromosome_choices`): *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of
   mosaicism, low range* (below 50% of the cells) or *high range* (from 50%), *Not part of this request*. Each may be

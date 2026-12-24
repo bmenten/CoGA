@@ -1,6 +1,7 @@
 """What an analyst may conclude of a PGT embryo (``pgt_conclusion_rules``, REQ-PGT-017).
 
-Every pair of what CoGA says of an embryo and what may be concluded of it, with the note it needs; the
+Every pair of what CoGA says of an embryo and what may be concluded of it, with the note it needs, and that one
+seen with a disease haplotype is never unaffected; the
 chromosomes, whose note depends on what CoGA lists of the embryo; what a conclusion was made of, which a
 changed result of the embryo changes and another embryo leaves as it is; and what a save is refused for.
 Pure: no I/O. Synthetic values only.
@@ -102,6 +103,62 @@ def test_the_choices_follow_the_indications_model_and_the_embryos_sex(
     [choices] = conclusion_choices(_analysis(change))
     [at] = choices.indications
     assert ("carrier" in {choice.result for choice in at.results}) is offered
+
+
+def _seen(homologs: list[tuple[str, str]], **values: Any) -> dict[str, Any]:
+    """EMB1 not called, carrying these homologs all over the ROI; ``values`` over that."""
+    inherited = [
+        {"origin": origin, "homolog": homolog, "start": 117400000, "end": 117700000} for origin, homolog in homologs
+    ]
+    return {"call": "uninformative", "inherited": inherited, **values}
+
+
+# Every result; those left for one seen with a disease haplotype, a carrier or affected.
+ANY, NOT_CLEAR = "nnnnn++", "nn--n++"
+
+
+@pytest.mark.parametrize(
+    ("indication", "embryo", "offered"),
+    [
+        # The mother's disease haplotype, and nothing read of the father's side.
+        ({}, _seen([("maternal", "1")], roi_not_covered=True), NOT_CLEAR),
+        ({}, _seen([("maternal", "0")], roi_not_covered=True), ANY),
+        # A daughter under an X-linked recessive model, whose father's side is undecided.
+        ({"inheritance_model": "XLR"}, _seen([("paternal", "0"), ("maternal", "1")], undecided_sides=["paternal"]), NOT_CLEAR),
+        # Of one whose sex is not recorded, who may be a son, the father's X tells nothing.
+        ({"inheritance_model": "XLR"}, _seen([("paternal", "1"), ("maternal", "0")], sex=None), ANY),
+        ({"inheritance_model": "XLR"}, _seen([("paternal", "1")], roi_not_covered=True), NOT_CLEAR),
+        # Something recorded of the family is wrong, or nothing bears the embryo's block out: nothing is told of it.
+        ({"contradictions": [{"side": "paternal", "members": []}]}, _seen([("maternal", "1")]), ANY),
+        ({}, _seen([("maternal", "1")], qc=None), ANY),
+        ({}, _seen([("maternal", "1")], mixed_homologs=["maternal"]), ANY),
+        ({}, _seen([("maternal", "1")], markers_off_block=["maternal"]), ANY),
+        ({}, _seen([("maternal", "1")], sides_without_markers=["maternal"]), ANY),
+        # The other side's markers say nothing of this one.
+        ({}, _seen([("maternal", "1")], mixed_homologs=["paternal"]), NOT_CLEAR),
+        # Its call says it already.
+        ({}, _seen([("maternal", "1")], call="carrier"), "n+-nnnn"),
+    ],
+    ids=[
+        "seen with it", "seen with the other", "X-linked, a daughter", "X-linked, no sex",
+        "the father's X in a daughter", "contradiction", "no markers counted", "mixed",
+        "off the block", "no markers", "the other side mixed", "called",
+    ],
+)
+def test_an_embryo_seen_with_a_disease_haplotype_is_never_concluded_unaffected(
+    indication: dict[str, Any], embryo: dict[str, Any], offered: str
+) -> None:
+    def change(analysis: dict[str, Any]) -> None:
+        both = [
+            {"origin": origin, "homolog": homolog, "kind": "x-linked", "read_from": []}
+            for origin, homolog in (("paternal", "1"), ("maternal", "1"))
+        ]
+        _at_indication(**{"inheritance_model": "AR", "contradictions": [], "disease_haplotypes": both, **indication})(analysis)
+        _at_embryo(**{"sex": "female", **embryo})(analysis)
+
+    [choices] = conclusion_choices(_analysis(change))
+    needs_note = {choice.result: choice.needs_note for choice in choices.indications[0].results}
+    assert "".join("-" if one not in needs_note else "n" if needs_note[one] else "+" for one in RESULTS) == offered
 
 
 def test_every_call_and_every_line_of_one_side_is_in_the_table() -> None:

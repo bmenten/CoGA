@@ -225,6 +225,7 @@ An analyst's conclusion is the same as CoGA's call or more cautious (REQ-PGT-017
 - An embryo called at risk becomes *Inconclusive* or *No result* only, not *Carrier or affected*, although that does not clear it either.
 - An embryo called a carrier may become *Not affected, carrier status unknown*, for an analyst who doubts the carrier side alone.
 - A result that repeats what one parent's side tells is still one CoGA did not call: it asks for a note and is listed at sign-out. *Inconclusive* and *No result* without a call are neither.
+- An embryo without a call in which CoGA sees a disease haplotype, while the other parent's side is open, is offered neither *Unaffected* nor *Not affected, carrier status unknown*, although the page gives it no line.
 - The three results that speak of a carrier are not offered for an embryo that cannot be one: under a dominant model, and for a son under an X-linked recessive one. CoGA never calls such an embryo a carrier either.
 - A conclusion made where CoGA made no call is asked for again when the homologs the embryo carries change, not when only the recorded status of a family member does.
 - Done when: the lab director and QA record each choice.
