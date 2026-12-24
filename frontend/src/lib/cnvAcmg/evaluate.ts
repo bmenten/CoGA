@@ -1,21 +1,34 @@
-// Auto-suggest ClinGen CNV evidence from the structural variant's available data.
-// Conservative by design: it fires only on signals the SV payload reliably carries
-// (gene overlap, gene constraint, the inheritance the parents' calls give it), and ticks a
-// criterion only where that signal is all the criterion asks for. The analyst confirms and
-// completes the rest in the modal.
+// Auto-suggest ClinGen CNV evidence from what CoGA holds of the structural variant: the
+// protein-coding genes it hits an exon of, by the assembly's transcripts, the gene constraint its
+// caller names and the inheritance the parents' calls give it. A suggestion marks a criterion and
+// says why; it scores nothing. The analyst ticks what holds and completes the rest in the modal.
 
+import { plural } from '../countOf';
 import { svKind } from '../svKind';
 import { cnvCriterionMap } from './criteria';
 import type { CnvKind, CnvSuggestion } from './types';
 
+/** A protein-coding gene the SV overlaps on the assembly's transcripts; no `exons` where it lies in
+ * an intron of the gene. */
+export interface CnvOverlappedGene {
+  gene: string;
+  exons: number[];
+}
+
 export interface CnvVariantInput {
   type?: string | null;
-  gene?: string | null;
   genePli?: number | null;
   /** The SV's inheritance, read from the parents' calls (``annotation_extra.inheritance``). */
   inheritance?: string | null;
-  /** Number of protein-coding genes the event overlaps (for section-3 scoring). */
-  geneCount?: number | null;
+  /**
+   * How many protein-coding genes the SV hits an exon of, by the assembly's transcripts, as the
+   * server counts them (`gene_count`); null where it could not read them for all of the SV, which
+   * suggests neither gene content (section 1) nor gene count (section 3). The caller's own gene
+   * list never stands in: it can name non-coding genes and the genes beside the SV.
+   */
+  geneCount: number | null;
+  /** The genes it overlaps on those transcripts, in the order its card ranks them. */
+  genes: readonly CnvOverlappedGene[];
 }
 
 // Section-3 gene-count tiers (ClinGen): losses 0–24 / 25–34 / 35+; gains use the
@@ -49,21 +62,69 @@ export const cnvGeneCountMode = (type?: string | null): CnvGeneCountMode =>
 
 export const cnvGeneCountHint = (type?: string | null): string =>
   cnvGeneCountMode(type) === 'all'
-    ? 'Count every protein-coding gene wholly or partially within the event.'
+    ? "Count every protein-coding gene wholly or partially within the event. CoGA's number is the genes it hits an exon of, by the assembly's transcripts, not the genes its caller lists."
     : 'Count only genes disrupted by a breakpoint — fully contained genes keep their copy number for inversions, translocations and insertions.';
+
+// The genes a note names; the count beside it says how many there are.
+const NAMED_GENES = 3;
+
+const geneNames = (genes: readonly CnvOverlappedGene[]): string => {
+  const named = genes.slice(0, NAMED_GENES).map(({ gene }) => gene).join(', ');
+  return genes.length > NAMED_GENES ? `${named} and ${plural(genes.length - NAMED_GENES, 'more gene')}` : named;
+};
+
+type Suggest = (code: string, evidence: string, asks?: string) => void;
+
+/**
+ * The gene content (1A, 1B) and the gene count (section 3) of an SV, from the protein-coding
+ * genes it overlaps on the assembly's transcripts. The count is the one the server serves
+ * (`gene_count`): the genes it hits an exon of. 1B always asks more, as CoGA reads no other
+ * functionally important element. An SV that lies in introns alone is within a gene but over no
+ * coding element: 1A is marked with that question, and 1B's points are not suggested.
+ * An inversion, translocation or insertion changes the copy number of no gene it spans, so only
+ * the genes its breakpoints disrupt count and its tier is 3A whatever its span.
+ */
+const suggestGenes = (
+  { type, genes }: CnvVariantInput,
+  geneCount: number,
+  kind: CnvKind,
+  suggest: Suggest,
+): void => {
+  const overExons = genes.filter(({ exons }) => exons.length > 0);
+  if (genes.length === 0) {
+    suggest(
+      '1B',
+      "Overlaps no protein-coding gene, by the assembly's transcripts.",
+      '1B also asks for no other known functionally important element, such as a regulatory region or a non-coding gene: CoGA reads none of those.',
+    );
+  } else if (overExons.length === 0) {
+    suggest(
+      '1A',
+      `Lies in an intron of ${geneNames(genes)}, over no exon.`,
+      '1A asks for a protein-coding or another known functionally important element: check whether the event affects the gene. If it holds none, 1B applies.',
+    );
+  } else {
+    suggest('1A', `Overlaps an exon of ${geneNames(overExons)}.`);
+  }
+  const counted = `${plural(geneCount, 'protein-coding gene')} with an exon hit, by the assembly's transcripts.`;
+  if (cnvGeneCountMode(type) === 'disrupted') {
+    // A handful of genes at most, whatever the span. The note says why 3A stands beside a larger
+    // one: a statement of the rule, not an instruction.
+    suggest('3A', `${counted} Only the genes a breakpoint disrupts count for an inversion, translocation or insertion.`);
+  } else {
+    suggest(cnvGeneCountTier(kind, geneCount), counted);
+  }
+};
 
 /**
  * The criteria to suggest for the SV scored as `kind`, by default the kind of its type, each
  * at the catalogue's points for it. The dialog asks for each kind on its own: the two kinds
  * tier section 3 differently and only a loss takes 2H from the pLI.
  *
- * A suggestion opens ticked where what CoGA reads is all the criterion asks: the gene content
- * (1A, 1B) and the gene count (section 3; an event that disrupts genes only at its breakpoints
- * is in the lowest tier). It is marked and noted but left unticked where the
- * evaluator must add what CoGA does not hold (`asks`): 2H asks for two predictors and the pLI
- * is one, and a de novo SV (5A) scores by how specific the phenotype is and by whether
- * parentage is confirmed. An inherited SV suggests nothing in section 5: its row (5B, 5C, 5D)
- * depends on the carrier parent's phenotype and the patient's.
+ * Where the criterion asks more than CoGA reads, the suggestion says what (`asks`): 2H asks for
+ * two predictors and the pLI is one, and a de novo SV (5A) scores by how specific the phenotype is
+ * and by whether parentage is confirmed. An inherited SV suggests nothing in section 5: its row
+ * (5B, 5C, 5D) depends on the carrier parent's phenotype and the patient's.
  */
 export const evaluateCnv = (
   input: CnvVariantInput,
@@ -71,36 +132,18 @@ export const evaluateCnv = (
 ): CnvSuggestion[] => {
   const map = cnvCriterionMap(kind);
   const out: CnvSuggestion[] = [];
-  const suggest = (code: string, evidence: string, asks: string | null = null) =>
-    out.push({ code, points: map[code].defaultPoints, evidence, asks });
-  const hasGene = Boolean(input.gene && input.gene.trim());
+  const suggest: Suggest = (code, evidence, asks) => {
+    out.push({ code, points: map[code].defaultPoints, evidence, asks: asks ?? null });
+  };
 
-  const geneCount =
-    typeof input.geneCount === 'number' && Number.isFinite(input.geneCount) ? input.geneCount : null;
-  if (hasGene || (geneCount ?? 0) > 0) {
-    suggest('1A', `Overlaps ${input.gene || 'a protein-coding gene'}.`);
-    if (geneCount !== null) {
-      const genes = `${geneCount} overlapped protein-coding gene${geneCount === 1 ? '' : 's'}`;
-      if (cnvGeneCountMode(input.type) === 'all') {
-        // Copy-number events (DEL/DUP): the overlapped protein-coding gene count is
-        // the ClinGen section-3 count, so auto-score the tier.
-        suggest(cnvGeneCountTier(kind, geneCount), `${genes}.`);
-      } else {
-        // Inversions/translocations/insertions: only the genes a breakpoint disrupts count,
-        // a handful at most whatever the overlap, so the tier is 3A. The note says why 3A
-        // stands beside a larger overlap: a statement of the rule, not an instruction.
-        suggest(
-          '3A',
-          `${genes}. Only the genes a breakpoint disrupts count for an inversion, translocation or insertion.`,
-        );
-      }
-    }
-  } else if (geneCount === 0) {
-    suggest('1B', 'No protein-coding gene overlap detected.');
-  }
+  if (input.geneCount !== null) suggestGenes(input, input.geneCount, kind, suggest);
 
+  // The pLI is the caller's, and its gene can be one beside the SV: an SV CoGA placed over no
+  // gene has no gene to call haploinsufficient. Where the genes could not be read, the pLI is all
+  // there is, and 2H is marked on it.
+  const overNoGene = input.geneCount !== null && input.genes.length === 0;
   const pli = input.genePli;
-  if (kind === 'loss' && typeof pli === 'number' && pli >= 0.9) {
+  if (kind === 'loss' && !overNoGene && typeof pli === 'number' && pli >= 0.9) {
     suggest(
       '2H',
       `Constrained gene (pLI ${pli.toFixed(3)}).`,

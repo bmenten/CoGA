@@ -38,9 +38,8 @@ export interface CnvSuggestion {
   evidence: string;
   /**
    * What the criterion asks beyond that, for the evaluator to add; null when what CoGA read is
-   * all it asks. A suggestion with nothing left to add opens ticked. One with something left
-   * opens marked and unticked, and the dialog shows this under its row without saving it: an
-   * evaluator who ticks the row signs what was read, not CoGA's caveat.
+   * all it asks. The dialog shows it under the criterion's row without saving it: an evaluator who
+   * ticks the row signs what was read, not CoGA's caveat.
    */
   asks: string | null;
 }

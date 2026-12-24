@@ -614,9 +614,6 @@ def parse_dbnsfp_gene_rows(
                 "previous_symbols": previous_symbols,
                 "alias_symbols": aliases,
                 "function": function_description,
-                "haploinsufficiency_index": (
-                    constraint_metrics["p_hi"] * 100 if "p_hi" in constraint_metrics else None
-                ),
                 "pli": constraint_metrics.get("gnomad_pli"),
                 "loeuf": constraint_metrics.get("gnomad_loeuf"),
                 "gencc_classifications": gencc_classification_counts,

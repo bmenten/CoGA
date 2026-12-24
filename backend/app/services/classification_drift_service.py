@@ -23,8 +23,8 @@ names its consequence and its missense Z as gone.
 Structural-variant / CNV classifications are checked the same way, under ``structural``:
 each CNV (ClinGen) scoring's frozen ``cnv_evidence_snapshot`` against the row of the
 caller it was frozen from as it is now (``structural_variant_evidence``), the evidence
-hash being the drift key and the inputs that moved (genes, pLI, inheritance, type, locus)
-the specifics.
+hash being the drift key and the inputs that moved (genes, how many it hits an exon of, pLI,
+inheritance, type, locus) the specifics.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ from .analysis_reviews import read_scoped_reviews
 from .clickhouse_small_variants import get_small_variant_family_record
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .access_control import CurrentUser
-from .small_variant_inheritance_pairs import _family_pedigree
 from .clickhouse_variant_records import _status_terms
 from .clinvar_coga import clinvar_coga_by_id, clinvar_coga_read
 from .hash_chain import same_canonical_json as _same
@@ -58,6 +57,7 @@ from .structural_variant_evidence import (
     diff_structural_evidence,
     fetch_structural_variant_records,
     frozen_evidence_source,
+    read_structural_evidence,
 )
 
 # The snapshot's groups of values, each compared field by field.
@@ -394,8 +394,6 @@ async def structural_classification_drift(
     can never clear the sign-out gate unexamined. Entries are sorted by variant id, which
     the signed record needs for a stable content hash.
     """
-    # The pedigree an SV's inheritance is read through, as when the evidence was frozen.
-    pedigree = _family_pedigree(context)
     drifted: list[dict[str, Any]] = []
     checked = 0
     for row in reviews:
@@ -410,7 +408,8 @@ async def structural_classification_drift(
             session, context, str(row["variant_id"]), source=frozen_evidence_source(snapshot)
         )
         diff = diff_structural_evidence(
-            snapshot, current_records[0] if current_records else None, pedigree
+            snapshot,
+            await read_structural_evidence(session, context, current_records[0]) if current_records else None,
         )
         if diff["status"] == "current":
             continue

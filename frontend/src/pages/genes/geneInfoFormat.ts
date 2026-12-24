@@ -7,9 +7,6 @@ const formatLocus = (profile: Pick<GeneProfile, 'chr' | 'start' | 'end'>) => {
   return `${chrom}:${profile.start.toLocaleString()}-${profile.end.toLocaleString()}`;
 };
 
-export const formatPercent = (value?: number | null, digits = 1) =>
-  typeof value === 'number' ? `${value.toFixed(digits)}%` : '—';
-
 export const formatNumber = (value?: number | null, digits = 2) =>
   typeof value === 'number' ? value.toFixed(digits) : '—';
 
@@ -92,6 +89,10 @@ export const transcriptBadgesFor = (
   ].filter((badge): badge is TranscriptBadge => Boolean(badge));
 };
 
+// dbNSFP's P(HI) is a probability, high for a haploinsufficient gene. It is not DECIPHER's %HI, a
+// rank that is low for one.
+export const P_HI_LABEL = 'P(HI), probability of haploinsufficiency';
+
 const ADVANCED_CONSTRAINT_METRICS: Array<{
   key: keyof GeneConstraintMetrics;
   label: string;
@@ -104,8 +105,8 @@ const ADVANCED_CONSTRAINT_METRICS: Array<{
   { key: 'gnomad_pli', label: 'gnomAD pLI', digits: 3 },
   { key: 'gnomad_prec', label: 'gnomAD pRec', digits: 3 },
   { key: 'gnomad_pnull', label: 'gnomAD pNull', digits: 3 },
-  { key: 'p_hi', label: 'DECIPHER P(HI)', digits: 3 },
-  { key: 'p_rec', label: 'DECIPHER P(rec)', digits: 3 },
+  { key: 'p_hi', label: P_HI_LABEL, digits: 3 },
+  { key: 'p_rec', label: 'P(rec), probability of a recessive disease gene', digits: 3 },
   { key: 'phaplo', label: 'pHaplo', digits: 3 },
   { key: 'ptriplo', label: 'pTriplo', digits: 3 },
   { key: 'shet', label: 'sHet', digits: 3 },

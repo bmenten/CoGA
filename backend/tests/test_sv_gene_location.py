@@ -9,7 +9,7 @@ loci. Synthetic genes only (``GENEA``…).
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 import pytest
@@ -25,6 +25,7 @@ from backend.app.services.sv_gene_location import (
     fetch_locus_genes,
     fetch_sv_gene_locations,
     gene_location,
+    exon_hit_gene_count,
     kept_over_exons,
     sv_loci,
 )
@@ -124,6 +125,7 @@ def test_sv_outside_every_gene_is_intergenic() -> None:
     assert asdict(gene_location([Locus("1", 10_000, 20_000)], [])) == {
         "location": "intergenic",
         "genes": [],
+        "complete": True,
     }
 
 
@@ -153,6 +155,24 @@ def test_the_exon_filter_keeps_an_sv_over_an_exon_or_without_a_location() -> Non
     assert not kept_over_exons(gene_location([Locus("1", 5_000, 6_000)], [PLUS]))
     # An assembly without transcripts places no SV outside the exons.
     assert kept_over_exons(None)
+
+
+def test_the_cnv_classification_counts_the_genes_an_sv_hits_an_exon_of() -> None:
+    # What the CNV classification's gene content (1A, 1B) and gene count (section 3) rest on.
+    # GENEC holds the stretch in its first intron, GENEA an exon over it: one gene is hit.
+    later = Transcript("GENEC", "TXC", "1", 1_500, 1, False, ((1_500, 1_510), (9_000, 9_100)))
+    assert exon_hit_gene_count(gene_location([Locus("1", 2_050, 2_800)], [later, PLUS])) == 1
+    # Both strands' genes count, each once, whatever its transcript.
+    assert exon_hit_gene_count(gene_location([Locus("1", 2_050, 2_800)], [PLUS, MINUS])) == 2
+    # An SV in an intron hits none, and one outside every gene hits none.
+    assert exon_hit_gene_count(gene_location([Locus("1", 2_200, 2_800)], [PLUS])) == 0
+    assert exon_hit_gene_count(gene_location([Locus("1", 5_000, 6_000)], [PLUS])) == 0
+    # An assembly without transcripts gives no number: the classification suggests neither the
+    # gene content nor the gene count, and the caller's gene list never stands in.
+    assert exon_hit_gene_count(None) is None
+    # Nor does an SV whose genes were read in part, whatever the part that was read hits.
+    part = gene_location([Locus("1", 2_050, 2_800)], [PLUS])
+    assert exon_hit_gene_count(replace(part, complete=False)) is None
 
 
 def test_spanning_types_are_read_over_their_span() -> None:
@@ -257,14 +277,22 @@ class _Result:
 
 
 class _Session:
-    """Answers the longest-transcript read, then the overlap read with ``rows``."""
+    """Answers the longest-transcript read, then the overlap read with ``rows``; and, apart from
+    those, which of the chromosomes asked for the assembly holds transcripts on (``with_genes``)."""
 
-    def __init__(self, longest: int | None, rows: list[dict[str, Any]]) -> None:
+    def __init__(
+        self, longest: int | None, rows: list[dict[str, Any]], with_genes: tuple[str, ...] = ("1", "5")
+    ) -> None:
         self._answers = [_Result(scalar=longest), _Result(rows=rows)]
+        self._with_genes = with_genes
         self.params: list[dict[str, Any]] = []
+        self.chroms_asked: list[list[str]] = []
         self.info: dict[str, Any] = {}
 
     async def execute(self, _query: Any, params: dict[str, Any]) -> _Result:
+        if set(params) == {"assembly_id", "chroms"}:
+            self.chroms_asked.append(params["chroms"])
+            return _Result(rows=[{"chr": chrom} for chrom in params["chroms"] if chrom in self._with_genes])
         self.params.append(params)
         return self._answers[len(self.params) - 1]
 
@@ -304,6 +332,35 @@ async def test_fetch_reads_each_sv_at_its_loci_and_locates_it() -> None:
     assert overlap_params["chroms"] == ["1", "1", "5"]
     assert overlap_params["starts"] == [1_950, 20_000, 30_000]
     assert overlap_params["ends"] == [3_050, 20_000, 30_000]
+    # Both ends of the breakend were read, and only the chromosome no gene was found on is asked for.
+    assert session.chroms_asked == [["5"]]
+    assert [location.complete for location in locations.values()] == [True, True]
+
+
+@pytest.mark.asyncio
+async def test_an_sv_whose_genes_were_not_all_read_has_no_gene_count() -> None:
+    """Nothing found is not "no gene" where nothing could be read: 1B (-0.60) is not suggested for
+    an SV on a chromosome the reference holds no transcripts of, nor for a breakend whose other end
+    its call does not name."""
+    contig = replace(_record("DEL", 1_000, 2_000), chr="chrM")
+    onto_contig = _record("TRA", 20_000, 20_000, remote_chr="Un_1", remote_start=5)
+    no_mate = _record("BND", 30_000, 30_000)
+    intergenic = _record("DEL", 40_000, 41_000)
+    session = _Session(2_000_000, [])
+
+    locations = await fetch_sv_gene_locations(
+        session,  # type: ignore[arg-type]
+        assembly_id="assembly",
+        records=[contig, onto_contig, no_mate, intergenic],
+    )
+
+    assert session.chroms_asked == [["1", "M", "Un_1"]]
+    assert {variant_id: exon_hit_gene_count(location) for variant_id, location in locations.items()} == {
+        contig.variant_id: None,
+        onto_contig.variant_id: None,
+        no_mate.variant_id: None,
+        intergenic.variant_id: 0,
+    }
 
 
 @pytest.mark.asyncio

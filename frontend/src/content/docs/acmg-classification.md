@@ -482,13 +482,13 @@ of one gene count; and one of 4F to 4H, the tiers of one segregation count. The 
 is the +0.45 the tables give the segregations at most. The de novo rows 4A–4C share a maximum: they
 count at most +0.90 together. Each section names its rule. While two rows of which one applies are
 ticked, or 4A–4C are over their maximum, the dialog says so beside **Save classification** and does not
-save. It unticks no row itself: CoGA ticks the tier of section 3 that fits the gene count it reads, so
-untick that tier when you tick another. On save, the server keeps each value within its allowed range,
+save. It unticks no row itself: untick the tier CoGA suggests when you tick another. On save, the
+server keeps each value within its allowed range,
 to two decimals, refuses a classification that lists a criterion twice, accepts two rows of which one
 applies or passes the shared maximum, and recomputes the total. A ticked criterion takes the PubMed IDs
 of its publications beside its note, and *Classified for* the condition the class is given for, as in
 the ACMG dialog. Saving also freezes the evidence the
-pre-selection reads, so the report can tell when it changes (see the
+suggestions read, so the report can tell when it changes (see the
 [traceability reference](/docs/reference/clinical-traceability)). An event called by several callers is
 a row per caller, each with its own genes, pLI and inheritance: the classifier reads, and the save
 freezes, the row you opened it from.
@@ -501,29 +501,37 @@ freezes, the row you opened it from.
 | −0.98 to −0.90 | Likely benign - class 2 |
 | −0.99 or less | Benign - class 1 |
 
-CoGA pre-selects only what the structural-variant record shows. Everything else is yours to add.
+CoGA suggests only what the structural-variant record and the assembly's transcripts show, and it
+scores nothing: **a new classification opens at 0.00, with no criterion that carries points ticked**.
+Every suggestion that is not ticked is named in one list on top of the dialog, under *Suggested by
+CoGA, not scored until you tick it*, so that none is overlooked; the list says of each what CoGA
+read, and marks the ones you have ticked. A row's note holds what CoGA read, and what the criterion
+asks beyond that stands under the row and is not saved. If you tick one, add what you found to its
+note.
 
-| Pre-selected | When |
-| --- | --- |
-| 1A (0) or 1B (−0.60) | The event does, or does not, overlap a protein-coding gene. |
-| Section 3 gene count | For a deletion or duplication: losses 25–34 genes +0.45, 35 or more +0.90; gains 35–49 genes +0.45, 50 or more +0.90. For an inversion, translocation or insertion only the genes a breakpoint disrupts count, so CoGA leaves 3A for you to adjust. |
+| Suggested | When | Ticked |
+| --- | --- | --- |
+| 1A (0) | The event hits an exon of a protein-coding gene. | Yes |
+| 1A (0), marked | The event lies in introns alone, over no exon. Check whether it affects the gene: if it holds no functionally important element, 1B applies. | No |
+| 1B (−0.60) | The event overlaps no protein-coding gene. 1B also asks for no other known functionally important element, such as a regulatory region or a non-coding gene, which CoGA does not read. | No |
+| Section 3 gene count | The genes the event hits an exon of: for a loss 0–24 is 3A, 25–34 +0.45, 35 or more +0.90; for a gain 0–34 is 3A, 35–49 +0.45, 50 or more +0.90. For an inversion, translocation or insertion only the genes a breakpoint disrupts count, so the tier is 3A whatever it spans. | Only 3A, which carries no points |
+| 2H (+0.15) | A loss in a gene with pLI 0.9 or more: one haploinsufficiency predictor, where 2H asks for two or more. | No |
+| 5A (0) | The SV is de novo by the parents' calls. Its points are those of the row of 4A to 4D that fits the phenotype, confirmed or assumed. | No |
 
-CoGA marks two more criteria but leaves them unticked, as the record alone does not meet them.
-The note holds what CoGA read, and what the criterion asks beyond that stands under its row and is
-not saved. If you tick one, add what you found to its note:
+The gene content (1A, 1B) and the gene count read the protein-coding genes the event overlaps on the
+assembly's transcripts, one transcript per gene. The published row counts genes wholly or partially
+within the event: a gene the event lies only in an intron of is not in CoGA's number. The genes its
+caller lists are not counted: that list names non-coding genes and genes beside the event. Where CoGA
+could not read the genes over the whole event, it suggests neither section and says so at the top of
+the dialog: count the genes yourself. That is so when it holds no transcripts for the assembly or the
+chromosome, and when the call of a breakend does not say where its other end lies.
 
-| Marked, not ticked | When |
-| --- | --- |
-| 2H (+0.15) | A loss in a gene with pLI 0.9 or more: one haploinsufficiency predictor, where 2H asks for two or more. |
-| 5A (0) | The SV is de novo by the parents' calls. Its points are those of the row of 4A to 4D that fits the phenotype, confirmed or assumed. |
-
-An inherited SV pre-selects nothing in section 5: its row depends on the carrier parent's phenotype.
+An inherited SV gets no suggestion in section 5: its row depends on the carrier parent's phenotype.
 For an SV of a caller that calls each sample apart (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre or
 a manual file), the section shows the parent's own call, or that no parent has one and how deep each
-was read over it. A missing call does not show that the SV is de novo, so 5A is not marked.
-The pre-selected criteria start accepted. Untick any that do not fit.
+was read over it. A missing call does not show that the SV is de novo, so 5A is not suggested.
 
-Each kind has its own pre-selection. Switching from loss to gain pre-selects the gain's own section-3
+Each kind has its own suggestions. Switching from loss to gain suggests the gain's own section-3
 tier and leaves 2H unmarked: none of the loss's criteria, points or notes come along, and the same holds
 the other way round. What you change in one kind stays with that kind: switch back and it is as you
 left it; it never appears in the other kind. Only the kind shown when you save is saved.

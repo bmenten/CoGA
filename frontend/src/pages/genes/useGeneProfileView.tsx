@@ -13,7 +13,7 @@ import {
   formatAssemblyCoordinate,
   formatInteger,
   formatNumber,
-  formatPercent,
+  P_HI_LABEL,
   pickAssemblyLocation,
   transcriptBadgesFor,
   uniqueStrings,
@@ -181,9 +181,6 @@ export const useGeneProfileView = (profile: GeneProfile | undefined) => {
       },
     ].filter((row) => Boolean(row.symbol?.trim()) || row.details.length);
   }, [profile]);
-  const clingenHaploIndex =
-    clingenFacts?.haploinsufficiency_index ??
-    (typeof constraintMetrics?.p_hi === 'number' ? constraintMetrics.p_hi * 100 : undefined);
   const gnomadPli = clingenFacts?.pli ?? constraintMetrics?.gnomad_pli ?? constraintMetrics?.exac_pli;
   const gnomadLoeuf = clingenFacts?.loeuf ?? constraintMetrics?.gnomad_loeuf;
   const diseaseEvidenceCanExpand =
@@ -298,10 +295,7 @@ export const useGeneProfileView = (profile: GeneProfile | undefined) => {
     () =>
       profile
         ? [
-            {
-              label: 'DECIPHER %HI',
-              value: formatPercent(clingenHaploIndex),
-            },
+            { label: P_HI_LABEL, value: formatNumber(constraintMetrics?.p_hi, 3) },
             {
               label: 'gnomAD pLI',
               value: formatNumber(gnomadPli),
@@ -319,7 +313,7 @@ export const useGeneProfileView = (profile: GeneProfile | undefined) => {
             { label: 'pTriplo', value: formatNumber(constraintMetrics?.ptriplo, 3) },
           ]
         : [],
-    [clingenHaploIndex, constraintMetrics, gnomadLoeuf, gnomadPli, profile],
+    [constraintMetrics, gnomadLoeuf, gnomadPli, profile],
   );
 
   const transcriptBadgeContext = useMemo<TranscriptAnnotationContext>(

@@ -7568,7 +7568,11 @@ export interface SnapshotStructuralDrift {
   drifted: SnapshotStructuralClassificationDrift[];
 }
 
-/** The inputs a CNV classification read of an SV (``structural_variant_evidence``). */
+/**
+ * The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes
+ * its annotation names, and how many protein-coding genes it hits an exon of by the assembly's
+ * transcripts (null where they could not be read).
+ */
 export interface SnapshotStructuralEvidence {
   source: string | null;
   sv_type: string;
@@ -7579,7 +7583,7 @@ export interface SnapshotStructuralEvidence {
   remote_chrom: string | null;
   remote_start: number | null;
   gene_symbols: string[];
-  gene_count: number;
+  gene_count: number | null;
   pli: number | null;
   inheritance: string | null;
   parents: SvParentOut[];

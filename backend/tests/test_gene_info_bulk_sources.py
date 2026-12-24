@@ -180,6 +180,8 @@ def test_parse_dbnsfp_gene_rows_extracts_constraint_metrics_and_omim(tmp_path: P
     assert result["BRCA1"]["profile"]["summary"] == "Tumor suppressor involved in DNA repair."
     assert result["BRCA1"]["profile"]["aliases"] == ["BRCC1", "FANCS"]
     assert result["BRCA1"]["profile"]["ensembl_gene_id"] == "ENSG00000012048"
+    # P(HI) as dbNSFP states it, a probability: high for a haploinsufficient gene. Nothing derived
+    # from it is stored beside ClinGen's facts.
     assert result["BRCA1"]["extra"]["constraint_metrics"] == {
         "missense_z": 3.21,
         "shet": 0.094,
@@ -193,7 +195,6 @@ def test_parse_dbnsfp_gene_rows_extracts_constraint_metrics_and_omim(tmp_path: P
         "hgnc_name": "BRCA1 DNA repair associated",
         "alias_symbols": ["BRCC1", "FANCS"],
         "function": "Tumor suppressor involved in DNA repair.",
-        "haploinsufficiency_index": 99.0,
         "pli": 1.0,
         "loeuf": 0.16,
         "gencc_classifications": {"Definitive": 1},

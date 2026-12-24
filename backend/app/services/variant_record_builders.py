@@ -269,7 +269,8 @@ def _structural_variant_out(
     """One SV row as the API serves it, with the calls of ``selected_samples`` (every call
     when it is empty) and ``sv_recurrence``, how many other families in CoGA carry it, as the
     page looked it up (``sv_cohort_recurrence``). The page adds where it lies against the genes
-    (``gene_location``), ranked for the copy change the row serves.
+    (``gene_location``), ranked for the copy change the row serves, and how many it hits an exon
+    of (``gene_count``).
 
     ``copy_change`` reads the calls the row lists, so a track, which asks for one sample,
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
@@ -322,7 +323,6 @@ def _structural_variant_out(
         remote_start=record.remote_start,
         gene=record.gene_symbols[0] if record.gene_symbols else None,
         gene_symbols=list(record.gene_symbols),
-        gene_count=len(record.gene_symbols),
         gene_pli=annotation_extra.get("pli") if isinstance(annotation_extra.get("pli"), (int, float)) else None,
         population_frequencies=population_frequencies if isinstance(population_frequencies, dict) else {},
         annotation_extra=annotation_extra,

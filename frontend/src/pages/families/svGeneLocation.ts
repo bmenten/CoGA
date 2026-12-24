@@ -78,8 +78,8 @@ export const svInGeneText = ({
  * The genes an SV's card is headed by, in the order the SV list ranks them (`sv_gene_ranking`):
  * those it overlaps, up to `SV_NAMED_GENES`; on an assembly without transcripts, the first its
  * annotation names. None for an SV over more genes or none, which its region heads. Its own `gene`
- * stays the annotation's, which the table, the export, the CNV classification and the report read;
- * the signed record freezes both.
+ * stays the annotation's, which the table, the export and the report read; the signed record
+ * freezes both.
  */
 export const svHeadingGenes = (variant: Pick<StructuralVariant, 'gene' | 'gene_location'>): string[] => {
   if (!variant.gene_location) return variant.gene ? [variant.gene] : [];

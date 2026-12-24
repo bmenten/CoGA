@@ -172,8 +172,8 @@ async def _replace_segment_calls(job: DatasetImportJob, *, source: str, segments
     stay the calls of the segments the genome and chromosome views draw: an update that adds a
     sample's segments makes them anew. A call names the genes it
     overlaps, read from the assembly's stored transcripts (``sv_gene_location``) as its card places
-    it: a segment caller annotates none, and every reader of an SV's genes (the table, the export,
-    the CNV classification, the signed record) reads the ones it names. What each sample's calls were
+    it: a segment caller annotates none, and the readers of an SV's own gene list (the table, the
+    export, the report, the signed record) read the ones it names. What each sample's calls were
     made with is kept with its segments (``segment_calls_record``), a sample without a call included."""
     session, family_context = job.session, job.family_context
     if not family_context.assembly_name:

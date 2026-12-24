@@ -419,6 +419,22 @@
   margin: 0;
 }
 
+/* What CoGA suggests without scoring it, named above the sections: a line per criterion. */
+.cnv-suggestions {
+  border-left: 3px solid var(--color-accent);
+  padding: 0.125rem 0.5rem;
+  font-size: var(--fs-xs);
+}
+
+.cnv-suggestions :is(p, ul) {
+  margin: 0;
+}
+
+.cnv-suggestions ul {
+  padding: 0;
+  list-style: none;
+}
+
 /* The CNV modal is wider than the small-variant ACMG modal so the five ClinGen
    sections can sit side by side as columns. */
 .modal-surface.cnv-acmg-modal {

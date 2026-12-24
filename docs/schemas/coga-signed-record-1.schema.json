@@ -12589,7 +12589,7 @@
     },
     "SnapshotStructuralEvidence": {
       "additionalProperties": false,
-      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``).",
+      "description": "The inputs a CNV classification read of an SV (``structural_variant_evidence``): the genes\nits annotation names, and how many protein-coding genes it hits an exon of by the assembly's\ntranscripts (null where they could not be read).",
       "properties": {
         "source": {
           "anyOf": [
@@ -12659,8 +12659,15 @@
           "type": "array"
         },
         "gene_count": {
-          "title": "Gene Count",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gene Count"
         },
         "pli": {
           "anyOf": [

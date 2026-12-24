@@ -362,9 +362,13 @@ pull request updates this list only when it adds clinical behaviour that no area
     one applies (1A or 1B; the gene-count tiers 3A–3C; the segregation tiers 4F–4H; owner's
     decision of 22 December 2026) or passes the maximum the de novo rows share (4A–4C, 0.90)
     refused, of a loss and of a gain, and saved once one row of the group is left, the dialog
-    unticking none itself; 1A or 1B and the section 3 gene count ticked, 2H (one predictor)
-    and a de novo SV's 5A marked, not ticked, nothing suggested in section 5 for an inherited
-    SV.
+    unticking none itself; the gene content (1A, 1B) and the gene count (section 3) read from
+    the protein-coding genes the event overlaps on the assembly's transcripts, the count being
+    the genes it hits an exon of, never from the caller's gene list, and neither suggested where
+    those genes could not be read; 1A marked, not ticked, for an event in introns alone; no
+    suggestion that carries points ticked, so that a new classification opens at 0.00 with its
+    suggestions named on top of the dialog (owner's decision of 23 December 2026), nothing
+    suggested in section 5 for an inherited SV.
   - The known CNV syndromes the SV presets and the default view keep above their population
     frequency and other-families cut-offs: the share of the region asked for (half), and the
     low-penetrance regions it adds to the list.

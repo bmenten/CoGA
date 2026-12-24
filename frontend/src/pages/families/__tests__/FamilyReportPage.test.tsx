@@ -935,7 +935,7 @@ describe('FamilyReportPage', () => {
               drifted_count: 4,
               drifted: [
                 svItem('sv-genes', {
-                  changed: ['gene_symbols', 'pli'],
+                  changed: ['gene_symbols', 'gene_count', 'pli'],
                   evidence_to: { ...evidence, gene_symbols: ['TCF4'], gene_count: 1, pli: 0.41 },
                 }),
                 svItem('sv-annotation', { changed: ['annotations'] }),
@@ -958,7 +958,8 @@ describe('FamilyReportPage', () => {
     // Worded as the signed version words it.
     expect(items).toContain('1-100-A-G — no longer present in the data (classified by bob)');
     expect(items).toContain(
-      'sv-genes (structural variant) — genes TCF4, TXNL1 → TCF4; pLI 0.990 → 0.410 (classified by bob)',
+      'sv-genes (structural variant) — genes TCF4, TXNL1 → TCF4; protein-coding genes with an exon hit 2 → 1; ' +
+        'pLI 0.990 → 0.410 (classified by bob)',
     );
     expect(items).toContain('sv-annotation (structural variant) — annotation changed (classified by bob)');
     // The caller whose call is gone is named: another caller may still call the SV.
@@ -6132,7 +6133,10 @@ describe('FamilyReportPage', () => {
 
       const sv = (await screen.findByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' })).closest('article')!;
       expect(sv).toHaveTextContent('clingen 2026-06');
-      expect(sv).toHaveTextContent('DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 gene (GENE_DEL); pLI 0.99.');
+      expect(sv).toHaveTextContent(
+        'DEL 2:1,000-50,000; 49,000 bp; caller hificnv; 1 protein-coding gene with an exon hit; ' +
+          'caller’s genes GENE_DEL; pLI 0.99.',
+      );
       expect(sv).toHaveTextContent(
         'No matching call in the parents. This does not show it is de novo. Depth in the parents (log2): mother not measured, father +0.01 (58 bins).',
       );

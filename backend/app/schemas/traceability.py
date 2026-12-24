@@ -232,8 +232,8 @@ class StructuralClassificationDriftItem(BaseModel):
     classified_by: Optional[str] = None
     classified_at: Optional[datetime] = None
     status: str  # "drifted" | "unknown" | "variant_missing"
-    # What moved: "source", "sv_type", "locus", "gene_symbols", "pli", "inheritance",
-    # "parents", "annotations".
+    # What moved: "source", "sv_type", "locus", "gene_symbols", "gene_count", "pli",
+    # "inheritance", "parents", "annotations".
     changed: List[str] = Field(default_factory=list)
     # The evidence as frozen and as it is now: source, sv_type, locus, gene_symbols,
     # gene_count, pli, inheritance, parents, annotation_hash. None when not available.

@@ -164,6 +164,14 @@ describe('the drift as worded', () => {
       'inheritance maternal → n/a; parents: The mother has the same SV in her own HiFiCNV calls: ' +
         'chr18:100-400 (91 % overlap). → No matching call in the mother. This does not show it is de novo.',
     );
+    // The gene count is the protein-coding genes the SV hits an exon of, which a new gene
+    // reference can move; where the assembly holds no transcripts it is not known.
+    expect(
+      describeStructuralEvidenceChange(['gene_count'], { ...from, gene_count: 12 }, { ...to, gene_count: 13 }),
+    ).toBe('protein-coding genes with an exon hit 12 → 13');
+    expect(
+      describeStructuralEvidenceChange(['gene_count'], { ...from, gene_count: 12 }, { ...to, gene_count: null }),
+    ).toBe('protein-coding genes with an exon hit 12 → not known');
     expect(describeStructuralEvidenceChange(['annotations'], from, to)).toBeNull();
     expect(describeStructuralEvidenceChange(['pli'], null, null)).toBe('pLI n/a → n/a');
   });
