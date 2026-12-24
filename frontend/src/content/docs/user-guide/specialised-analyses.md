@@ -9,11 +9,13 @@ Carrier couple | What the two partners of a carrier screen carry together, over 
 
 ### Structural variants
 
-The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1%, at
+The **Structural variants** page opens on the first gene panel requested for the analysis, else on the
+Mendeliome panel, with a population frequency below 1%, at
 most 3 other families in CoGA carrying the SV (a known CNV syndrome stays however common it is), and the
 affected members as carriers. A PGT family's page opens without
 filters, so that no embryo's gain or loss is hidden because a parent is affected or other families' embryos carry it
-too. Its filters sit under **Advanced filters**, closed when the page
+too. With a requested panel, the buttons above the filters search each one or the Mendeliome, as on the
+small-variant page. Its filters sit under **Advanced filters**, closed when the page
 opens and laid out as on the small-variant page: **Phenotype**, **Inheritance and support**,
 **Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence and known CNVs** and
 **Review**; the presets are
@@ -474,7 +476,7 @@ MitImpact, which holds only such changes.
 
 A negative result only means something in a gene that was read deep enough. The **Gene coverage** page
 lists the genes in which a member was not fully assessed, of every panel this analysis applied, or of one
-panel you choose. First come the genes in which someone carries a (likely) pathogenic variant while
+panel you choose, the panels requested for it listed first. First come the genes in which someone carries a (likely) pathogenic variant while
 someone was not fully assessed: for a couple, the genes in which a partner's negative result may not be
 one. Tick **Fully assessed genes too** to see the others.
 
@@ -577,9 +579,10 @@ include an embryo or leave the individual out.
 
 A family with an **Expanded carrier screening** has the **Carrier couple** page. It puts side by side what
 the two partners carry: small variants, SVs, Paraphase results and repeats together. It is a fixed screen,
-without filters. It reads the genes of the panel *BeGECS v3* in the version CoGA holds, and *CYP21A2*,
-*DMD*, *FMR1* and *SMN1* whether the panel lists them or not. The page names that version and ends with the
-criteria it read by. Without that panel in CoGA, or without two partners, it says so and shows no result.
+without filters. It reads the genes of the gene panel requested for the screening, else of *BeGECS v3*, in
+the version CoGA holds, and *CYP21A2*, *DMD*, *FMR1* and *SMN1* whether the panel lists them or not. The page
+names the panel and its version and ends with the criteria it read by. Without a requested panel and
+without *BeGECS v3* in CoGA, or without two partners, it says so and shows no result.
 
 Read it from the top:
 

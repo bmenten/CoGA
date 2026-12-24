@@ -1,11 +1,12 @@
 """A couple's carrier screen over every data type at once: the *Carrier couple* page, and what a sign-out
 freezes of it (REQ-CARR-005).
 
-The screen is fixed: the genes of the panel ``CARRIER_PANEL`` in its current version and those always
-read, the findings of ``couple_findings``, matched to their genes by ``couple_genes`` and judged by
-``couple_rule``. Two groups come out: *At risk* and *To assess*. A gene in which one partner carries a
-disease-causing finding while the other was not fully read, or has an SV there that does not count, is to
-assess: the screen does not exclude it.
+The screen is fixed: the genes of the panel requested for it, else of ``CARRIER_PANEL``
+(``requested_panels.carrier_screen_panel``), in its current version and those always read, the findings
+of ``couple_findings``, matched to their genes by ``couple_genes`` and judged by ``couple_rule``. Two
+groups come out: *At risk* and *To assess*. A gene in which one partner carries a disease-causing finding
+while the other was not fully read, or has an SV there that does not count, is to assess: the screen does
+not exclude it.
 What was not loaded, not called or not covered is said first, by partner, and never reads as nothing
 found. A finding whose gene the panel does not hold is shown apart.
 
@@ -20,7 +21,6 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
@@ -28,12 +28,11 @@ from ..schemas import FamilyParaphaseTableOut, FamilyRepeatExpansionTableOut
 from ..schemas.couple_screen import (
     CoupleFindingWeight,
     CoupleGeneOut,
-    CouplePanelOut,
     CouplePartnerOut,
     CouplePartnerReadingOut,
     CoupleScreenOut,
 )
-from ..schemas.signed_record_base import Unavailable
+from ..schemas.signed_record_base import PanelVersionOut, Unavailable
 from ..schemas.tracks import UnansweredLociOut
 from .access_control import CurrentUser
 from .clickhouse_family_genotypes import family_members_without_calls
@@ -57,11 +56,12 @@ from .family_metadata_context import FamilyMetadataContext
 from .gene_coverage import _WORST_FIRST, _Coverage, _read_coverage
 from .gene_depth import GeneCoverageStatus
 from .gene_depth_pg import SampleGeneDepths
-from .panel_use_audit import panel_version_genes, record_family_panel_use, stored_panel
+from .panel_use_audit import panel_version_genes, record_family_panel_use
 from .paraphase_pg import get_family_paraphase_table_response
 from .repeat_count_units import COUNT_UNIT_MARGIN
 from .repeat_expansion_catalog import PREMUTATION_MIN_BY_GENE
 from .repeat_expansion_queries import get_family_repeat_expansion_table_response, repeat_catalogue_loci
+from .requested_panels import CARRIER_PANEL, carrier_screen_panel, family_requested_panels
 from .sample_integrity_service import _qc_plan
 from .segment_calls import SEGMENT_CALLERS
 from .signed_record_findings import PARAPHASE_FINDINGS, REPEAT_FINDINGS, finding_kinds_held
@@ -73,11 +73,6 @@ from .sv_gene_location import fetch_gene_places
 from .sv_second_hit_partners import COUPLE
 from .unanswered_loci import samples_without_answer
 from .variant_query_common import _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS
-
-# The panel of the *Expanded carrier screening* preset, by its name, in the version CoGA holds.
-CARRIER_PANEL = "BeGECS v3"
-
-_PANEL_ID_SQL = text("SELECT id::text FROM gene_panels WHERE name = :name")
 
 _BOTH_PARTNERS = "Both partners carry a disease-causing finding"
 _X_LINKED = "X-linked: the finding of one partner is enough"
@@ -221,7 +216,7 @@ def _not_read(gaps: _Gaps, genes: Sequence[CoupleGene]) -> list[str]:
     return sentences
 
 
-def _criteria(panel: CouplePanelOut, genes: Collection[CoupleGene], coverage: _Coverage) -> list[str]:
+def _criteria(panel: PanelVersionOut, genes: Collection[CoupleGene], coverage: _Coverage) -> list[str]:
     """How the couple was read: the fixed limits, as the page states them and the record keeps them."""
     off_panel = [gene.label for gene in genes if not gene.on_panel and gene.label in ALWAYS_READ_GENES]
     limits = coverage.limits
@@ -252,14 +247,15 @@ def _criteria(panel: CouplePanelOut, genes: Collection[CoupleGene], coverage: _C
     ]
 
 
-async def _couple_panel(session: AsyncSession) -> CouplePanelOut:
-    panel_id = (await session.execute(_PANEL_ID_SQL, {"name": CARRIER_PANEL})).scalar_one_or_none()
-    panel = await stored_panel(session, panel_id)
+async def _couple_panel(session: AsyncSession, context: FamilyMetadataContext) -> PanelVersionOut:
+    requested = await family_requested_panels(session, context.family_uuid, context.family_metadata)
+    panel = await carrier_screen_panel(session, requested, context.family_metadata)
     if panel is None:
-        raise CoupleNotRead(f"The gene panel {CARRIER_PANEL} is not in CoGA, so the couple was not read.")
-    return CouplePanelOut(
-        panel_id=panel["panel_id"], name=panel["name"], version=panel["version"], gene_count=panel["gene_count"]
-    )
+        raise CoupleNotRead(
+            f"No gene panel was requested for this carrier screen, and {CARRIER_PANEL} is not in CoGA, so the "
+            "couple was not read."
+        )
+    return panel
 
 
 def _couple(context: FamilyMetadataContext, scope: SignoutScope) -> Partners:
@@ -391,7 +387,7 @@ def _grouped(
 
 
 async def _read_couple(
-    session: AsyncSession, context: FamilyMetadataContext, partners: Partners, scope: SignoutScope, panel: CouplePanelOut
+    session: AsyncSession, context: FamilyMetadataContext, partners: Partners, scope: SignoutScope, panel: PanelVersionOut
 ) -> CoupleScreenOut:
     version = (panel.panel_id, panel.version)
     panel_genes = (await panel_version_genes(session, [version]))[version]
@@ -457,7 +453,7 @@ async def family_couple_screen(
     scope = signout_scope(context.family_metadata, context.scope.require_named().analysis)
     try:
         partners = _couple(context, scope)
-        panel = await _couple_panel(session)
+        panel = await _couple_panel(session, context)
     except CoupleNotRead as reason:
         raise HTTPException(status_code=409, detail=error_text(reason)) from reason
     await record_family_panel_use(
@@ -471,6 +467,7 @@ async def couple_screen_record(
 ) -> CoupleScreenOut | Unavailable:
     """What a sign-out of a carrier screen freezes: the page as it stands, or why the couple is not read."""
     try:
-        return await _read_couple(session, context, _couple(context, scope), scope, await _couple_panel(session))
+        partners = _couple(context, scope)
+        return await _read_couple(session, context, partners, scope, await _couple_panel(session, context))
     except CoupleNotRead as reason:
         return Unavailable(unavailable=error_text(reason))

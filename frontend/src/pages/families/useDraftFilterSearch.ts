@@ -249,6 +249,10 @@ export const useDraftFilterSearch = <
     navigate({ search: searchUrl(applied, 1, sort, next) });
   };
 
+  /** Search another gene panel at once, with the applied filters as they are. */
+  const applyPanel = (panelId: string) =>
+    applySearchState({ ...applied, filters: { ...filters, panel_id: panelId } }, 1);
+
   // Sort the list by `column` on the server, from its first page.
   const sortBy = (column: C) => applySearchState(applied, 1, nextListSort(sort, column));
 
@@ -264,6 +268,7 @@ export const useDraftFilterSearch = <
     searchReady,
     draftLocationProblem,
     applySearchState,
+    applyPanel,
     setDraftFilterValue,
     toggleDraftFilterListValue,
     setSampleDraftField,

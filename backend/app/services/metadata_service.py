@@ -63,6 +63,7 @@ from .project_metadata_service import (
     list_species_records,
     update_project_record,
 )
+from .requested_panels import carrier_screen_panel, family_requested_panels
 from .stored_values import dict_or_empty
 from .user_account_service import (
     ARCHIVED_ACTIVATION_DETAIL,
@@ -551,6 +552,10 @@ async def get_family_record(
         user,
     )
     family_out.indications = await read_family_indications(session, str(family_row["id"]))
+    family_out.requested_panels = await family_requested_panels(
+        session, str(family_row["id"]), family_out.metadata
+    )
+    family_out.carrier_panel = await carrier_screen_panel(session, family_out.requested_panels, family_out.metadata)
     await _attach_sequencing_qc_verdicts(session, family_uuid=str(family_row["id"]), family=family_out)
     await _attach_package_source_changes(session, family_uuid=str(family_row["id"]), family=family_out)
     return family_out

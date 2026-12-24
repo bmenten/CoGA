@@ -61,7 +61,7 @@ describe('FamilyMitoDNAAnalysisPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             pedigree: 'F1 PROBAND DAD MOM 2 2\nF1 MOM 0 0 2 1\nF1 DAD 0 0 1 1',
             members: [
               { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' },
@@ -390,7 +390,7 @@ describe('FamilyMitoDNAAnalysisPage', () => {
     });
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [], metadata: {} } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [], metadata: {} } });
       }
       if (url === '/families/F1/mitochondrial-dna') {
         return Promise.resolve({
@@ -533,7 +533,7 @@ describe('FamilyMitoDNAAnalysisPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             pedigree: '',
             members: [{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' }],
             projects: [],
@@ -654,7 +654,7 @@ describe('FamilyMitoDNAAnalysisPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             pedigree: '',
             members: [{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' }],
             projects: [],
@@ -787,7 +787,7 @@ describe('FamilyMitoDNAAnalysisPage', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             pedigree: '',
             members: [{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'male' }],
             projects: [],
@@ -846,7 +846,7 @@ describe('FamilyMitoDNAAnalysisPage', () => {
           return Promise.resolve({
             data: {
               family_id: 'F1',
-              requests: [],
+              requests: [], requested_panels: [],
               pedigree: '',
               members: [{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'male' }],
               projects: [],
@@ -897,7 +897,7 @@ describe('FamilyMitoDNAAnalysisPage — failed requests', () => {
         return serverError();
       }
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { family_id: 'F1', requests: [], members: [], projects: [] } });
+        return Promise.resolve({ data: { family_id: 'F1', requests: [], requested_panels: [], members: [], projects: [] } });
       }
       // The review tags the cards offer.
       if (url.endsWith('/small-variant-tags')) return Promise.resolve({ data: [] });
@@ -1032,7 +1032,7 @@ describe('mtDNA variant review', () => {
         return Promise.resolve({
           data: {
             family_id: 'F1',
-            requests: [],
+            requests: [], requested_panels: [],
             pedigree: '',
             members: [{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' }],
             projects: [],

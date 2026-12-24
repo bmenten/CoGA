@@ -19,7 +19,9 @@ per-sample SNV callsets. Here it goes through the front door end to end:
 * the sign-out asks what the screen concludes, in a couple's words, and names the class 5 variants
   that are not on the report and put a child at risk, never the one the mother carries alone, and the genes
   the *Carrier couple* page lists as at risk; "no increased risk" is signed beside them only with a reason
-  (REQ-TRACE-031), and the record freezes the page.
+  (REQ-TRACE-031), and the record freezes the page;
+* a gene panel requested for the screen takes the place of BeGECS in the family's record and on the page,
+  which the sign-out check names (REQ-DIAG-018); taken away again, both read BeGECS as before.
 
 Everything runs in ONE event loop, with an in-process ``httpx.ASGITransport`` client for
 the API (see test_e2e_api_contract.py for why). All samples and values are synthetic.
@@ -306,6 +308,30 @@ async def _screened_and_signed(ac: Any, family_id: str, out: dict) -> None:
             await _harness.sign_out(ac, sign_out, {**_ACKNOWLEDGED, "outcome": outcome})
         )
     out["check"] = _harness.capture(await ac.get(f"/api/families/{family_id}/report/sign-out-check"))
+    await _screened_on_a_requested_panel(ac, family_id, out)
+
+
+async def _screened_on_a_requested_panel(ac: Any, family_id: str, out: dict) -> None:
+    """The same couple once a panel of one gene is requested for its screen, and once it is taken away."""
+    from backend.tests.e2e import _harness
+
+    made = await ac.post("/api/panels", json={"name": f"Couple panel {family_id}", "genes": ["GENE1"]})
+    panel_id = made.json()["panel"]["id"]
+    asked, removed = ([panel_id], []), ([], [panel_id])
+    for key, (panel_ids, replaces) in (("requested", asked), ("not_requested", removed)):
+        family = await ac.put(
+            f"/api/families/{family_id}/requested-panels",
+            json={"analysis": None, "panel_ids": panel_ids, "replaces": replaces},
+        )
+        couple = await ac.get(f"/api/families/{family_id}/couple-screen")
+        check = _harness.capture(await ac.get(f"/api/families/{family_id}/report/sign-out-check"))
+        out[key] = {
+            "family": family.json()["carrier_panel"],
+            "page": couple.json()["panel"],
+            "genes": {gene["gene"]: gene["on_panel"] for gene in couple.json()["at_risk"]},
+            "changed": check["json"]["changed_sections"],
+        }
+    await ac.delete(f"/api/panels/{panel_id}")
 
 
 @pytest.fixture(scope="module")
@@ -533,3 +559,16 @@ def test_no_increased_risk_is_signed_beside_them_only_with_a_reason(run) -> None
     assert snapshot["unreported_pathogenic"]["one_partner_only"] == 1
     # The outcome is the sign-out's own: the check compares the report, which has not changed.
     assert run["check"]["json"]["matches"] is True, run["check"]
+
+
+def test_the_couple_is_read_on_the_panel_requested_for_the_screen(run) -> None:
+    requested, again = run["requested"], run["not_requested"]
+    assert requested["family"] == requested["page"]
+    assert requested["page"]["name"] == f"Couple panel {run['family_id']}"
+    # GENEY is no longer a gene of the panel; its class 5 variant keeps it on the page.
+    assert requested["genes"] == {"GENE1": True, "GENEY": False, "SMN1": False}
+    # The page read the panel, so it is one the family's analysis applied, and stays one.
+    assert requested["changed"] == ["requested_panels", "gene_panels", "carrier_couple"]
+    assert again["family"] == again["page"] == run["couple"]["json"]["panel"]
+    assert again["genes"] == {"GENE1": True, "GENEY": True, "SMN1": False}
+    assert again["changed"] == ["gene_panels"]

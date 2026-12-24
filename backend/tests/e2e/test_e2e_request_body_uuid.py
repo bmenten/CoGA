@@ -54,6 +54,7 @@ UUID_BODY_FIELDS = {
     "file_id",
     "assembly_id",
     "panel_id",
+    "panel_ids",
     "project_id",
     "project_ids",
     "reader_project_ids",
@@ -67,6 +68,8 @@ TEXT_BODY_FIELDS = {
     # The condition a class is given for: a MONDO or OMIM number (schemas/reviews.py).
     "condition_id",
     "event_id",
+    # The number of the quality handbook's document that lays a gene panel down (schemas/genes.py).
+    "external_id",
     "family_id",
     "father_id",
     "hpo_id",
@@ -190,6 +193,7 @@ def _sweep_bodies(run: str, records: dict[str, str]) -> dict[tuple[str, str], di
         ("POST", "/api/admin/nipt/artifacts/auto-seed"): {"assay_key": f"E2E_BODY_{run}"},
         ("POST", "/api/admin/nipt/artifacts/import"): {"assay_key": f"E2E_BODY_{run}"},
         ("PUT", "/api/admin/families/{family_id}/projects"): {},
+        ("PUT", "/api/families/{family_id}/requested-panels"): {"analysis": None, "replaces": []},
         ("POST", "/api/admin/variant-tags"): tag,
         ("PUT", "/api/admin/variant-tags/{tag_key}"): tag,
         ("POST", "/api/family-imports/deliveries"): {

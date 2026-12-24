@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
 import api from '../../lib/api';
-import { usePanels } from '../../lib/panels';
+import { panelDocumentWords, usePanels } from '../../lib/panels';
 import { hasSuperuserRights } from '../../lib/auth';
 import type { GenePanelRegionSpan, GenePanelSummary } from '../../lib/apiTypes';
 import type {
@@ -20,6 +20,7 @@ import { formatDateTime } from '../../lib/format';
 import { compareAssemblyNames } from '../../lib/reference';
 import { routePath } from '../../lib/routePath';
 import PanelAppSearchRow from './PanelAppSearchRow';
+import { PanelDocumentFields } from './PanelDocumentForm';
 import { panelAppSelection, panelAppSelectionLabel } from './panelAppConfidence';
 
 // A panel request's error detail: a message, a validation list, or a message naming genes.
@@ -66,6 +67,8 @@ const GenePanelsPage: React.FC = () => {
   const [name, setName] = useState('');
   const [genes, setGenes] = useState('');
   const [description, setDescription] = useState('');
+  const [documentNumber, setDocumentNumber] = useState('');
+  const [documentVersion, setDocumentVersion] = useState('');
   const [status, setStatus] = useState('');
   const [panelSearch, setPanelSearch] = useState('');
   const [panelAppQuery, setPanelAppQuery] = useState('');
@@ -98,6 +101,9 @@ const GenePanelsPage: React.FC = () => {
     if (panel.source === 'mendeliome') return 'Mendeliome';
     return 'Local';
   };
+
+  // The release a panel was taken from, or the document that lays a local one down.
+  const sourceRelease = (panel: GenePanelSummary) => panelDocumentWords(panel) ?? panel.external_version;
 
   const [mendeliomeBusy, setMendeliomeBusy] = useState(false);
   const mendeliome = panels?.find((p) => p.source === 'mendeliome');
@@ -190,10 +196,14 @@ const GenePanelsPage: React.FC = () => {
           .map((g) => g.trim())
           .filter(Boolean),
         description: description.trim() || undefined,
+        external_id: documentNumber.trim() || undefined,
+        external_version: documentVersion.trim() || undefined,
       });
       setName('');
       setGenes('');
       setDescription('');
+      setDocumentNumber('');
+      setDocumentVersion('');
       const msg = res.data.message ?? 'Panel created';
       setStatus(msg);
       refetch();
@@ -366,6 +376,12 @@ const GenePanelsPage: React.FC = () => {
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </label>
+              <PanelDocumentFields
+                number={documentNumber}
+                version={documentVersion}
+                onNumber={setDocumentNumber}
+                onVersion={setDocumentVersion}
+              />
               <button type="submit" className="form-button">
                 Create panel
               </button>
@@ -417,7 +433,7 @@ const GenePanelsPage: React.FC = () => {
                 p.name,
                 formatSource(p),
                 p.description || '',
-                p.external_version || '',
+                sourceRelease(p) || '',
                 panelAppSelectionLabel(p.external_selection),
               ]
                 .some((value) => String(value).toLowerCase().includes(q));
@@ -435,9 +451,9 @@ const GenePanelsPage: React.FC = () => {
                 <td>{formatSize(p.region_spans ?? [])}</td>
                 <td>
                   {formatSource(p)}
-                  {p.external_version || p.external_selection ? (
+                  {sourceRelease(p) || p.external_selection ? (
                     <div className="table-subtle">
-                      {[p.external_version, panelAppSelectionLabel(p.external_selection)].filter(Boolean).join(' · ')}
+                      {[sourceRelease(p), panelAppSelectionLabel(p.external_selection)].filter(Boolean).join(' · ')}
                     </div>
                   ) : null}
                 </td>
@@ -469,8 +485,8 @@ const GenePanelsPage: React.FC = () => {
         >
           <p>
             This deletes the gene panel <strong>{panelLabel(panelToDelete)}</strong>
-            {panelToDelete.external_version
-              ? ` (${formatSource(panelToDelete)} ${panelToDelete.external_version})`
+            {sourceRelease(panelToDelete)
+              ? ` (${formatSource(panelToDelete)} ${sourceRelease(panelToDelete)})`
               : ''}
             , with its genes, its regions and every archived version.
           </p>

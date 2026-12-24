@@ -1,7 +1,8 @@
 # Prioritised ranking cache
 
 The default small-variant view is the **Phenotype priority** preset on the **Mendeliome**
-panel. Computing that ranking takes several seconds, mostly to score each gene against the
+panel, or on the gene panel requested for the analysis, which is served from the Mendeliome's ranking
+when that holds all its genes and regions (below). Computing that ranking takes several seconds, mostly to score each gene against the
 patient's phenotype with the Monarch knowledge graph. The result depends only on its inputs, so
 CoGA caches the ranked order per family and reuses it until an input changes.
 

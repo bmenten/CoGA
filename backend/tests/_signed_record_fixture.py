@@ -15,6 +15,7 @@ from backend.app.schemas.signed_record import SnapshotGeneCoverage
 from backend.app.schemas.signed_record_base import SnapshotModel
 from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_mito import SnapshotMitochondrial
+from backend.app.schemas.signed_record_requested_panels import SnapshotRequestedPanels
 from backend.app.services import signed_record_sections
 from backend.app.services.sample_integrity_qc import SampleIntegrityReport
 
@@ -1331,6 +1332,31 @@ SNAPSHOT_BODY: dict[str, Any] = {
             },
         ]
     },
+    "requested_panels": {
+        "panels": [
+            {
+                "panel_id": "panel-2",
+                "name": "Epilepsy",
+                "version": 3,
+                "source": "local",
+                "gene_count": 4,
+                "external_id": "P-12",
+                "external_version": "2",
+                "external_version_created": None,
+                "confidence_levels": None,
+                "source_updated_at": None,
+                "genes_digest": "k" * 64,
+                "set_by": "analyst",
+                "set_at": "2026-11-19T09:00:00+00:00",
+                "genes_without_coordinates": ["GENE4"],
+                "small_variants": {"searches": ["Epilepsy panel, ranked"], "genes_not_read": ["GENE3", "GENE4"]},
+                "structural_variants": {"searches": [], "genes_not_read": []},
+                "coverage": [{"sample": "PROBAND", "partly": ["GENE2"], "not_assessed": ["GENE4"]}],
+            }
+        ],
+        "searches_not_told": ["Earlier panel"],
+        "without_depth": ["FATHER1"],
+    },
     "known_pathogenic": {
         "status": "checked",
         "without_calls": [],
@@ -1903,6 +1929,7 @@ def record_sections() -> dict[str, Any]:
         "second_hits": {"cut_offs": None, "pairs": []},
         "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
         "marked_searches": {"searches": []},
+        "requested_panels": None,
         "known_pathogenic": None,
         "gene_panels": {"applied": []},
         "reference_data": {
@@ -2079,6 +2106,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "second_hits": {"cut_offs": None, "pairs": []},
             "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
             "marked_searches": {"searches": []},
+            "requested_panels": None,
             "carrier_couple": None,
             "known_pathogenic": None,
             "pregnancy": None,
@@ -2229,13 +2257,23 @@ NO_SMALL_VARIANTS_TO_CHECK: dict[str, Any] = {
 }
 
 
+# The section of an analysis no gene panel was requested for.
+NO_REQUESTED_PANELS: dict[str, Any] = {"panels": [], "searches_not_told": [], "without_depth": []}
+
+
 def freeze_sections_read_elsewhere(monkeypatch: Any) -> None:
-    """The record's gene coverage, mitochondrial section and check for ClinVar pathogenic variants as
-    a family without a per-gene depth, mtDNA data or small variants has them, for the tests of the
-    other sections, whose sessions answer none of their queries."""
+    """The record's gene coverage, mitochondrial section, requested panels and check for ClinVar
+    pathogenic variants as a family without a per-gene depth, mtDNA data, requested panels or small
+    variants has them, for the tests of the other sections, whose sessions answer none of their
+    queries."""
+    empty_sections = {
+        **record_sections(),
+        "known_pathogenic": NO_SMALL_VARIANTS_TO_CHECK,
+        "requested_panels": NO_REQUESTED_PANELS,
+    }
 
     def holds_nothing(section: str, model: type[SnapshotModel]) -> Any:
-        empty = built(model, {**record_sections(), "known_pathogenic": NO_SMALL_VARIANTS_TO_CHECK}[section])
+        empty = built(model, empty_sections[section])
 
         async def nothing_delivered(*_args: Any, **_kwargs: Any) -> SnapshotModel:
             return empty
@@ -2250,6 +2288,9 @@ def freeze_sections_read_elsewhere(monkeypatch: Any) -> None:
     )
     monkeypatch.setattr(
         signed_record_sections, "known_pathogenic_variants", holds_nothing("known_pathogenic", SnapshotKnownPathogenic)
+    )
+    monkeypatch.setattr(
+        signed_record_sections, "requested_panels_read", holds_nothing("requested_panels", SnapshotRequestedPanels)
     )
 
 

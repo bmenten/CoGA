@@ -3,7 +3,8 @@ list; the *Phenotype priority* preset puts it in order.
 
 ### The default view
 
-The page opens with the **Phenotype priority (Exomiser-style)** preset on the **Mendeliome** panel:
+The page opens with the **Phenotype priority (Exomiser-style)** preset on the **Mendeliome** panel, or on
+the first gene panel requested for the analysis:
 
 - HIGH or MODERATE impact;
 - gnomAD exome, genome and popmax frequency 1% or below, and at most 10 homozygotes and 10 hemizygotes;
@@ -19,7 +20,12 @@ The page opens with the **Phenotype priority (Exomiser-style)** preset on the **
 - a variant two other families carry in the same callset left out (*Other families ≤ 1*), unless
   ClinVar calls it pathogenic or likely pathogenic.
 
-> **The default view hides variants.** A variant outside the Mendeliome, a common variant, a
+A panel is requested in the top card of the family ([Family workspace](#family-workspace)). **Requested
+panels**, above the filters, then has a button for each one and one for the **Mendeliome**: a click searches
+that panel with the other filters as they are. A saved search or a link with filters opens on its own
+filters, never on the requested panel.
+
+> **The default view hides variants.** A variant outside the panel searched, a common variant, a
 > variant two other families carry in the same callset, a low-quality call, or a variant an affected
 > member does not carry is not shown. Press **Clear all
 > filters** before you conclude that a variant is not in the data.
@@ -315,7 +321,8 @@ The card's columns:
 *Expanded carrier screening* is for couples only. The couple is the two partners the family links as a
 couple, else its mother and father, else its two people. Two samples linked as the same individual are
 one person, never a couple: a family of one person sampled twice has no couple. A partner sampled twice
-carries what either of their samples in the analysis you read carries. It keeps:
+carries what either of their samples in the analysis you read carries. It reads the gene panel requested
+for the carrier screening, else *BeGECS v3*, as the **Carrier couple** page does. It keeps:
 
 - the genes where both partners carry a high- or moderate-impact variant below 5% in gnomAD that at
   most one other family of the callset carries;
@@ -380,7 +387,8 @@ region of interest takes the present symbol only: CoGA refuses any other name an
 which filters were set, what they read, and how many variants the search returned. Mark the searches
 your conclusion rests on. CoGA marks none by itself and never asks for one. At the sign-out of a
 rare-disease analysis their genes are those in which CoGA names a ClinVar pathogenic variant nobody
-reviewed; without a marked search it does so in every gene ([Clinical report](#clinical-report)).
+reviewed; without a marked search it does so in every gene ([Clinical report](#clinical-report)). A search
+marked on a small requested panel covers few genes, so the sign-out then names fewer and counts the rest.
 
 - Give the search a name. CoGA starts with the preset's and the gene panel's.
 - CoGA runs the search itself and counts the variants. Where the list shows a lower bound, the mark

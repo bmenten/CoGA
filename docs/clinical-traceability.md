@@ -175,6 +175,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `family_case_set` | every save that changes a family's purpose, status, assignee or reviewer, with the case before and after (the purpose and the status by their key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all four as they were records none |
 | `request_number_set` | every change of an analysis's request number, by a package's import or on the family page, with the number before and after, and the analysis (`metadata.analysis`) |
 | `pregnancy_facts_set` | every change of what is stated of a NIPT's pregnancy, by a package's import or an analyst on the NIPT page, with both facts before and after, and the analysis (`metadata.analysis`; *The pregnancy of a NIPT*) |
+| `requested_panels_set` | every change of the gene panels requested for an analysis, with each panel's version and gene-list digest before and after, and the analysis (`metadata.analysis`); a save that leaves them as they were records none |
 | `signout_submitted`, `signout_returned` | an analysis handed over for sign-out, with the concerns its submission showed, and sent back, with the reason (*Handing an analysis over for sign-out*) |
 | `search_marked`, `marked_search_removed` | a search marked for an analysis, with its filters, what it read and what it returned (and the mark it replaces, when the same search was marked before), and a marked search removed (*Marked searches*, below) |
 | `family_deleted` | a family's deletion |
@@ -517,6 +518,42 @@ analysis whether its pregnancy lies within it, with each fact this rests on (REQ
   contradicts the number of fetuses the package lists, a warning of the plasma says so, on the cNIPT
   page, on the report and in the signed record ([conventional-nipt.md](conventional-nipt.md)).
 
+### The gene panels requested for an analysis
+
+A request often asks to read an analysis on a gene panel. CoGA keeps the panels requested per analysis
+(`family_analysis_gene_panels`, the table that also holds a monogenic NIPT's one diagnostic panel;
+REQ-DIAG-018; `services/requested_panels.py`; the owner's decision of 2026-12-23).
+
+- **Which analyses.** A rare-disease analysis and a carrier screen. A PGT is read at its indications, and
+  a NIPT on what its own page sets. A family without an analysis has requested panels of its own.
+- **Requested before the data.** A panel requested while the family held no analysis is that of each
+  analysis imported since, as a review made then is; so is one of an analysis whose import was undone. The
+  next change of the family's requested panels stores it with each (`settle_requested_panels`), so a panel
+  taken from one analysis stays with the others.
+- **Several, read one at a time.** An analysis may have several panels, in the order they were set. A
+  carrier screen has one at most: its screen and the *Carrier couple* page read one panel, so a second is
+  refused (422) until the first is removed.
+- **Who sets them.** Whoever may change the family, in the top card of any page of the family
+  (`PUT /families/{family_id}/requested-panels`). A save names the panels it was made from (`replaces`)
+  and is refused (409) when the analysis has others by then. Each change is a `requested_panels_set`
+  event. A requested panel cannot be deleted.
+- **What reads them.** The small-variant and the SV page open on the first requested panel, and on the
+  Mendeliome where none is set; a line above the filters searches another requested panel, or the
+  Mendeliome, with the other filters as they are. A search in the address, saved or shared, goes first.
+  The page's opening search is recorded like any other (*Gene panels applied*). The *Gene coverage* page
+  lists the requested panels first.
+- **One panel for a carrier screen.** `carrier_screen_panel` decides it for the *Expanded carrier
+  screening* preset with its gene cards, the *Carrier couple* page and the record's `carrier_couple`: the
+  requested panel, else the panel named *BeGECS v3*. The family's record states it (`carrier_panel`), so
+  no page works it out itself.
+- **What was read of them** stands on the live report and in the record (`requested_panels`, below), as
+  facts. Neither the sign-out nor its dialogs ask anything about a panel that no marked search covers
+  (the owner's decision of 2026-12-23).
+- **A local panel's document.** A local panel can name the document of the quality handbook that lays it
+  down, by its number and version (`external_id`, `external_version`). Both stand wherever the panel is
+  named with its source: on its own page, in the applied and requested panels of a report and a record.
+  One document lays down one panel, and a change of either makes a new version of the panel.
+
 ## Evidence drift
 
 `GET /families/{family_id}/classification-drift` compares each classification's snapshot with the
@@ -635,7 +672,9 @@ the analysis searched with.
   signed version say so beside each count.
 - **What it decides.** The genes of the marked small-variant searches are those in which the sign-out
   of a rare-disease analysis names a ClinVar pathogenic variant nobody reviewed (gate 8,
-  `known_pathogenic`, below). Without a marked search it names one in any gene.
+  `known_pathogenic`, below). Without a marked search it names one in any gene. A search marked on a
+  requested panel reads fewer genes than one on the Mendeliome, so the sign-out names fewer of these
+  variants and counts more as outside the marked searches.
 
 The words of the filters are those of the page's own filter chips
 (`frontend/src/pages/families/markedSearches.ts`), built from the stored mark alone, so that a signed
@@ -958,6 +997,35 @@ compares the marks, so a search marked or removed after the sign-out reads as a 
 whether the family changed since a marking: that is of the whole family, and an import for another
 analysis changes it.
 
+**`requested_panels`** (REQ-DIAG-018; `services/signed_record_requested_panels.py`,
+`schemas/signed_record_requested_panels.py`). The gene panels requested for the analysis (*The gene panels
+requested for an analysis*, above) and what was read of each. A rare-disease analysis and a carrier screen
+hold the section, empty when no panel was requested; it is null in the record of a NIPT and a PGT. Of each
+panel, the first set first:
+
+- its name, version, gene count, gene-list digest and source, a local panel's document among it, and who
+  requested it and when;
+- per kind of variants, the names of the marked searches that read a gene of it (`searches`) and the genes
+  none of them reads (`genes_not_read`, given only beside such a search). A search reads a gene when it
+  covers the whole genome, a panel with the gene at the version it was marked with, or the gene by name,
+  and does not leave the gene out. A search of a chromosome or a region, of one variant or transcript, by
+  a review tag, a phenotype, a mode of inheritance of the gene or a constraint reads part of a gene or of a
+  panel, so it counts for none. So does one that stopped at its first candidates: it listed the variants of
+  some genes only. A small-variant search by an inheritance pattern counts for the genes on the chromosomes
+  it reads: *X-linked recessive* for those on chrX alone, *Recessive (homozygous)* for all but those; neither
+  for a gene without coordinates. The other filters (impact, frequency, genotype) narrow a search and not
+  its genes: the section says that a gene was searched with them, never that it holds no pathogenic variant;
+- per member with a depth per gene, the genes that were partly and not assessed, as the *Gene coverage*
+  page reads them. Members without one are named (`without_depth`);
+- the genes without coordinates in the family's assembly (`genes_without_coordinates`): a search of the
+  panel finds their variants by the annotated gene name alone, so it can miss one.
+
+A marked search whose panel version CoGA no longer holds is named (`searches_not_told`): what it read is
+not known. When the marked searches could not be read, the section is unavailable. The sign-out check
+compares the section whole, so a panel requested, removed or edited after the sign-out, and a search
+marked since, read as a change. The live report shows the same
+(`GET /families/{family_id}/requested-panels`).
+
 **`known_pathogenic`** (REQ-TRACE-016; `services/signed_record_known_pathogenic.py`,
 `schemas/signed_record_known_pathogenic.py`). The check for small variants ClinVar calls (likely)
 pathogenic, which gate 8 reads (the owner's decisions of 2026-12-23). Only a rare-disease analysis has
@@ -1155,7 +1223,7 @@ without an analysis whose Sample QC reads it as a couple; `services/couple_scree
 - the genes a review of class 1 or 2, or *Exclude*, left out (`set_aside`).
 
 A sign-out of one analysis reads the data, reviews and coverage limits of that analysis, as the rest of
-its record does. A couple the page refuses (the panel is not in CoGA, or there are no two known partners)
+its record does. A couple the page refuses (no panel was requested and *BeGECS v3* is not in CoGA, or there are no two known partners)
 holds the page's sentence as unavailable. The number of other families with an SV is frozen and not
 compared since signing: any import can move it, and no limit reads it.
 
@@ -1550,6 +1618,7 @@ A sign-out of analysis X freezes and checks:
 | `second_hits` | the pairs among the variants X's reviews report, read from X's own callsets and SV callers |
 | `unreported_pathogenic` | the class 4 and 5 variants of X's reviews without the Report tag, named from X's own callsets |
 | `marked_searches` | the searches marked for X, and those marked while the family held no analysis. Each says whether the whole family's variants or pedigree changed since, which the sign-out check does not compare |
+| `requested_panels` | the panels requested for X, and those requested while the family held no analysis, read against the searches marked for X and X's own depths per gene; null for a NIPT and a PGT |
 | `known_pathogenic` | X's own callsets and reviews, in the genes of the searches marked for X; null for a carrier screen, a NIPT and a PGT |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
@@ -2320,6 +2389,9 @@ results). It shows:
   read; in a carrier screen also how many are not listed;
 - *Marked searches*: each search marked for the analysis in the words of its filters, with what it
   returned, what it read and whether the family changed after it was marked; or that none was marked;
+- *Requested gene panels*, of a rare-disease analysis and a carrier screen: each panel with its version,
+  source and who requested it, the marked searches that read it or that none does, the genes not read,
+  those not fully assessed and those without coordinates; or that no panel was requested;
 - *ClinVar pathogenic variants*, of a rare-disease analysis: the release, the stars and the genes the
   check read; each variant with its carriers, its ClinVar, a possible second hit, its place on the ACMG
   SF list and whether it was reviewed; and how many were left out, by reason. Or that the check could
@@ -2433,7 +2505,8 @@ The list is no part of the signed record, so it is not printed.
   the detail endpoint cannot serve as `ReportSnapshot` is not rendered at all: the page says the
   record cannot be read here and offers the download, which holds it as stored.
 - A record without `carrier_couple`, `pgt_analysis`, `nipt` or `cnipt` is another application's
-  family's: it shows no carrier couple, PGT, NIPT or conventional NIPT section.
+  family's: it shows no carrier couple, PGT, NIPT or conventional NIPT section. The record of a NIPT or
+  a PGT holds no `requested_panels` and shows no such section.
 - A repeat or Paraphase section without a call names whose calls it holds: those of the analysis
   the record closes (*The short-read WGS had no repeat-expansion calls.*), or, for a family that
   holds no analysis, its samples'. Another analysis's calls are in that analysis's record (*One
@@ -2461,7 +2534,8 @@ signed record.
   (`UnansweredLoci.tsx`, which the repeat and Paraphase pages and the signed version use too), or says
   that the family has no such calls.
 - It lists the searches marked for the analysis it signs out, or says that none is (*Marked
-  searches*, above).
+  searches*, above), and the gene panels requested for it with what was read of each (*The gene panels
+  requested for an analysis*, above).
 - It says what a sign-out is (*Signing out is the analytical sign-off in CoGA, which closes and
   freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers
   to the signed record by its report code.*) and names the latest signed version with its report
@@ -2527,7 +2601,7 @@ given) for what a sign-out of one analysis freezes of it (*One sign-out per anal
 
 1. **Its builder** in `backend/app/services/signed_record_sections.py`, or in a module of its own
    beside it (as `signed_record_variants.py`, `signed_record_known_pathogenic.py`,
-   `signed_record_findings.py`, `signed_record_mito.py`,
+   `signed_record_findings.py`, `signed_record_mito.py`, `signed_record_requested_panels.py`,
    `signed_record_nipt.py` and `signed_record_cnipt.py`): an async function that reads what the analysis showed the
    analyst and constructs its model (step 2), deterministic (lists sorted, no clock, no random
    order: the sign-out check compares it right after sign-out, through the JSONB round trip).
@@ -2604,6 +2678,9 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 - A marked search says which filters were run and how many variants they returned, never that a
   variant was looked at, nor that the marked searches are all that was searched: an analyst marks by
   hand, and an analysis without a marked search is signed without a question.
+- A requested gene panel is what CoGA was told: the EPD's request is not compared with it. A panel found
+  unsearched in the record may have been searched without a mark, and the record says which searches read
+  a gene, never that its variants were looked at.
 - The check for ClinVar pathogenic variants (`known_pathogenic`) reads small variants alone: no SV,
   repeat or Paraphase result is a finding of it, and a repeat or a Paraphase result is not read as a
   second hit. A variant ClinVar holds no classification of, or a conflicting one, is not in it. It

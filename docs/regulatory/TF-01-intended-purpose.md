@@ -212,7 +212,8 @@ What remains before this statement can be approved:
   controlled KHB documents; their **document IDs and versions** must be cited here and in
   [TF-10](TF-10-performance-evaluation-plan.md). The validated scope is a panel *version*
   (§3.2): a panel named without its version does not fix the boundary of the performance
-  evaluation.
+  evaluation. In CoGA a local panel holds the number and version of its document, and the signed
+  record states them.
 - **🔲 Belgian transitional dates / FAMHP national provisions** (questionnaire A6) and the
   **publication location of the Art. 5(5)(f) declaration** (A7).
 - **🔲 The assigned CMGGMC software number `Sxxxx`** ([TF-02](TF-02-device-description.md)).

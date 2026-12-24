@@ -125,12 +125,13 @@ async def _exercise() -> dict[str, Any]:
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,
     )
-    from backend.app.services.couple_screen import CARRIER_PANEL, couple_screen_record, family_couple_screen
+    from backend.app.services.couple_screen import couple_screen_record, family_couple_screen
     from backend.app.services.family_metadata_context import build_family_metadata_context
     from backend.app.services.family_package_variants import _replace_sample_paraphase_rows
     from backend.app.services.panel_metadata_service import create_panel_data
     from backend.app.services.panel_use_audit import applied_gene_panels
     from backend.app.services.repeat_expansion_pg import ingest_trgt_text, seed_builtin_repeat_catalog
+    from backend.app.services.requested_panels import CARRIER_PANEL
     from backend.app.services.signout_scope import signout_scope
     from backend.app.services.small_variant_review_pg import upsert_small_variant_review
     from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
@@ -355,5 +356,8 @@ def test_a_sign_out_freezes_the_page_and_keeps_its_locks(run: dict[str, Any]) ->
 
 
 def test_the_page_refuses_without_the_panel_and_for_a_family_the_caller_cannot_see(run: dict[str, Any]) -> None:
-    assert run["without_panel"] == (409, "The gene panel BeGECS v3 is not in CoGA, so the couple was not read.")
+    assert run["without_panel"] == (
+        409,
+        "No gene panel was requested for this carrier screen, and BeGECS v3 is not in CoGA, so the couple was not read.",
+    )
     assert run["outside_the_projects"] == 404

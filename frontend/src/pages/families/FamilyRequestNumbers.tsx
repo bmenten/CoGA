@@ -1,13 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import api from '../../lib/api';
-import { apiPath } from '../../lib/apiPath';
+import React, { useState } from 'react';
 import type { AnalysisRequestUpdate } from '../../lib/apiSchema.generated';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
-import { getErrorMessage, type ApiErrorLike } from '../../lib/errorMessage';
+import { getErrorMessage } from '../../lib/errorMessage';
 import { READ_ONLY_HINT } from '../../lib/familyAccess';
 import { analysisName, familyAnalyses } from '../../lib/familyAnalyses';
-import { familyQueryKey } from '../../lib/useFamilyRecord';
+import useFamilyRecordSave from './useFamilyRecordSave';
 
 const REQUEST_HINT =
   'The laboratory’s request this analysis answers. Its signed record holds the number, and the family is found by it.';
@@ -55,26 +52,8 @@ const RequestField: React.FC<RequestFieldProps> = ({ label, held, readOnly, busy
  * has changed since is refused, and the field then shows the number as it is.
  */
 const FamilyRequestNumbers: React.FC<{ familyId: string; family: ApiFamilyRecord }> = ({ familyId, family }) => {
-  const queryClient = useQueryClient();
   const analyses = familyAnalyses(family.metadata);
-  const save = useMutation({
-    mutationFn: async (update: AnalysisRequestUpdate) =>
-      (await api.put(apiPath`/families/${familyId}/request`, update)).data as ApiFamilyRecord,
-    onSuccess: (record) => {
-      queryClient.setQueryData(familyQueryKey(familyId), record);
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['families'] }),
-        queryClient.invalidateQueries({ queryKey: familyQueryKey(familyId, 'clinical-audit') }),
-      ]);
-    },
-    onError: (error: ApiErrorLike) =>
-      error.response?.status === 409
-        ? queryClient.invalidateQueries({ queryKey: familyQueryKey(familyId), exact: true })
-        : undefined,
-  });
-  // A message is about the family it was shown on.
-  const { reset } = save;
-  useEffect(() => reset(), [familyId, reset]);
+  const save = useFamilyRecordSave<AnalysisRequestUpdate>(familyId, 'request');
 
   return (
     <>

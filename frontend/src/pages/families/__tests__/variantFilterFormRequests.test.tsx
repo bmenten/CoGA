@@ -104,7 +104,7 @@ const renderSmallForm = (initialSearch: string, onSave = vi.fn(async () => undef
         recorder.navigations.push(to.search);
         setSearch(normalized(to.search));
       }) as never,
-      mendeliomePanelId: 'mendeliome-1',
+      openingPanelId: 'mendeliome-1',
       panelsLoaded: true,
     });
     recorder.state = () => state;
@@ -252,6 +252,7 @@ const renderSvForm = (
         recorder.navigations.push(to.search);
         setSearch(normalized(to.search));
       }) as never,
+      openingPanelId: 'mendeliome-1',
       mendeliomePanelId: 'mendeliome-1',
       panelsLoaded: true,
     });

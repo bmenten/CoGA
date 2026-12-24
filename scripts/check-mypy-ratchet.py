@@ -104,7 +104,6 @@ UNTYPED_EXCLUSIONS: frozenset[str] = frozenset(
     "backend/app/services/account_activation_mail.py",
     "backend/app/services/account_notifications.py",
     "backend/app/services/admin_service.py",
-    "backend/app/services/analysis_gene_panel.py",
     "backend/app/services/analysis_scope.py",
     "backend/app/services/ancestry_callsets.py",
     "backend/app/services/ancestry_choices.py",

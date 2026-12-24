@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FamilySmallVariantsPage from '../FamilySmallVariantsPage';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { listedSearch } from '../../../test/markedSearch';
+import { requestedFor } from '../../../test/requestedPanel';
 import { BUILT_IN_SMALL_PRESETS } from '../smallVariantPresets';
 import { factText } from '../../../test/factText';
 
@@ -25,9 +26,11 @@ const TRIO = [
 ];
 
 /** Family F1 with `members`, the gene panels given, no saved searches or tags, and no variants. */
-const serveEmptySearch = (members: unknown[], panels: unknown[] = []) =>
+const serveEmptySearch = (members: unknown[], panels: unknown[] = [], record: object = {}) =>
   apiMock.get.mockImplementation((url: string) => {
-    if (url === '/families/F1') return Promise.resolve({ data: { members, projects: [], requests: [] } });
+    if (url === '/families/F1') {
+      return Promise.resolve({ data: { members, projects: [], requests: [], requested_panels: [], ...record } });
+    }
     if (url === '/panels') return Promise.resolve({ data: panels });
     if (url === '/families/F1/small-variant-filter-presets' || url === '/families/F1/small-variant-tags') {
       return Promise.resolve({ data: [] });
@@ -56,7 +59,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: [],
             projects: [],
-            requests: [],
+            requests: [], requested_panels: [],
           },
         });
       }
@@ -299,7 +302,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: [],
             projects: ['p1'],
-            requests: [],
+            requests: [], requested_panels: [],
           },
         });
       }
@@ -344,7 +347,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: TRIO,
             projects: [],
-            requests: [],
+            requests: [], requested_panels: [],
             metadata: {
               analyses: ['long_read_wgs', 'short_read_wgs'],
               package_imports: {
@@ -409,7 +412,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: TRIO,
             projects: [],
-            requests: [],
+            requests: [], requested_panels: [],
             metadata: {
               analyses: ['long_read_wgs', 'short_read_wgs'],
               package_imports: {
@@ -461,7 +464,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             members: TRIO,
             projects: [],
-            requests: [],
+            requests: [], requested_panels: [],
             metadata: {
               analyses: ['long_read_wgs', 'short_read_wgs'],
               package_imports: {
@@ -503,7 +506,7 @@ describe('FamilySmallVariantsPage', () => {
 
   it('mentions the members without calls quietly while no inheritance filter is applied', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], requested_panels: [] } });
       if (url === '/panels') return Promise.resolve({ data: [] });
       if (url === '/families/F1/small-variant-filter-presets' || url === '/families/F1/small-variant-tags') {
         return Promise.resolve({ data: [] });
@@ -530,7 +533,7 @@ describe('FamilySmallVariantsPage', () => {
   // The empty list of a name no gene has must not read as a gene without variants.
   it('says above an empty list what a typed gene name was read as', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], requested_panels: [] } });
       if (url.startsWith('/families/F1/small-variants?')) {
         return Promise.resolve({
           data: {
@@ -556,7 +559,7 @@ describe('FamilySmallVariantsPage', () => {
   describe('the filter "Also hit by an SV"', () => {
     const openWith = (search: () => Promise<unknown>) => {
       apiMock.get.mockImplementation((url: string) => {
-        if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+        if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], requested_panels: [] } });
         if (url.startsWith('/families/F1/small-variants?')) return search();
         return Promise.resolve({ data: [] });
       });
@@ -583,7 +586,7 @@ describe('FamilySmallVariantsPage', () => {
 
   it('says that the pairs with an SV are missing where the SVs could not be read', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [] } });
+      if (url === '/families/F1') return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], requested_panels: [] } });
       if (url.startsWith('/families/F1/small-variants?')) {
         return Promise.resolve({ data: { variants: [], total: 0, sv_second_hit_unavailable: true } });
       }
@@ -602,7 +605,7 @@ describe('FamilySmallVariantsPage', () => {
   ])('says on a couple’s screen that the list reads small variants alone: analyses %j', async (analyses, said) => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], metadata: { analyses } } });
+        return Promise.resolve({ data: { members: TRIO, projects: [], requests: [], requested_panels: [], metadata: { analyses } } });
       }
       if (url.startsWith('/families/F1/small-variants?')) return Promise.resolve({ data: { variants: [], total: 0 } });
       return Promise.resolve({ data: [] });
@@ -629,7 +632,7 @@ describe('FamilySmallVariantsPage', () => {
     let projectRequests = 0;
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: ['p1'], requests: [] } });
+        return Promise.resolve({ data: { members: [], projects: ['p1'], requests: [], requested_panels: [] } });
       }
       if (url === '/projects/summaries') {
         projectRequests += 1;
@@ -667,7 +670,7 @@ describe('FamilySmallVariantsPage', () => {
         familyRequests += 1;
         return familyRequests === 1
           ? Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }))
-          : Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+          : Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
       }
       if (url.startsWith('/families/F1/small-variants?')) {
         return Promise.resolve({ data: { variants: [], total: 7 } });
@@ -696,7 +699,7 @@ describe('FamilySmallVariantsPage', () => {
   it('keeps an applied panel visible when the panel list could not be loaded', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
       }
       if (url === '/panels') {
         return Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
@@ -724,7 +727,7 @@ describe('FamilySmallVariantsPage', () => {
     const serveFamily = () =>
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/F1') {
-          return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+          return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
         }
         if (url.startsWith('/families/F1/small-variants?')) {
           return Promise.resolve({ data: { variants: [], total: 3 } });
@@ -774,7 +777,7 @@ describe('FamilySmallVariantsPage', () => {
   it('formats bounded variant totals as 1000+', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
       }
       if (url === '/panels') {
         return Promise.resolve({ data: [] });
@@ -831,7 +834,7 @@ describe('FamilySmallVariantsPage', () => {
     const renderWithPage = (page: Record<string, unknown>) => {
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/F1') {
-          return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+          return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
         }
         if (
           url === '/panels' ||
@@ -932,7 +935,7 @@ describe('FamilySmallVariantsPage', () => {
   it('separates an exact total and makes the family title the only way back', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
       }
       if (url === '/panels' || url === '/families/F1/small-variant-filter-presets') {
         return Promise.resolve({ data: [] });
@@ -1283,7 +1286,7 @@ describe('FamilySmallVariantsPage', () => {
               { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
             ],
             projects: [],
-            requests: [],
+            requests: [], requested_panels: [],
           },
         });
       }
@@ -1431,10 +1434,16 @@ describe('FamilySmallVariantsPage', () => {
       carriers: /both PARTNER1 and PARTNER2 carry a variant/i,
     },
   ])('exposes the expanded carrier screening preset to $couple and applies its query flag', async ({ members, carriers }) => {
-    serveEmptySearch(members, [
-      { id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' },
-      { id: 'BEGECS', name: 'BeGECS v3', source: 'local' },
-    ]);
+    // The server says which panel a carrier screen is read on: the page never looks it up by name.
+    serveEmptySearch(
+      members,
+      [
+        { id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' },
+        { id: 'BEGECS', name: 'BeGECS v3', source: 'local' },
+        { id: 'COUPLE', name: 'Carrier panel', source: 'local' },
+      ],
+      { carrier_panel: { panel_id: 'COUPLE', name: 'Carrier panel', version: 2, gene_count: 9 } },
+    );
 
     renderPage();
 
@@ -1460,11 +1469,11 @@ describe('FamilySmallVariantsPage', () => {
       expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_popmax_af=0.05'), expect.anything());
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('panel_id=BEGECS'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('panel_id=COUPLE'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
         expect.stringContaining('clinvar_pathogenic_override=true'), expect.anything());
     });
-    expect(screen.getByText('Gene panel: BeGECS v3')).toBeInTheDocument();
+    expect(screen.getByText('Gene panel: Carrier panel')).toBeInTheDocument();
   });
 
   it('keeps phased heterozygous proband genotypes intact when applying a dominant preset', async () => {
@@ -1720,7 +1729,7 @@ describe('FamilySmallVariantsPage', () => {
 
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {
-        return Promise.resolve({ data: { members: [], projects: [], requests: [] } });
+        return Promise.resolve({ data: { members: [], projects: [], requests: [], requested_panels: [] } });
       }
       if (url === '/panels') {
         return Promise.resolve({ data: [] });
@@ -1842,7 +1851,7 @@ describe('FamilySmallVariantsPage', () => {
                 { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
               ],
               projects: [],
-              requests: [],
+              requests: [], requested_panels: [],
             },
           });
         }
@@ -1993,7 +2002,7 @@ describe('FamilySmallVariantsPage', () => {
                 { sample_id: 'DAD', role: 'father', affected: false, sex: 'male' },
               ],
               projects: [],
-              requests: [],
+              requests: [], requested_panels: [],
             },
           });
         }
@@ -2068,6 +2077,67 @@ describe('FamilySmallVariantsPage', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
       expect(panel).toBeVisible();
       expect(screen.getByRole('combobox', { name: 'Quick gene panel' })).toHaveValue('MENDEL');
+    });
+
+    // The page opens on the panel requested for the analysis, where one is set (REQ-DIAG-018).
+    describe('with requested panels', () => {
+      const requested = {
+        metadata: { analyses: ['long_read_wgs'] },
+        requested_panels: [
+          requestedFor('long_read_wgs'),
+          requestedFor('long_read_wgs', { panel_id: 'cardio-1', name: 'Cardiomyopathy' }),
+        ],
+      };
+      const PANELS = [
+        { id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' },
+        { id: 'epilepsy-1', name: 'Epilepsy', source: 'local' },
+        { id: 'cardio-1', name: 'Cardiomyopathy', source: 'local' },
+      ];
+      const buttons = () => screen.findByRole('group', { name: 'Requested panels to search' });
+      const searches = () =>
+        apiMock.get.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/families/F1/small-variants?page='));
+
+      it('opens on the first, with the others and the Mendeliome one press away', async () => {
+        serveEmptySearch(TRIO, PANELS, requested);
+        renderPage();
+        await waitFor(() =>
+          expect(activeFilter()).toHaveTextContent('Active filter: Phenotype priority (Exomiser-style), Epilepsy panel'),
+        );
+        await waitFor(() => expect(searches().length).toBeGreaterThan(0));
+        expect(searches().every((url) => url.includes('panel_id=epilepsy-1') && url.includes('impact=HIGH'))).toBe(true);
+        const line = await buttons();
+        expect(within(line).getAllByRole('button').map((button) => button.textContent)).toEqual([
+          'Epilepsy',
+          'Cardiomyopathy',
+          'Mendeliome',
+        ]);
+        expect(within(line).getByRole('button', { name: 'Epilepsy' })).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(within(line).getByRole('button', { name: 'Mendeliome' }));
+        await waitFor(() => expect(searches().at(-1)).toContain('panel_id=MENDEL'));
+        expect(searches().at(-1)).toContain('impact=HIGH');
+        await waitFor(() =>
+          expect(within(line).getByRole('button', { name: 'Mendeliome' })).toHaveAttribute('aria-pressed', 'true'),
+        );
+        expect(within(line).getByRole('button', { name: 'Epilepsy' })).toHaveAttribute('aria-pressed', 'false');
+      });
+
+      it.each(['?impact=HIGH', '?panel_id=MENDEL'])('never over the search in the address: %s', async (address) => {
+        serveEmptySearch(TRIO, PANELS, requested);
+        renderPage(`/families/F1/small-variants${address}`);
+        const line = await buttons();
+        await waitFor(() => expect(searches().length).toBeGreaterThan(0));
+        expect(searches().some((url) => url.includes('panel_id=epilepsy-1'))).toBe(false);
+        expect(within(line).getByRole('button', { name: 'Epilepsy' })).toHaveAttribute('aria-pressed', 'false');
+      });
+
+      it('shows no such line where none is requested', async () => {
+        serveEmptySearch(TRIO, PANELS);
+        renderPage();
+        await waitFor(() => expect(searches().length).toBeGreaterThan(0));
+        expect(searches().every((url) => url.includes('panel_id=MENDEL'))).toBe(true);
+        expect(screen.queryByRole('group', { name: 'Requested panels to search' })).not.toBeInTheDocument();
+      });
     });
 
     // A link to one analysis of a family with several carries no search of its own: the page

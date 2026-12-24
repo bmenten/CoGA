@@ -317,7 +317,7 @@ const FamilyNiptPage: React.FC = () => {
     locationSearch: location.search,
     navigate,
     resolvedProjectId: projectId,
-    mendeliomePanelId: openingPanelId,
+    openingPanelId,
     carrierScreeningPanelId,
     panelsLoaded: !panelsLoading && !diagnosticPanelLoading,
     // Opens on the De novo preset, on the analysis's diagnostic panel, else the Mendeliome: the

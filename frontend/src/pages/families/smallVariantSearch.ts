@@ -77,10 +77,9 @@ type UseSmallVariantSearchStateArgs = {
   locationSearch: string;
   navigate: NavigateFunction;
   resolvedProjectId?: string;
-  // The Mendeliome panel id, used to scope the default (fresh-open) search.
-  mendeliomePanelId?: string;
-  // The id of the panel the Expanded carrier screening preset scopes its screen to
-  // (CARRIER_SCREENING_PANEL_NAME); without one the preset sets no panel.
+  // The panel a fresh open is scoped to: the first one requested for the analysis, else the Mendeliome.
+  openingPanelId?: string;
+  // The id of the panel the carrier screen reads; without one its preset sets no panel.
   carrierScreeningPanelId?: string;
   // Whether the panels query has settled, so the default can include the panel.
   panelsLoaded?: boolean;
@@ -234,7 +233,7 @@ export const useSmallVariantSearchState = ({
   locationSearch,
   navigate,
   resolvedProjectId,
-  mendeliomePanelId,
+  openingPanelId,
   carrierScreeningPanelId,
   panelsLoaded = true,
   freshOpenPreset = 'phenotype_priority',
@@ -259,7 +258,7 @@ export const useSmallVariantSearchState = ({
   );
 
   // No deep-linked search: the page's fresh-open preset (Phenotype priority) scoped to the
-  // Mendeliome panel; without a preset, unfiltered.
+  // opening panel; without a preset, unfiltered.
   const freshOpenSearch = useCallback(() => {
     const presetState =
       members.length && freshOpenPreset
@@ -269,10 +268,10 @@ export const useSmallVariantSearchState = ({
             sampleFilters: buildDefaultSampleFilters(family?.members ?? []),
           };
     return {
-      filters: { ...presetState.filters, panel_id: freshOpenPreset ? (mendeliomePanelId ?? '') : '' },
+      filters: { ...presetState.filters, panel_id: freshOpenPreset ? (openingPanelId ?? '') : '' },
       sampleFilters: presetState.sampleFilters,
     };
-  }, [family, freshOpenPreset, members, mendeliomePanelId, relationships]);
+  }, [family, freshOpenPreset, members, openingPanelId, relationships]);
   const readSearch = useCallback(
     (params: URLSearchParams) => readSmallSearch(params, family?.members ?? []),
     [family],
@@ -369,6 +368,7 @@ export const useSmallVariantSearchState = ({
     activeFilterCount,
     analyses,
     analysis,
+    applyPanel: search.applyPanel,
     applyPreset,
     applySavedPreset,
     draftFilters: search.draftFilters,

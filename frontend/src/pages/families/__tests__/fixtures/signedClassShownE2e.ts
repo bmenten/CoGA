@@ -750,6 +750,7 @@ const SIGNED_SNAPSHOT = {
   second_hits: { cut_offs: null, pairs: [] },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
+  requested_panels: { panels: [], searches_not_told: [], without_depth: [] },
   known_pathogenic: {
     status: "no_clinvar_release",
     without_calls: [],
@@ -1910,6 +1911,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
   second_hits: { cut_offs: null, pairs: [] },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
+  requested_panels: { panels: [], searches_not_told: [], without_depth: [] },
   known_pathogenic: {
     status: "no_clinvar_release",
     without_calls: [],

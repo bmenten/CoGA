@@ -13,6 +13,7 @@ import type {
 } from '../../lib/apiSchema.generated';
 import { analysisLabel } from '../../lib/familyAnalyses';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
+import { panelDocumentWords } from '../../lib/panels';
 
 /**
  * One module and its version, as the report footer lists it. A database cited at
@@ -43,7 +44,8 @@ export const describeModuleVersions = (
   return versioned.length ? versioned.map(describeModuleVersion).join(' · ') : null;
 };
 
-/** A panel version, the release it was read from and, of one the analysis applied, when it first did. */
+/** A panel version, the release or the document it comes from and, of one the analysis applied, when it
+ * first did. */
 export const describeGenePanel = (
   panel: SnapshotGenePanel & Partial<Pick<SnapshotAppliedGenePanel, 'first_applied_at' | 'first_applied_by'>>,
 ): string => {
@@ -55,6 +57,9 @@ export const describeGenePanel = (
     source = `; PanelApp panel ${panel.external_id ?? '?'}, version ${panel.external_version ?? 'not stated'}${
       panel.confidence_levels?.length ? ` (confidence levels ${panel.confidence_levels.join(', ')})` : ''
     }${panel.source_updated_at ? `, imported ${formatUtcMinute(panel.source_updated_at)}` : ''}`;
+  } else if (panel.source === 'local') {
+    const document = panelDocumentWords(panel);
+    source = document ? `; ${document}` : '';
   } else if (panel.external_version) {
     source = `; ${panel.source ?? 'source'} release ${panel.external_version}`;
   }

@@ -383,7 +383,7 @@ describe('useSmallVariantSearchState default (fresh open)', () => {
         family,
         locationSearch: '',
         navigate: () => {},
-        mendeliomePanelId: 'mendel-1',
+        openingPanelId: 'mendel-1',
         panelsLoaded: true,
       }),
     );
@@ -400,7 +400,7 @@ describe('useSmallVariantSearchState default (fresh open)', () => {
         family,
         locationSearch: '?gene=BRCA1',
         navigate: () => {},
-        mendeliomePanelId: 'mendel-1',
+        openingPanelId: 'mendel-1',
         panelsLoaded: true,
       }),
     );
@@ -420,7 +420,7 @@ describe('useSmallVariantSearchState default (fresh open)', () => {
         family,
         locationSearch: search,
         navigate: () => {},
-        mendeliomePanelId: 'mendel-1',
+        openingPanelId: 'mendel-1',
         panelsLoaded: true,
       }),
     );
@@ -436,7 +436,7 @@ describe('useSmallVariantSearchState default (fresh open)', () => {
           family,
           locationSearch: '',
           navigate: () => {},
-          mendeliomePanelId: id,
+          openingPanelId: id,
           panelsLoaded: loaded,
         }),
       { initialProps: { loaded: false, id: undefined } as { loaded: boolean; id?: string } },

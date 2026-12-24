@@ -57,6 +57,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record_mito.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/schemas/signed_record_qc.py": 97.0,
+    "backend/app/schemas/signed_record_requested_panels.py": 97.0,
     "backend/app/schemas/signed_record_searches.py": 97.0,
     "backend/app/schemas/signed_record_second_hits.py": 97.0,
     "backend/app/schemas/signout_submissions.py": 97.0,
@@ -305,6 +306,9 @@ MODULE_FLOORS: dict[str, float] = {
     # the Paraphase results)
     "backend/app/services/signed_record_findings.py": 97.0,
     "backend/app/services/signed_record_known_pathogenic.py": 97.0,
+    # (100.0 measured locally: what the signed analysis record freezes of the gene panels requested for
+    # the analysis: what the marked searches read of each)
+    "backend/app/services/signed_record_requested_panels.py": 97.0,
     # (the mitochondrial section of the signed analysis record)
     "backend/app/services/signed_record_mito.py": 95.0,
     # (100.0 measured locally: the NIPT section of the signed analysis
@@ -456,6 +460,12 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/routers/families_marked_searches.py": 97.0,  # (100.0, measured locally)
     # (100.0 measured locally: the couple of a carrier screen, whose page the e2e job requests)
     "backend/app/routers/families_couple_screen.py": 97.0,
+    # (100.0 measured locally: the gene panels requested for an analysis, whose rows, locks and audit
+    # events the smoke and e2e jobs' real Postgres keeps)
+    "backend/app/routers/families_requested_panels.py": 97.0,
+    "backend/app/services/requested_panel_update.py": 97.0,
+    "backend/app/services/requested_panels.py": 97.0,
+    "backend/app/services/analysis_gene_panel.py": 93.0,  # (95.9 measured locally)
     "backend/app/routers/families_submissions.py": 90.0,  # (92.0, measured locally)
     "backend/app/routers/signout_queue.py": 97.0,
     "backend/app/services/analysis_pregnancy.py": 97.0,  # (100.0 measured locally)

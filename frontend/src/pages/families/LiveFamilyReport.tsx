@@ -12,11 +12,13 @@ import {
   analysisQuery,
   analysisTypeOf,
   pregnancyAnalyses,
+  soleAnalysis,
   withAnalysisParam,
 } from '../../lib/familyAnalyses';
 import { memberLabel } from '../../lib/familyMembers';
 import { joinWithAnd } from '../../lib/format';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
+import { requestedPanelAnalyses } from '../../lib/requestedPanels';
 import { routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 import AnalysisSignouts from './AnalysisSignouts';
@@ -40,6 +42,7 @@ import { reportedListNotice } from './reportedListCompleteness';
 import { useSignedVersionDownload } from './reportSignoutQueries';
 import { reportViewSearch } from './reportViews';
 import { ReportMarkedSearches } from './MarkedSearchPanels';
+import ReportRequestedPanels from './ReportRequestedPanels';
 import ReviewedVariantChanges from './ReviewedVariantChanges';
 import SignoutHandover from './SignoutHandover';
 import type { FamilyMember } from './smallVariantTypes';
@@ -493,6 +496,10 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
       </ReportedFindings>
 
       <ReportMarkedSearches familyId={familyId} analysis={contentAnalysis} projectId={projectId} readOnly={readOnly} />
+
+      {family && requestedPanelAnalyses(family).includes(contentAnalysis ?? soleAnalysis(family.metadata)) ? (
+        <ReportRequestedPanels familyId={familyId} analysis={contentAnalysis} projectId={projectId} />
+      ) : null}
 
       <ReportAuditTrail readOnly={readOnly} {...audit} />
 

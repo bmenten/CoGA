@@ -23,6 +23,11 @@ of them you can work on the case and move between analyses.
   field per analysis, since each answers a request of its own. The import fills it in when the package
   names it. To change it, type the number and press Enter or leave the field; empty the field to clear
   it. The signed report states the number, and the dashboard finds the family by it.
+- **Requested panels** are the gene panels the request asks to read the analysis on, each with its version
+  and number of genes. **Add** picks one from the panel catalog, **Remove** takes one off. An analysis can
+  have several; a carrier screening has one at most. A panel added before the first import is that of each
+  analysis imported since. The variant pages then open on the first one, with a
+  button for each and one for the Mendeliome. A PGT and a NIPT have none here.
 - Each save that changes one of them is on the family's clinical audit trail, with who made it
   and the value before and after. If a colleague changed one of them after you opened the page, your change
   is not saved: the page says so and shows the current values. Check them, then make your change

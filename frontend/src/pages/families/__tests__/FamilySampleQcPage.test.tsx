@@ -19,7 +19,7 @@ vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const TRIO_FAMILY = {
   family_id: 'FAM1',
-  requests: [],
+  requests: [], requested_panels: [],
   members: [
     { sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' },
     { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
@@ -622,7 +622,7 @@ describe('FamilySampleQcPage', () => {
       },
       {
         family_id: 'FAM1',
-        requests: [],
+        requests: [], requested_panels: [],
         members: [
           { sample_id: 'FATHER1', role: 'father', affected: false, sex: 'male' },
           { sample_id: 'MOTHER1', role: 'mother', affected: false, sex: 'female' },
@@ -820,7 +820,7 @@ describe('FamilySampleQcPage', () => {
       },
       {
         family_id: 'FAM1',
-        requests: [],
+        requests: [], requested_panels: [],
         members: [
           { sample_id: 'FATHER', role: 'father', affected: false, sex: 'male' },
           { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },

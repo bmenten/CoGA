@@ -572,7 +572,9 @@ type UseStructuralVariantSearchStateArgs = {
   family?: StructuralVariantFamily;
   locationSearch: string;
   navigate: NavigateFunction;
-  // The Mendeliome panel id, used by the standard default + the Mendeliome preset.
+  // The panel a fresh open is scoped to: the first one requested for the analysis, else the Mendeliome.
+  openingPanelId?: string;
+  // The panel the Mendeliome preset sets.
   mendeliomePanelId?: string;
   // Whether the panels query has settled, so the default can include the panel.
   panelsLoaded?: boolean;
@@ -676,6 +678,7 @@ export const useStructuralVariantSearchState = ({
   family,
   locationSearch,
   navigate,
+  openingPanelId,
   mendeliomePanelId,
   panelsLoaded = true,
 }: UseStructuralVariantSearchStateArgs) => {
@@ -693,8 +696,8 @@ export const useStructuralVariantSearchState = ({
     [family?.metadata, locationSearch],
   );
 
-  // No deep-linked search: the standard Mendeliome SV view — the Mendeliome panel, the presets'
-  // rarity (PRESET_RARITY), and affected individuals as carriers. A PGT opens on every call, as a
+  // No deep-linked search: the standard SV view — the opening panel, the presets' rarity
+  // (PRESET_RARITY), and affected individuals as carriers. A PGT opens on every call, as a
   // Reset leaves the list: its SVs are its embryos' gains and losses (segment_calls), which the
   // carrier filter hides when a parent is affected and the rarity hides when other families'
   // embryos carry the same aneuploidy.
@@ -704,10 +707,10 @@ export const useStructuralVariantSearchState = ({
       pgt
         ? { filters: emptyFilters, sampleFilters: buildDefaultSampleFilters(orderedMembers) }
         : {
-            filters: { ...emptyFilters, ...PRESET_RARITY, panel_id: mendeliomePanelId ?? '' },
+            filters: { ...emptyFilters, ...PRESET_RARITY, panel_id: openingPanelId ?? '' },
             sampleFilters: buildPresetSampleFilters('mendeliome', orderedMembers),
           },
-    [pgt, emptyFilters, mendeliomePanelId, orderedMembers],
+    [pgt, emptyFilters, openingPanelId, orderedMembers],
   );
   const readSearch = useCallback(
     (params: URLSearchParams) => readStructuralSearch(params, family?.members ?? []),
@@ -801,6 +804,7 @@ export const useStructuralVariantSearchState = ({
     activeFilterCount,
     analyses,
     analysis,
+    applyPanel: search.applyPanel,
     applyPreset,
     applySavedPreset,
     draftFilters: search.draftFilters,

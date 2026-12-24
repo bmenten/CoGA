@@ -215,7 +215,7 @@ const PAGE_DATA: Record<string, PageData> = {
 const FAMILY = {
   id: 'family-1',
   family_id: 'F1',
-  requests: [],
+  requests: [], requested_panels: [],
   created_at: '2026-09-01T00:00:00+00:00',
   members: [],
   relationships: [],

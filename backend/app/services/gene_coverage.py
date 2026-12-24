@@ -17,7 +17,7 @@ the catalogue of another method may each give an earlier or a later one.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -92,15 +92,20 @@ class _Coverage:
         return coverage_status(self.depth(sample, gene), self.limits)
 
 
+async def names_read_under(session: AsyncSession, symbols: Collection[str]) -> dict[str, list[str]]:
+    """Each of ``symbols`` with every name its gene is read under, in capitals."""
+    names = await matching_names(session, symbols)
+    return {symbol: [name.upper() for name in names[symbol.upper()]] for symbol in symbols}
+
+
 async def _panel_genes(session: AsyncSession, panels: Iterable[Mapping[str, Any]]) -> _PanelGenes:
     """The genes of ``panels``, panel versions as ``panel_use_audit`` names them: each gene once,
     whatever the case a panel writes it in."""
     labels = {(panel["panel_id"], panel["version"]): f"{panel['name']} version {panel['version']}" for panel in panels}
     held = await panel_version_genes(session, labels)
     symbols = {symbol.upper(): symbol for genes in held.values() for symbol in sorted(genes.values())}
-    names = await matching_names(session, symbols)
     return _PanelGenes(
-        genes={symbols[gene]: [name.upper() for name in names[gene]] for gene in sorted(symbols)},
+        genes=await names_read_under(session, [symbols[gene] for gene in sorted(symbols)]),
         panels=sorted(label for version, label in labels.items() if version in held),
         missing=sorted(label for version, label in labels.items() if version not in held),
     )

@@ -89,7 +89,8 @@ _TABLES: dict[str, _Writes] = {
         "DELETE FROM marked_searches WHERE family_id = :fam",
     ),
     "family_analysis_gene_panels": _Writes(
-        "INSERT INTO family_analysis_gene_panels (family_id, analysis, panel_id) VALUES (:fam, 'wgs', :panel)",
+        "INSERT INTO family_analysis_gene_panels (family_id, analysis, panel_id, set_by) "
+        "VALUES (:fam, 'wgs', :panel, 'analyst')",
         "UPDATE family_analysis_gene_panels SET set_at = now() WHERE family_id = :fam",
         "DELETE FROM family_analysis_gene_panels WHERE family_id = :fam",
     ),
