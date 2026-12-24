@@ -8,6 +8,17 @@ raw markers, so you can catch the recombinations and artifacts that would make a
 How to open and read the track: [user guide](/docs), section *Haplotype segregation (PGT)*. This page
 holds the rules.
 
+**What it is for: PGT for a monogenic disorder.** An embryo's call is derived from the family's
+haplotypes and pedigree. CoGA does not test an embryo for the family's variant itself: *Unaffected*
+means that the embryo did not inherit a disease haplotype, not that the variant was looked for. Where an
+embryo's alignment was imported, you can look at its reads at the variant: open the **IGV viewer** and go
+to its position. An embryo is sequenced at a low depth: few reads, or none with the variant, do not show
+that it is free of it. Outside CoGA's intended purpose are:
+
+- a request for aneuploidy screening, or for a translocation or another structural rearrangement,
+  without a monogenic disorder;
+- a disorder of the mitochondrial DNA. CoGA gives no result for one in an embryo.
+
 ---
 
 ## Everything coloured is derived
@@ -687,8 +698,10 @@ the chromosomes: **genome view** opens the embryo's tracks, on which you judge t
 
 Under the table stand the limits the calls were made with: the bounds the import used, each with its QC
 profile, and from about which share of the cells they call a mosaic gain or loss. CoGA calculates that
-share from the bounds; noise in the data can move it. Triploidy or a balanced rearrangement cannot be
-recognised from these calls.
+share from the bounds; noise in the data can move it. At the provisional bounds (log2 ±0.35) it is about
+55% for a gain and 43% for a loss. A lower mosaic is not listed, and the tracks' standard colours do not
+mark it: look for a segment beside 0. The validation is to set these bounds. Triploidy or a balanced
+rearrangement cannot be recognised from these calls.
 
 Every such call is listed, whatever its tag and however many families carry it. **Sign out report**
 freezes the list with its limits, and the live report shows the **Embryo results** as this page does.

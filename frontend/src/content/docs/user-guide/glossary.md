@@ -65,7 +65,8 @@
   the *Needlr annotations* filters.
 - **P / LP / B / LB** — pathogenic, likely pathogenic, benign, likely benign.
 - **Paraphase** — a caller for genes in paralogous or duplicated regions.
-- **PGT** — preimplantation genetic testing: testing embryos before transfer.
+- **PGT** — preimplantation genetic testing: testing embryos before transfer. CoGA does it for a
+  monogenic disorder.
 - **Phenotype similarity** — a score for how well two sets of HPO terms match, weighting rare, specific
   terms more heavily.
 - **pLI / LOEUF** — gene constraint: how intolerant a gene is to loss of function (a high pLI or a low
