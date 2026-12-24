@@ -335,10 +335,12 @@ _EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("hgvsc", "HGVSc"),
     ("hgvsp", "HGVSp"),
     ("clinvar", "ClinVar"),
-    # The class the variant's reviews show (the most severe), then the classification text of
-    # the review that shows it, as written.
+    # The class the row shows (the most severe of its reviews, of those the class filter asks
+    # for), the classification text of the review that shows it, as written, then the more severe
+    # class another review shows.
     ("classification", "Classification"),
     ("classification_text", "Classification text"),
+    ("more_severe_classification", "More severe classification"),
     ("tags", "Tags"),
     ("total_samples", "Total samples"),
     ("het_samples", "Het"),

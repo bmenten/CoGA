@@ -2779,6 +2779,7 @@ export interface GlobalVariantRowOut {
   clinvar_coga: ClinvarCogaOut[];
   classification: string | null;
   classification_text: string | null;
+  more_severe_classification: string | null;
   tags: string[];
   total_samples: number;
   het_samples: number;

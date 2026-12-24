@@ -26,8 +26,9 @@ A variant reviewed in more than one family shows the most severe classification 
 the tags of all of them. Each review counts with the class the family page shows for it, also when it
 holds only a class tag such as *Likely pathogenic - class 4*. Of two reviews of the same class, the row
 shows the one saved last. The classification filter keeps a variant one of whose reviews shows that
-class, as on the family page, so it also finds a review classified by its class tag alone. The row may
-show a more severe class, from another family's review.
+class, as on the family page, so it also finds a review classified by its class tag alone. The row then
+shows the class you chose, or the most severe of several. When another review shows a more severe
+class, the row names it below: *Another review: Pathogenic - class 5*.
 
 - Filter as on the family page (gene, consequence, ClinVar, frequency, in-silico scores), plus tags and
   classification — for example every variant tagged *Report*.
@@ -54,7 +55,8 @@ show a more severe class, from another family's review.
 - Imputed calls are left out unless you tick **Include imputed variants (GLIMPSE2 / SHAPEIT)**.
 - **Download CSV** exports the filtered variants with their annotation, up to 50,000 rows. Its
   *Classification* column holds the class the row shows, *Classification text* the classification as
-  typed in the review that shows it. A file that misses matches has *TRUNCATED* in its name, and the
+  typed in the review that shows it, and *More severe classification* the more severe class another
+  review shows under a classification filter. A file that misses matches has *TRUNCATED* in its name, and the
   page says why: more variants matched than the 50,000 rows (narrow the filters), or the tag or
   classification filter matched more than the 200,000 variants one search takes (filter on fewer tags
   or classifications).
