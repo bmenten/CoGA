@@ -56,7 +56,7 @@ from backend.app.services import clickhouse_family_snapshot as snapshots
 from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_jobs as jobs
 from backend.app.services import family_package_flags, family_package_marks
-from backend.app.services import sv_gene_index_service, variant_ranking_cache
+from backend.app.services import variant_ranking_cache
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.family_package_common import ImportRefused
 from backend.app.services.signout_scope import WHOLE_FAMILY
@@ -366,7 +366,6 @@ def job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Store:
     }.items():
         patch_import_modules(monkeypatch, name, value)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     _job_statements(monkeypatch, store)
     return store
 

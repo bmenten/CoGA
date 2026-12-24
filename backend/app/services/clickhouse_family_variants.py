@@ -11,8 +11,8 @@ from ..schemas import VariantOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
-from .sv_gene_index_service import get_sv_hit_genes
 from .sv_parent_evidence import with_parent_calls
+from .sv_second_hit_partners import resolve_sv_hit_genes
 from .variant_list_sort import ListSort, SmallVariantSortColumn
 from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .clickhouse_variant_queries import (
@@ -42,10 +42,7 @@ from .clickhouse_family_small_reads import (
     _fetch_small_variant_summary,
     _fetch_structural_variant_summary,
 )
-from .clickhouse_family_sv_annotations import (
-    _ensure_family_sv_gene_index,
-    _structural_page_variants,
-)
+from .clickhouse_family_sv_annotations import _structural_page_variants
 from .clickhouse_family_sv_rarity import read_sv_rarity_keys
 from .clickhouse_family_sv_search import (
     _fetch_structural_variant_rows,
@@ -187,6 +184,8 @@ async def get_family_small_variants_page(
         # total (0 or 1) and no rows.
         exists = await _family_has_small_variants(context)
         return VariantPage(total=1 if exists else 0, variants=[])
+    # The genes an SV hits are read once, before the search: every path of it reads them off ``filters``.
+    sv_second_hit_filter = await resolve_sv_hit_genes(session, context, filters)
     # Each of the search's subqueries (a panel's window join, the annotation and sample
     # subqueries) reads the family's rows apart from its main read, so a write landing between
     # two of them could make the answer miss a row. Every write of the family's small variants
@@ -217,6 +216,7 @@ async def get_family_small_variants_page(
         and await _family_small_variant_data_version(context) != before
     ):
         result = await search()
+    result.sv_second_hit_filter = sv_second_hit_filter
     return result
 
 
@@ -239,11 +239,6 @@ async def _search_family_small_variants(
     """The family page's search over ``filters``, by the path its view takes: the
     prioritised ranking (in the order ``rank_by`` asks for), a track's page, ClickHouse's
     own page, or the candidate read."""
-    if filters.require_sv_second_hit:
-        # Resolve the family's SV-hit gene set once; every query path below reads it off
-        # ``filters`` to intersect results with genes that also carry a structural variant.
-        await _ensure_family_sv_gene_index(session, context)
-        filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
     if filters.max_callset_families is not None:
         filters.uncounted_families = await uncounted_families(session)
     small_variant_summary = None if track_mode else await _fetch_small_variant_summary(context)

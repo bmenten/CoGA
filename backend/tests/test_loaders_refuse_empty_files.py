@@ -1566,7 +1566,7 @@ def test_a_dry_run_warns_of_an_apcad_family_vcf_without_a_record(tmp_path: Path)
     assert _validated(tmp_path, "apcad", dataset) == [("dataset_file_without_record", None)]
 
 
-# --- CLIN-39: a file whose every call states no extent is no answer that none was called ---------
+# --- A file whose every call states no extent is no answer that none was called ------------------
 #
 # A deletion, duplication, inversion or CNV that states neither END nor SVLEN is left out and
 # counted (the owner's decision, 2026-10-27). A HiFiCNV or chrM SV file whose every call is so is

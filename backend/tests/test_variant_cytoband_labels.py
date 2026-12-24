@@ -330,7 +330,7 @@ async def test_hydrate_small_variants_uses_savepoint_and_logs_on_optional_failur
     async def fail_cytoband(*_args, **_kwargs):
         raise ValueError("cytoband-secret-sql")
 
-    monkeypatch.setattr(cfa, "_attach_sv_second_hits", noop)
+    monkeypatch.setattr(cfa, "attach_sv_second_hits", noop)
     monkeypatch.setattr(cfa, "get_small_variant_review_map", noop)
     monkeypatch.setattr(cfa, "earlier_small_variant_classifications", noop)
     monkeypatch.setattr(cfa, "_fetch_internal_cohort_map", fail_cohort)
@@ -353,28 +353,3 @@ async def test_hydrate_small_variants_uses_savepoint_and_logs_on_optional_failur
     assert variant.cytoband is None
     assert "RuntimeError" in caplog.text and "ValueError" in caplog.text
     assert "cohort-secret-sql" not in caplog.text and "cytoband-secret-sql" not in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_attach_sv_second_hits_reports_unavailable_on_error(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    import logging
-    from types import SimpleNamespace
-
-    from backend.app.schemas import VariantOut
-    from backend.app.services import clickhouse_family_sv_annotations as sv_ann
-
-    async def boom(*_args, **_kwargs):
-        raise RuntimeError("sv-index-secret-detail")
-
-    monkeypatch.setattr(sv_ann, "_ensure_family_sv_gene_index", boom)
-    caplog.set_level(logging.WARNING, logger=sv_ann.logger.name)
-    unavailable = await sv_ann._attach_sv_second_hits(
-        None,  # type: ignore[arg-type]
-        context=SimpleNamespace(family_uuid="f1"),  # type: ignore[arg-type]
-        variants=[VariantOut(id="v1", chr="chr1", start=10, end=10, type="SNV")],
-    )
-    assert unavailable is True
-    assert "RuntimeError" in caplog.text
-    assert "sv-index-secret-detail" not in caplog.text

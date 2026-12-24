@@ -15,7 +15,7 @@ caller:
   ``Inheritance`` label often disagrees with those calls, and CoGA does not read it.
 * **HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file** (``PARENT_CALL_SOURCES``)
   call each sample apart. A parent's own call of the same SV by the same caller
-  (``StructuralVariantRecord.parent_calls``, read by ``sv_parent_evidence``) shows that the parent
+  (``StructuralVariantRecord.relative_calls``, read by ``sv_parent_evidence``) shows that the parent
   carries it, wherever the caller placed its breakpoints. A missing call shows nothing: the parent
   may carry an SV the caller missed. So these SVs are never de novo. An SV typed only ``CNV`` is not
   read: one call of it may be a loss and the other a gain.
@@ -40,7 +40,8 @@ on X when the mother carries it, whatever the father does, and none when he alon
 The SV list's inheritance (``annotation_extra.inheritance``), its inheritance filter, the ranking's
 segregation, the report's sentence, the CNV classification's de novo suggestion (5A) and the
 evidence a CNV classification freezes all read it here, and what each parent shows beside it
-(``structural_parents``).
+(``structural_parents``). The phase of a small variant's second hit (``sv_second_hit_phase``) reads who
+carries the SV by the same rule (``sv_carriage``), so it never contradicts the list's inheritance.
 """
 
 from __future__ import annotations
@@ -121,17 +122,17 @@ def parent_samples(pedigree: FamilyPedigree, children: Iterable[Person]) -> dict
 
 
 def reads_parent_calls(record: StructuralVariantRecord) -> bool:
-    """Whether a parent's own call of ``record`` by its caller shows that the parent carries it: an
-    SV of ``PARENT_CALL_SOURCES`` whose type says what it is."""
+    """Whether a parent's own call of ``record`` by its caller, or another relative's, shows that they
+    carry it: an SV of ``PARENT_CALL_SOURCES`` whose type says what it is."""
     return record.source in PARENT_CALL_SOURCES and sv_kind(record.sv_type) != COPY_NUMBER_SV_TYPE
 
 
-def _parent_carriage(record: StructuralVariantRecord, parent: Person | None) -> Carriage:
-    """Whether ``parent`` carries the SV, lacks it (in NeedlR's calls alone) or cannot be read: a
-    parent the pedigree does not name, or without a call, cannot."""
-    samples = parent or ()
+def sv_carriage(record: StructuralVariantRecord, person: Person | None) -> Carriage:
+    """Whether ``person`` carries the SV, lacks it (in NeedlR's calls alone) or cannot be read: a
+    parent the pedigree does not name, or a person without a call, cannot."""
+    samples = person or ()
     calls = [call for call in record.calls if call.sample in samples]
-    if any(map(_carries, calls)) or any(call.sample in samples for call in record.parent_calls):
+    if any(map(_carries, calls)) or any(call.sample in samples for call in record.relative_calls):
         return CARRIER
     not_found = record.source == NEEDLR_SOURCE and calls and all(call.read_support == 0 for call in calls)
     return NON_CARRIER if not_found else UNKNOWN_CARRIAGE
@@ -168,7 +169,7 @@ def structural_inheritance_by_child(
     for child in carrying_children(record, pedigree):
         single = not single_copy.isdisjoint(child)
         inheritance = _child_inheritance(
-            {role: _parent_carriage(record, pedigree.parent_with_role(child, role)) for role in _PARENT_ROLES},
+            {role: sv_carriage(record, pedigree.parent_with_role(child, role)) for role in _PARENT_ROLES},
             one_copy=single or not heterozygous.isdisjoint(child),
             sons_copy_from=_SONS_COPY_FROM[sex_chromosome(record.chr)] if single else None,
         )
@@ -244,7 +245,7 @@ def _parent_call(record: StructuralVariantRecord, sample: str) -> SvParentCallOu
     if any(call.sample == sample and _carries(call) for call in record.calls):
         places = [(record.variant_id, record.start, record.end)]
     else:
-        places = [(call.variant_id, call.start, call.end) for call in record.parent_calls if call.sample == sample]
+        places = [(call.variant_id, call.start, call.end) for call in record.relative_calls if call.sample == sample]
     calls = [
         SvParentCallOut(variant_id=variant_id, start=start, end=end, overlap_percent=_overlap_percent(record, start, end))
         for variant_id, start, end in places

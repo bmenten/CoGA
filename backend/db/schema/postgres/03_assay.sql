@@ -886,31 +886,47 @@ CREATE INDEX idx_structural_variant_filter_presets_family_id ON structural_varia
 CREATE INDEX idx_structural_variant_filter_presets_owner_id ON structural_variant_filter_presets USING btree (owner_id);
 
 -- ---------------------------------------------------------------------------
--- family_sv_gene_index
--- ---------------------------------------------------------------------------
-CREATE TABLE family_sv_gene_index (
-    family_id uuid NOT NULL,
-    gene_symbol text NOT NULL,
-    sv_count integer NOT NULL,
-    svs jsonb NOT NULL,
-    CONSTRAINT family_sv_gene_index_pkey PRIMARY KEY (family_id, gene_symbol),
-    CONSTRAINT family_sv_gene_index_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
-);
-
--- ---------------------------------------------------------------------------
 -- family_sv_gene_index_status
 -- ---------------------------------------------------------------------------
+-- A family's SV→gene index (sv_gene_index_service) and what it was built from. Deleting the row
+-- deletes the index's rows below.
 CREATE TABLE family_sv_gene_index_status (
     family_id uuid NOT NULL,
-    sv_total integer DEFAULT 0 NOT NULL,
-    gene_count integer DEFAULT 0 NOT NULL,
-    -- The family's storage-level SV data version (ClickHouse SV/family_data_version) the
-    -- index was built from. Any SV insert, delete or restore moves it, and a read that
-    -- finds it moved rebuilds the index; NULL (no version known) always rebuilds.
+    -- The family's storage-level SV data version (ClickHouse SV/family_data_version) the index was
+    -- built from. Any SV insert, delete or restore moves it, and a read that finds it moved
+    -- rebuilds the index; NULL: no SV of the family was ever written.
     sv_data_version text,
+    -- The assembly's gene reference the genes were read from: how many loads of it are recorded
+    -- (reference_dataset_imports) and when the last was.
+    gene_reference text NOT NULL,
     computed_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT family_sv_gene_index_status_pkey PRIMARY KEY (family_id),
     CONSTRAINT family_sv_gene_index_status_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------------
+-- family_sv_gene_index_svs
+-- ---------------------------------------------------------------------------
+-- Each SV of the index once, with its calls, however many genes it overlaps.
+CREATE TABLE family_sv_gene_index_svs (
+    family_id uuid NOT NULL,
+    sv_number integer NOT NULL,
+    sv jsonb NOT NULL,
+    CONSTRAINT family_sv_gene_index_svs_pkey PRIMARY KEY (family_id, sv_number),
+    CONSTRAINT family_sv_gene_index_svs_family_id_fkey FOREIGN KEY (family_id) REFERENCES family_sv_gene_index_status(family_id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------------
+-- family_sv_gene_index
+-- ---------------------------------------------------------------------------
+-- A row per gene and SV that overlaps it, with the exons or introns it overlaps.
+CREATE TABLE family_sv_gene_index (
+    family_id uuid NOT NULL,
+    gene_symbol text NOT NULL,
+    sv_number integer NOT NULL,
+    overlap jsonb NOT NULL,
+    CONSTRAINT family_sv_gene_index_pkey PRIMARY KEY (family_id, gene_symbol, sv_number),
+    CONSTRAINT family_sv_gene_index_family_id_fkey FOREIGN KEY (family_id) REFERENCES family_sv_gene_index_status(family_id) ON DELETE CASCADE
 );
 
 -- ---------------------------------------------------------------------------

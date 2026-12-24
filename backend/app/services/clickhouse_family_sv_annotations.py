@@ -1,17 +1,13 @@
-"""Structural-variant annotation reads and the family SV gene index."""
+"""Structural-variant annotation reads."""
 
 from __future__ import annotations
 
-import logging
 import asyncio
 from dataclasses import replace
-from itertools import zip_longest
 from typing import Any, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.clickhouse import execute_clickhouse
-from ..core.coga_logging import describe_error
-from ..schemas import EarlierClassificationsOut, SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, VariantOut
+from ..schemas import EarlierClassificationsOut, SmallVariantReviewOut, SvRecurrenceOut, VariantOut
 from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
 from .earlier_sv_classifications import earlier_structural_variant_classifications
 from .family_metadata_context import FamilyMetadataContext
@@ -20,27 +16,14 @@ from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
 from .sv_parent_evidence import with_parent_depths
-from .sv_gene_index_service import (
-    get_sv_second_hits,
-    is_index_current,
-    store_sv_gene_index,
-    summarize_second_hit,
-)
 from .structural_variant_review_pg import get_structural_variant_review_map
 from .clickhouse_variant_records import StructuralVariantRecord, _coerce_float
-from .small_variant_inheritance_pairs import _family_pedigree
 from .structural_variant_sql_filters import SvRarityKeys
 from .variant_query_common import _collect_annotations, _decode_json_payload
-from .variant_record_builders import _structural_variant_out, _variant_gene_keys
+from .variant_record_builders import _structural_variant_out
 from .clickhouse_variant_ids import _structural_table_name
 from .compound_het_phase import FamilyPedigree
-from .clickhouse_variant_storage import (
-    ensure_clickhouse_variant_tables,
-    get_family_structural_variant_data_version,
-)
 from .clickhouse_family_shared import _execute_clickhouse
-
-logger = logging.getLogger(__name__)
 
 
 async def _fetch_structural_cytoband_map(
@@ -219,177 +202,3 @@ async def _structural_page_variants(
         row.kept_as_known_cnv = record.variant_key in rarity.known_cnvs
         rows.append(row)
     return rows
-
-
-async def _scan_family_sv_gene_map(
-    context: FamilyMetadataContext,
-) -> tuple[dict[str, list[dict[str, Any]]], int]:
-    """Scan the family's structural variants and group them by overlapped gene.
-
-    An SV is stored once per project of the family; it is listed once per gene, with the
-    calls of every stored row (the second-hit badge lists each SV with its own phase)."""
-    if not context.assembly_name:
-        return {}, 0
-    entries_table = _structural_table_name(context.assembly_name, "entries")
-    rows = await execute_clickhouse(
-        f"""
-        SELECT e.key, e.variantId, e.svType, e.chrom, e.start, e.end, e.gene_symbols,
-               e.calls.sampleId, e.calls.gt, e.calls.ps, e.calls.cn
-        FROM {entries_table} AS e
-        WHERE e.family_guid = %(family_guid)s AND e.sign = 1 AND length(e.gene_symbols) > 0
-        """,
-        {"family_guid": context.family_uuid},
-    )
-    gene_map: dict[str, list[dict[str, Any]]] = {}
-    sv_ids: set[str] = set()
-    svs_by_key: dict[Any, dict[str, Any]] = {}
-    listed: set[tuple[str, Any]] = set()
-    for (
-        key,
-        variant_id,
-        sv_type,
-        chrom,
-        start,
-        end,
-        genes,
-        sample_ids,
-        gts,
-        phase_sets,
-        copy_numbers,
-    ) in rows:
-        sv_ids.add(str(variant_id))
-        sv = svs_by_key.get(key)
-        if sv is None:
-            sv = {
-                "sv_id": str(variant_id),
-                "sv_type": str(sv_type or ""),
-                "chr": str(chrom or ""),
-                "start": int(start) if start is not None else None,
-                "end": int(end) if end is not None else None,
-                "gt": {},
-                "ps": {},
-                "cn": {},
-            }
-            svs_by_key[key] = sv
-        for gene in genes or []:
-            symbol = str(gene).strip().upper()
-            if symbol and (symbol, key) not in listed:
-                listed.add((symbol, key))
-                gene_map.setdefault(symbol, []).append(sv)
-        for sample, gt, phase_set, copy_number in zip_longest(
-            sample_ids or [], gts or [], phase_sets or [], copy_numbers or []
-        ):
-            if sample in (None, ""):
-                continue
-            name = str(sample)
-            if gt is not None:
-                sv["gt"].setdefault(name, str(gt))
-            if phase_set is not None:
-                sv["ps"].setdefault(name, int(phase_set))
-            if copy_number is not None:
-                sv["cn"].setdefault(name, int(copy_number))
-    return gene_map, len(sv_ids)
-
-
-async def _ensure_family_sv_gene_index(
-    session: AsyncSession, context: FamilyMetadataContext
-) -> None:
-    """Build the family's SV→gene index, or rebuild it once the family's SVs have changed.
-
-    The index records the storage-level SV data version it was built from, which every SV
-    insert, delete and snapshot restore moves (``clickhouse_variant_storage``), whatever
-    code path made the write: after a per-sample SV upload or an admin SV delete, as after
-    a package import, the next read rebuilds it, so the second-hit badge never describes
-    SVs the family no longer has.
-
-    The version is read before the scan: a write that lands while the index is being
-    built leaves it stamped with a version that has already moved on, so the next read
-    rebuilds it again rather than keeping a half-updated index.
-    """
-    sv_data_version: str | None = None
-    if context.assembly_name:
-        # The assembly's variant tables, the SV data-version table among them, are made
-        # if they do not exist yet before they are read.
-        await ensure_clickhouse_variant_tables(context.assembly_name)
-        sv_data_version = await get_family_structural_variant_data_version(
-            context.assembly_name, context.family_uuid
-        )
-    if await is_index_current(session, context.family_uuid, sv_data_version):
-        return
-    gene_map, sv_total = await _scan_family_sv_gene_map(context)
-    await store_sv_gene_index(
-        session,
-        family_uuid=context.family_uuid,
-        gene_map=gene_map,
-        sv_total=sv_total,
-        sv_data_version=sv_data_version,
-    )
-
-
-async def _attach_sv_second_hits(
-    session: AsyncSession,
-    *,
-    context: FamilyMetadataContext,
-    variants: Sequence[VariantOut],
-) -> bool:
-    """Flag small variants whose gene is also hit by a structural variant.
-
-    Returns ``True`` when the SV second-hit overlay could not be loaded so callers can surface
-    an explicit warning rather than showing an unannotated page silently.
-    """
-    try:
-        await _ensure_family_sv_gene_index(session, context)
-        genes: set[str] = set()
-        for variant in variants:
-            genes.update(_variant_gene_keys(variant))
-        second_hits = await get_sv_second_hits(
-            session, family_uuid=context.family_uuid, gene_symbols=genes
-        )
-        if not second_hits:
-            return False
-        people = context.people
-        pedigree = _family_pedigree(context)
-        for variant in variants:
-            # A variant can hit several genes and the SV may be on any of them, so record
-            # which one matched. The badge's link needs that gene, not the variant's
-            # primary symbol — those differ whenever the SV sits on a secondary gene.
-            matched_gene = next(
-                (gene for gene in _variant_gene_keys(variant) if gene in second_hits),
-                None,
-            )
-            if matched_gene:
-                hit = second_hits[matched_gene]
-                snv_gt = {gt.sample: gt.gt for gt in (variant.genotypes or []) if gt.sample}
-                snv_ps = {
-                    gt.sample: int(gt.ps)
-                    for gt in (variant.genotypes or [])
-                    if gt.sample and gt.ps is not None
-                }
-                snv_dp = {
-                    gt.sample: int(gt.dp)
-                    for gt in (variant.genotypes or [])
-                    if gt.sample and gt.dp is not None
-                }
-                variant.sv_second_hit = SvSecondHitOut.model_validate(
-                    {
-                        **summarize_second_hit(
-                            hit["svs"],
-                            list(people.affected_samples),
-                            unaffected_samples=list(people.unaffected_samples),
-                            snv_gt_by_sample=snv_gt,
-                            snv_ps_by_sample=snv_ps,
-                            snv_dp_by_sample=snv_dp,
-                            pedigree=pedigree,
-                            snv_locus=(variant.chr, variant.start),
-                        ),
-                        "gene": matched_gene,
-                    }
-                )
-        return False
-    except Exception as exc:  # noqa: BLE001 — surface unavailability without failing the page
-        logger.warning(
-            "SV second-hit overlay failed for family %s (%s)",
-            context.family_uuid,
-            describe_error(exc),
-        )
-        return True

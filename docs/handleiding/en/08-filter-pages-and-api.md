@@ -26,7 +26,7 @@ The page `FamilySmallVariantsPage.tsx` loads the family and the gene panels; the
 | Category | What it sets |
 | --- | --- |
 | *Phenotype* | the phenotype prioritisation, and with *Rank by* the order: the combined score or the variant score (chapter 12) |
-| *Structural second hit* | "only genes that are also hit by an SV" |
+| *Structural second hit* | "only genes with an SV that counts as a second hit" |
 | *Inheritance* | inheritance model (de novo/dominant, dominant with incomplete penetrance, recessive, X-linked, compound heterozygous, *All, compound het grouped*), genotype per family member, *expanded carrier screening* |
 | *Pathogenicity* | the ClinVar status (`clinvar`), in CoGA's own ClinVar release and never in the annotation (the owner's decision B13): a variant stays when an allele has a status asked for. The qualifiers *Low penetrance* and *Risk allele* (established, likely or uncertain risk allele) keep a variant ClinVar names so; they are offered to keep only, not to exclude |
 | *Annotations* | impact (HIGH, MODERATE, …), consequence terms, transcript, rsID, HGVS, only canonical or MANE transcripts, only loss-of-function |
@@ -186,13 +186,28 @@ In a recessive disorder, one heterozygous variant is usually not causal. Two dif
 - **The phase** comes from the reads (a shared *phase set*), otherwise from the parents in the pedigree: if each variant goes back to a different parent, they lie in trans. A half call with one missing allele (e.g. `.|1`) does not say on which haplotype the variant lies; the phase then comes from the parents. A family member who carries neither variant and is not a parent says nothing about the phase.
 - **A pair in cis drops out:** the reads place both variants on the same haplotype, or both go back to the same parent while both parents are genotyped for both variants.
 
-The same phase rule applies to the **second hit**, which does show a phase in cis: a heterozygous small variant together with a structural variant (e.g. a deletion) in the same gene, where the deletion removes the second copy. If several SVs hit the gene, each SV gets its own phase relative to the small variant. The mark summarises them:
+The **second hit** is a structural variant in the gene of a small variant, for example a deletion that removes the other copy. Every small variant in a gene that an SV overlaps gets a mark. One rule decides whether that SV counts as a second hit (`read_second_hit_svs`). It counts when it:
+
+- damages the gene, read on the assembly's transcripts and not on the caller's list. A duplication of the whole gene, or one with an end outside the gene, leaves a working copy and never counts;
+- is in an affected member who has another copy of the gene: not in a male on his one X, and not on the mtDNA;
+- is sure enough: it passed its caller's filter and has at least 4 supporting reads, where the caller gives them. A loss seen by depth alone (WisecondorX, QDNAseq) is a hint and never counts;
+- is rare enough: a population frequency below 1% and at most 3 other families in CoGA. A known syndrome's loss or gain and an SV of class 4 or 5 count however common they are.
+
+When no SV counts, the mark is grey and says why in a few words. The filter *Also hit by an SV* follows the same rule and says how many SVs it left out. When CoGA cannot read the SVs, the filter refuses the search and the page says that the marks are missing.
+
+The **phase** of each SV against the small variant comes from the first of these that answers (`second_hit_phase`):
+
+- **the place:** a small variant that lies inside the deletion and is called homozygous is on the only copy left. Called heterozygous, the two calls contradict each other: the mark says so and the deletion does not count;
+- **the reads:** a shared *phase set*;
+- **the family:** the rule of the pairs above. Whether a parent carries the SV is read as for the SV's inheritance on the SV page, so that the two never contradict each other.
+
+The mark summarises the SVs that count:
 
 - a deletion in trans makes the gene effectively bi-allelic, whatever the other SVs are;
-- otherwise it says `trans` if one SV that the affected members carry lies in trans;
-- and `cis` only if every such SV lies in cis.
+- otherwise it says `trans` if one SV lies in trans;
+- and `cis` only if every SV lies in cis.
 
-The explanation with the mark lists the SVs, each with its phase. A deletion is a `DEL` (also `DEL:ME`), a `LOSS` or `CNV_LOSS`, or a `CNV`, unless the stored copy number of its carriers shows no loss; the ranking of the SVs reads a deletion the same way (chapter 12). For each family CoGA keeps an index of the genes an SV hits; the SNV page uses it as a mark and as a filter. Every change to a family's SVs (an import, an upload for one sample, a deletion) changes a version in ClickHouse (`SV/family_data_version`), and the next time the page opens CoGA rebuilds the index. The rules for trans and cis are in the app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) and in `docs/snv-sv-compound-het.md`.
+A deletion is a `DEL` (also `DEL:ME`), a `LOSS` or `CNV_LOSS`, or a `CNV`, unless the stored copy number of its carriers shows no loss; the ranking of the SVs reads a deletion the same way (chapter 12). For each family CoGA keeps an index of the genes its SVs overlap. Every change to a family's SVs (an import, an upload for one sample, a deletion) changes a version in ClickHouse (`SV/family_data_version`). When that has changed, or the gene reference was loaded again, CoGA rebuilds the index the next time the page opens. The full rules are in the app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) and in `docs/snv-sv-compound-het.md`.
 
 **Expanded carrier screening** is a reproductive question: are two partners together at risk of having an affected child? The difference with compound het: there, two hits sit in one person; here, one hit in each of two partners. The choice appears only when the frontend recognises a couple in the family: the two partners of a couple link, else the mother and the father, else the family's two people. Two samples of one person (`same_individual`) are never a couple. CoGA then shows:
 
@@ -205,7 +220,7 @@ The result is listed **by gene**, like a pair: each gene is one result, with eve
 
 The built-in preset *Expanded carrier screening* turns the choice on, together with the gene panel *BeGECS v3* (the panel of that name in CoGA, in its current version; without such a panel the screen reads every gene), a population frequency below 5% (popmax included), impact HIGH or MODERATE, at most 1 other family with the allele in the same callset, and ClinVar pathogenic or likely pathogenic as an exception to the impact, the frequency and the recurrence limits. In this way a founder variant above 5% in a population stays in, as does a pathogenic synonymous or splice-region variant. The preset leaves out ClinVar benign and likely benign: such a variant never makes a gene one in which both partners carry a variant. Without an impact filter, a long-read genome contains hundreds of thousands of variants below that limit: the search then stops at its candidate limit long before chrX, and the X-linked rule never sees the partners' variants.
 
-**Where in the code:** the pairs in `small_variant_inheritance_pairs.py` and `SmallVariantGroupCards.tsx`; the phase rule via the parents in `backend/app/services/compound_het_phase.py`; the SV index in `backend/app/services/sv_gene_index_service.py`; the carrier screening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` and `SmallVariantGroupCards.tsx`.
+**Where in the code:** the pairs in `small_variant_inheritance_pairs.py` and `SmallVariantGroupCards.tsx`; the phase rule via the parents in `backend/app/services/compound_het_phase.py`; the second hit in `sv_second_hit_partners.py` (which SV counts), `sv_second_hit_phase.py` (the phase and the mark) and `sv_gene_index_service.py` (the index); the carrier screening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` and `SmallVariantGroupCards.tsx`.
 
 ## Part A — Structural variants
 
@@ -301,7 +316,7 @@ The filter `exonic_only` (*Over exons only*, under *Locations*) leaves out the S
     - The column *Classification* holds the class that the review shows on screen, and *Classification text* next to it the classification as stored (chapter 10); the SV export shares those cells with the small-variant export (`_family_export_cell`).
     - The small-variant export gives VEP's HGVSg in a column before HGVSc, empty if the annotation has none; the export never derives it from REF and ALT.
     - The NIPT export writes the NIPT variant list with the same search as the page, without a genotype column, with the NIPT classification after it (Part B, *Monogenic NIPT*).
-    - The export looks up the review, the gene constraint and the SV second hit of its rows in Postgres with the ids as one array parameter. With one parameter per id, every export of more than 32,766 rows would break off, before its limit of 50,000 rows: asyncpg refuses a query with more than 32,767 parameters.
+    - The export looks up the review, the gene constraint and the genes of the SV second hit of its rows in Postgres with the ids as one array parameter. With one parameter per id, every export of more than 32,766 rows would break off, before its limit of 50,000 rows: asyncpg refuses a query with more than 32,767 parameters.
 
 ## Part B — Specialised analyses
 

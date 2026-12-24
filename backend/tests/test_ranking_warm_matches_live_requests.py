@@ -24,9 +24,11 @@ from backend.app.services.clickhouse_variant_records import Region
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.app.services.sv_second_hit_partners import SecondHitSv
 from backend.app.services.variant_ranking_cache import canonical_filters
 from backend.tests._family_contexts import proband_context
 from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._second_hit_fakes import in_gene, indexed_sv
 from backend.app.services import clickhouse_family_small_prioritized
 from backend.app.services import variant_query_common
 
@@ -68,19 +70,16 @@ def warm(monkeypatch: pytest.MonkeyPatch):
     async def context(*_args: Any, **_kwargs: Any) -> FamilyMetadataContext:
         return proband_context()
 
-    async def nothing(*_args: Any, **_kwargs: Any) -> None:
-        return None
-
-    async def sv_hit_genes_now(_session: Any, *, family_uuid: str) -> list[str]:
-        return ["GENENOW"]
+    async def svs_now(*_args: Any, **_kwargs: Any) -> dict[str, list[SecondHitSv]]:
+        record = indexed_sv("DEL", 1_000, 2_000).record
+        return {"GENENOW": [SecondHitSv(record, in_gene(2), "loss", None, damages_gene=True, not_counted=None)]}
 
     async def gene_regions(_session: Any, *, gene_query: str, assembly_id: str | None) -> list[Region]:
         assert gene_query == "GENEX"
         return [_EXCLUDED_GENE_LOCUS]
 
     patch_family_variant_name(monkeypatch, "_prioritized_small_variants_page", rank)
-    patch_family_variant_name(monkeypatch, "_ensure_family_sv_gene_index", nothing)
-    patch_family_variant_name(monkeypatch, "get_sv_hit_genes", sv_hit_genes_now)
+    patch_family_variant_name(monkeypatch, "read_second_hit_svs", svs_now)
     patch_family_variant_name(monkeypatch, "_fetch_gene_regions", gene_regions)
 
     async def clinvar_now(_session: Any, assembly_name: str | None) -> ClinvarCogaRead:

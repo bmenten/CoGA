@@ -135,6 +135,10 @@ def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneO
             locus.chrom == transcript.chrom and locus.start <= ordered[0][0] and locus.end >= ordered[-1][1]
             for locus in loci
         ),
+        within_transcript=any(
+            locus.chrom == transcript.chrom and ordered[0][0] < locus.start and locus.end < ordered[-1][1]
+            for locus in loci
+        ),
     )
 
 

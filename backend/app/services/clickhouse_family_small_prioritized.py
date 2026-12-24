@@ -13,7 +13,7 @@ from ..schemas import SmallVariantSummaryOut, VariantPage
 from .family_metadata_context import FamilyMetadataContext
 from .family_purpose import uncounted_families
 from .family_variant_filters import SmallVariantQueryFilters
-from .sv_gene_index_service import get_sv_hit_genes
+from .sv_second_hit_partners import resolve_sv_hit_genes
 from .variant_ranking_cache import (
     canonical_filters,
     compute_ranking_hashes,
@@ -51,7 +51,6 @@ from .clickhouse_family_small_reads import (
     _count_small_variant_rows_bounded,
     _fetch_small_variant_rows,
 )
-from .clickhouse_family_sv_annotations import _ensure_family_sv_gene_index
 
 logger = logging.getLogger(__name__)
 
@@ -400,16 +399,12 @@ async def _warm_family_ranking(family_identifier: str, user: Any, *, project_id:
 
         filters = SmallVariantQueryFilters(**{**stored_filters, "page": 1, "page_size": 100})
         # Prepared as a live request prepares it, so the ranking goes under the key the
-        # next live request of that view reads. The SV hit genes are resolved
-        # again from the family's index, not replayed from the stored filters: a live
-        # request resolves them, and its key reads them. The scope comes from the
-        # filters' intervals, excluded intervals and excluded genes: without them the
-        # warm would compute a ranking no live request matches, in one of the family's
-        # few cache rows.
-        filters.sv_hit_genes = []
-        if filters.require_sv_second_hit:
-            await _ensure_family_sv_gene_index(session, context)
-            filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
+        # next live request of that view reads. The SV hit genes are resolved again, not
+        # replayed from the stored filters: a live request resolves them, and its key reads
+        # them. The scope comes from the filters' intervals, excluded intervals and excluded
+        # genes: without them the warm would compute a ranking no live request matches, in
+        # one of the family's few cache rows.
+        await resolve_sv_hit_genes(session, context, filters)
         # So is CoGA's ClinVar release, which the override and the ClinVar (CoGA) filter
         # read: the current one, as a live request reads it.
         filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release

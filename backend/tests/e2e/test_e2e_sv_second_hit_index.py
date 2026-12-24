@@ -9,16 +9,16 @@ so after an admin SV delete or a per-sample SV upload the badge describes the fa
 This imports the golden trio into real Postgres + ClickHouse, opens the small variants
 (which builds the index), then:
 
-* uploads a per-sample SV file for the mother with a duplication over BRCA2. Each SV
-  gets its own phase: the mother, unaffected, carries the SNV and her own
-  duplication but has a reference call at the deletion, so the deletion stays in trans
-  and the badge biallelic.
+* uploads a per-sample SV file for the mother with a duplication at BRCA2. It is not the
+  proband's, so it is listed as not counted, and the paternal deletion stays in trans and
+  the badge biallelic.
 * deletes the proband's SVs through the admin data endpoint. The BRCA2 badge must stop
   calling the maternal SNV and the paternal deletion biallelic: the father's deletion is
   still stored, but the proband no longer carries it.
 * uploads a per-sample SV file for the proband with a deletion over GENE_CH. The GENE_CH
   variants must carry the badge on the next open; the index built before had no GENE_CH
-  entry. The upload holds no parental calls, so nothing places the deletion: unknown.
+  entry. They lie inside the deletion and are called heterozygous, which contradicts it, so
+  the badge lists the deletion and does not count it.
 
 The proband's and the mother's SVs are deleted again, the gene rows the test seeds
 removed and the golden trio re-imported at the end, so later modules see the usual
@@ -34,18 +34,14 @@ from pathlib import Path
 
 import pytest
 
+from backend.tests.e2e import _harness
 from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
 
 FAMILY = "FAM_TRIO"
-# Gene rows the test seeds (gene_id, symbol, start, end on chr1): the per-sample upload
-# takes an SV's gene symbols from the gene table, and the fixture ships none. BRCA2 covers
-# its SNV (chr1:6000), not the GENE_CH variants or the GENE_CH deletion.
-_SEEDED_GENES = [
-    ("ENSG_GENE_CH_E2E_SVINDEX", "GENE_CH", 3500, 5500),
-    ("ENSG_BRCA2_E2E_SVINDEX", "BRCA2", 5600, 6400),
-]
+# The genes the test seeds, by their exons on chr1: the fixture ships none.
+_SEEDED_GENES = {"GENE_CH": ((3_900, 4_100), (4_900, 5_100)), "BRCA2": _harness.BRCA2_EXONS}
 _DELETE_PROBAND_SVS = "/api/admin/data/samples/PROBAND/structural_variants"
 _DELETE_MOTHER_SVS = "/api/admin/data/samples/MOTHER/structural_variants"
 
@@ -68,7 +64,7 @@ _PROBAND_SV_VCF = _sniffles_vcf(
     ["1", "3600", "svup1", "N", "<DEL>", "60", "PASS", "SVTYPE=DEL;END=5400;SVLEN=-1800;SUPPORT=12", "GT", "0/1"],
 )
 # A duplication of the mother's own over the BRCA2 SNV (chr1:6000): another SV of the gene
-# than the paternal deletion (chr1:7000-12000), which she has a reference call for.
+# than the paternal deletion (chr1:7000-12000), which NeedlR did not find in her.
 _MOTHER_SV_VCF = _sniffles_vcf(
     "MOTHER",
     ["1", "5800", "svupm1", "N", "<DUP>", "60", "PASS", "SVTYPE=DUP;END=6300;SVLEN=500;SUPPORT=10", "GT", "0/1"],
@@ -79,37 +75,12 @@ def _second_hits(page: dict) -> list[dict | None]:
     return [variant.get("sv_second_hit") for variant in page["json"]["variants"]]
 
 
-async def _set_seeded_genes(assembly_id: str | None) -> None:
-    """Seed (or, with None, remove) the gene rows of ``_SEEDED_GENES``."""
-    from sqlalchemy import text
-
+async def _set_seeded_genes(assembly_id: str, *, remove: bool = False) -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker
 
     async with get_postgres_sessionmaker()() as session:
-        for gene_id, symbol, start, end in _SEEDED_GENES:
-            await session.execute(
-                text("DELETE FROM genes WHERE gene_id = :gene_id"), {"gene_id": gene_id}
-            )
-            if assembly_id is None:
-                continue
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO genes (assembly_id, gene_id, hgnc_symbol, chr, start, "end",
-                                       strand, biotype, description, source)
-                    VALUES (CAST(:assembly_id AS uuid), :gene_id, :symbol, '1', :start, :end,
-                            1, 'protein_coding', 'E2E second-hit index', 'e2e')
-                    """
-                ),
-                {
-                    "assembly_id": assembly_id,
-                    "gene_id": gene_id,
-                    "symbol": symbol,
-                    "start": start,
-                    "end": end,
-                },
-            )
-        await session.commit()
+        for symbol, exons in _SEEDED_GENES.items():
+            await _harness.set_coding_gene(session, assembly_id, symbol, () if remove else exons)
 
 
 async def _exercise(root: Path) -> dict:
@@ -119,7 +90,6 @@ async def _exercise(root: Path) -> dict:
     from backend.app.services.clickhouse_variant_storage import (
         get_family_structural_variant_data_version,
     )
-    from backend.tests.e2e import _harness
 
     facts = await _harness.import_golden_trio(root)
     family_uuid = facts["family_uuid"]
@@ -148,6 +118,9 @@ async def _exercise(root: Path) -> dict:
                 # First opens: build the index from the imported SVs.
                 out["ch_before"] = capture(await page("GENE_CH"))
                 out["brca2_before"] = capture(await page("BRCA2"))
+                out["also_hit"] = capture(
+                    await ac.get(url, params={"require_sv_second_hit": "true", "page": 1, "page_size": 100})
+                )
 
                 out["mother_upload"] = capture(await upload("MOTHER", _MOTHER_SV_VCF))
                 out["brca2_with_maternal_dup"] = capture(await page("BRCA2"))
@@ -171,7 +144,7 @@ async def _exercise(root: Path) -> dict:
                     await ac.delete(_DELETE_MOTHER_SVS, params={"confirm": "true"})
                 )
     finally:
-        await _set_seeded_genes(None)
+        await _set_seeded_genes(facts["assembly_id"], remove=True)
         # Restore the fixture state (the proband's NeedlR SV calls) for later modules.
         out["restored"] = await _harness.import_golden_trio(root)
     return out
@@ -180,7 +153,6 @@ async def _exercise(root: Path) -> dict:
 @pytest.fixture(scope="module")
 def run(tmp_path_factory, request) -> dict:
     from backend.app.services import raw_import_files_pg
-    from backend.tests.e2e import _harness
 
     root, mp = _harness.stage_golden_trio(tmp_path_factory, request, "golden_sv_index")
     base = root.parent
@@ -204,27 +176,28 @@ def test_the_first_open_sees_the_imported_second_hit_only(run) -> None:
     assert hits and hits[0]["phase"] == "trans" and hits[0]["deletion_unmasked"] is True
 
 
-def test_a_parents_own_sv_of_another_type_does_not_hide_the_deletion_in_trans(run) -> None:
+def test_the_filter_keeps_the_genes_an_sv_hits_and_says_how_many_it_read(run) -> None:
+    kept = run["also_hit"]
+    assert kept["status"] == 200, kept["text"]
+    assert {variant["gene"] for variant in kept["json"]["variants"]} == {"BRCA2"}
+    assert kept["json"]["sv_second_hit_filter"] == {"svs": 1, "left_out": 0}
+
+
+def test_a_parents_own_sv_is_listed_and_does_not_hide_the_deletion_in_trans(run) -> None:
     assert run["mother_upload"]["status"] == 200, run["mother_upload"]["text"]
     page = run["brca2_with_maternal_dup"]
     assert page["status"] == 200, page["text"]
     hits = [hit for hit in _second_hits(page) if hit]
     assert hits, "BRCA2 is hit by the paternal deletion and the maternal duplication"
     hit = hits[0]
-    assert hit["sv_types"] == ["DEL", "DUP"], hit
-    # The unaffected mother carries the SNV and her own duplication, and has a reference
-    # call at the deletion. Each SV gets its own phase: the deletion stays in trans.
-    assert hit["phase"] == "trans", hit
-    assert hit["phase_evidence"] == "segregation", hit
-    assert hit["deletion_unmasked"] is True, hit
+    # The badge stands for the deletion alone.
+    assert (hit["counted"], hit["sv_count"], hit["sv_types"]) == (True, 1, ["DEL"]), hit
+    assert (hit["phase"], hit["phase_evidence"], hit["deletion_unmasked"]) == ("trans", "segregation", True), hit
     by_type = {sv["sv_type"]: sv for sv in hit["svs"]}
     deletion, duplication = by_type["DEL"], by_type["DUP"]
-    assert (deletion["phase"], deletion["phase_evidence"], deletion["copy_loss"]) == (
-        "trans",
-        "segregation",
-        True,
-    ), deletion
-    # The proband does not carry the mother's duplication: no phase of its own.
+    assert (deletion["phase"], deletion["copy_loss"], deletion["not_counted"]) == ("trans", True, None), deletion
+    # A gain with an end outside the gene, of the mother alone: no second hit, and no phase.
+    assert duplication["not_counted"] == "a gain that leaves a working copy", duplication
     assert (duplication["affected_zygosity"], duplication["phase"]) == (None, "unknown"), duplication
 
 
@@ -240,8 +213,11 @@ def test_the_badge_stops_claiming_a_deletion_the_proband_no_longer_carries(run) 
     # The father's deletion is still stored, so BRCA2 is still hit by an SV...
     assert hits, "the father's BRCA2 deletion keeps the gene in the index"
     hit = hits[0]
-    # ...but not in the proband: no zygosity, no phase, and above all not "biallelic".
-    # The index built on the first open is rebuilt once the SV data version moved.
+    # ...but not in the proband: it does not count, and has no zygosity and no phase, above
+    # all not "biallelic". The index built on the first open is rebuilt once the SV data
+    # version moved.
+    assert hit["counted"] is False, hit
+    assert "no affected person carries it" in [sv["not_counted"] for sv in hit["svs"]], hit
     assert hit["affected_zygosity"] is None, hit
     assert hit["phase"] == "unknown", hit
     assert hit["deletion_unmasked"] is False, hit
@@ -262,9 +238,10 @@ def test_the_uploaded_deletion_reaches_the_second_hit_badge(run) -> None:
         assert hit["gene"] == "GENE_CH"
         assert hit["sv_types"] == ["DEL"]
         assert hit["affected_zygosity"] == "het"
-        # A per-sample callset has no parental SV calls, so nothing places the deletion.
-        assert hit["phase"] == "unknown", hit
-        assert hit["deletion_unmasked"] is False
+        # Two alleles where the deletion leaves one copy: one of the calls is wrong.
+        [deletion] = hit["svs"]
+        assert deletion["not_counted"] == "a heterozygous call inside this deletion contradicts it", hit
+        assert (hit["counted"], hit["phase"], hit["deletion_unmasked"]) == (False, "unknown", False), hit
 
 
 def test_golden_trio_is_restored_for_later_modules(run) -> None:

@@ -678,13 +678,9 @@ async def _import_family_datasets(
     # unchanged; the data version still moves, which costs at most one recompute).
     if not compensated and not restored:
         from .variant_ranking_cache import clear_family_ranking_cache
-        from .sv_gene_index_service import clear_family_sv_gene_index
 
         try:
             await clear_family_ranking_cache(session, family_context.family_uuid)
-            # The SV→gene index (the small-variant "also hit by an SV" flag) depends on the
-            # imported SVs — drop it so it rebuilds lazily after a re-import.
-            await clear_family_sv_gene_index(session, family_context.family_uuid)
         except Exception:  # best-effort cache invalidation
             logger.warning(
                 "Failed to clear caches after import for family %s",

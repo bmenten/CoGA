@@ -387,11 +387,27 @@ the annotation has none, since the CSV gives the position and alleles in their o
 
 ### Also hit by a structural variant
 
-A small variant whose gene is also hit by an SV carries an **SV badge** (for example `SV: DEL`), with a
-`trans` or `cis` chip when a phase was decided. **Also hit by an SV**, under *Structural second hit*,
-keeps only these genes. The phase comes from read phasing or from the parents' genotypes, by the same
-rule as for compound-het pairs; the reference gives the rule. Each SV of the gene gets its own phase,
-listed in the badge's explanation. A deletion in trans with the SNV marks the gene *effectively
-biallelic*, whatever the other SVs are.
+A small variant whose gene an SV overlaps carries an **SV badge** (for example `SV: DEL`), with a
+`trans` or `cis` chip when a phase was decided. A deletion in trans with the SNV marks the gene
+*effectively biallelic*, whatever the other SVs are. The badge's explanation lists each SV of the gene
+with its own phase.
+
+The badge is grey, with **not counted**, when no SV can be a second hit, and its explanation says why.
+An SV counts when it damages the gene in an affected person and is:
+
+- **sure enough**: it passed its caller's filter and has at least 4 supporting reads, where the caller
+  gives them. A loss or gain seen by depth alone (WisecondorX, QDNAseq) is a hint and never counts;
+- **rare enough**: a population frequency below 1 %, and at most 3 other families in CoGA. A known
+  syndrome's loss or gain, and an SV classed 4 or 5, count however common they are.
+
+A duplication of the whole gene leaves a working copy and never counts.
+
+**Also hit by an SV**, under *Structural second hit*, keeps the genes with an SV that counts. A line above
+the results says how many SVs that is and how many were left out, or the search says that the SVs could
+not be read.
+
+The phase comes from the SNV's place inside a deletion, from read phasing or from the parents. A small
+variant called heterozygous inside a deletion contradicts it: the badge then says so and does not count
+the deletion. The reference gives every rule.
 
 [SNV + SV compound heterozygosity reference (the badge, trans or cis)](/docs/reference/sv-second-hit "further-reading")

@@ -5,6 +5,7 @@ import type {
   SvGeneLocationOut,
   SvGeneOverlapOut,
   SvSecondHitOut,
+  SvSecondHitSvOut,
   VariantOut,
 } from '../lib/apiSchema.generated';
 import type {
@@ -135,6 +136,7 @@ export const svGeneOverlap = (gene: string, fields: Partial<SvGeneOverlapOut> = 
   exons: [],
   introns: [],
   whole_transcript: false,
+  within_transcript: false,
   dosage: null,
   ranked_dosage: 'haploinsufficiency',
   ranked_dosage_score: null,
@@ -269,19 +271,36 @@ export const compoundHetReview = (
   ...fields,
 });
 
-/** The SV second-hit badge's data, the fields a test leaves out absent. */
-export const svSecondHit = (
-  fields: Pick<SvSecondHitOut, 'sv_count' | 'sv_types' | 'has_deletion' | 'phase'> &
-    Partial<SvSecondHitOut>,
-): SvSecondHitOut => ({
-  gene: null,
-  chr: null,
-  start: null,
-  end: null,
-  affected_zygosity: null,
+/** One SV of the second-hit badge: a heterozygous deletion that counts, its phase unknown. */
+export const svSecondHitSv = (fields: Partial<SvSecondHitSvOut> = {}): SvSecondHitSvOut => ({
+  sv_id: '1-5000-9000-DEL',
+  sv_type: 'DEL',
+  chr: '1',
+  start: 5000,
+  end: 9000,
+  affected_zygosity: 'het',
+  copy_loss: true,
+  phase: 'unknown',
+  phase_evidence: null,
+  not_counted: null,
+  ...fields,
+});
+
+/** The SV second-hit badge's data, for one deletion that counts but where said. */
+export const svSecondHit = (fields: Partial<SvSecondHitOut> = {}): SvSecondHitOut => ({
+  gene: 'GENE1',
+  counted: true,
+  sv_count: 1,
+  sv_types: ['DEL'],
+  chr: '1',
+  start: 5000,
+  end: 9000,
+  affected_zygosity: 'het',
+  has_deletion: true,
+  phase: 'unknown',
   phase_evidence: null,
   deletion_unmasked: false,
-  svs: [],
+  svs: [svSecondHitSv()],
   ...fields,
 });
 

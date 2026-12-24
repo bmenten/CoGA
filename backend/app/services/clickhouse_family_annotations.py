@@ -17,6 +17,7 @@ from .family_variant_filters import SmallVariantQueryFilters
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
 from .gene_penetrance import gene_penetrance_of
 from .small_variant_review_pg import get_small_variant_review_map
+from .sv_second_hit_phase import attach_sv_second_hits
 from .clickhouse_variant_records import (
     AnnotationSetIdentity as _AnnotationSetIdentity,
     annotation_set_identity,
@@ -29,7 +30,6 @@ from .clickhouse_variant_ids import _small_table_name, small_variant_xpos_keys
 from .variant_carrier_summary import CARRIERS_SUFFIX, VARIANT_CARRIER_COUNTS_SQL
 from .vcf_fields import field_int
 from .clickhouse_family_shared import _execute_clickhouse, _merge_params
-from .clickhouse_family_sv_annotations import _attach_sv_second_hits
 
 logger = logging.getLogger(__name__)
 
@@ -117,9 +117,7 @@ async def _hydrate_small_variant_outs(
 ) -> bool:
     if not variants:
         return False
-    sv_second_hit_unavailable = bool(
-        await _attach_sv_second_hits(session, context=context, variants=variants)
-    )
+    sv_second_hit_unavailable = await attach_sv_second_hits(session, context=context, variants=variants)
 
     review_map = await get_small_variant_review_map(
         session,

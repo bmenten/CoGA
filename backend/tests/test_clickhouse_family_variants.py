@@ -1154,7 +1154,8 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
                 location="exonic",
                 genes=[
                     SvGeneOverlapBase(
-                        gene=gene, transcript_id=f"T{gene}", mane_select=True, exon_count=3, exons=[1], whole_transcript=False
+                        gene=gene, transcript_id=f"T{gene}", mane_select=True, exon_count=3, exons=[1], whole_transcript=False,
+                        within_transcript=False,
                     )
                     for gene in ("GENEA", "GENEB")
                 ],

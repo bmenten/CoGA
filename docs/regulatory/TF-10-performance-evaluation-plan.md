@@ -283,8 +283,13 @@ pull request updates this list only when it adds clinical behaviour that no area
     else the text; the compound-het pair's review alike.
 - **Inheritance**
   - De novo and hemizygous calls on a son's X and Y, and the sex-aware PM6/PS2 rule.
-  - Compound-heterozygote pairing with read-backed phasing and informative relatives; the SV
-    second-hit index.
+  - Compound-heterozygote pairing with read-backed phasing and informative relatives.
+  - The SV second hit to a small variant: which SVs count, the reason shown for one that does not,
+    and the phase. Synthetic cases: a trio in trans and in cis, a duo, a singleton, two affected
+    siblings, a small variant called homozygous and one called heterozygous inside a deletion, a
+    common SV, a weakly called SV, a loss seen by depth alone, a duplication of the whole gene, and
+    two SVs in one gene. The limits (4 supporting reads, 1 % and 3 other families; the owner's
+    decisions of 23 December 2026) on solved cases.
   - An SV's inheritance in a child (de novo, maternal, paternal, both parents) read from the
     parents' calls: the SV inheritance filter, ranking, report sentence and the CNV classification's
     de novo suggestion read it. NeedlR's calls, a no-call with no supporting read as not found, never

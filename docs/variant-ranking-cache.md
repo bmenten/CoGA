@@ -482,8 +482,8 @@ compute its ranking; both store the same row. It runs after:
 
 The replay prepares the query as a live request does (`_resolve_small_variant_scope`): its panel,
 gene filter and other filters; its intervals, excluded intervals and excluded genes; and, for a
-search that asks for a structural-variant second hit, the genes the family's SVs hit as its SV→gene
-index holds them now. Its ranking thus goes under the key the query's next open reads.
+search that asks for a structural-variant second hit, the genes with an SV that counts as one now
+(`resolve_sv_hit_genes`). Its ranking thus goes under the key the query's next open reads.
 
 ## When the cache misses
 

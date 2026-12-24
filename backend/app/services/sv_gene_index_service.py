@@ -1,556 +1,364 @@
-"""Per-family SV→gene index (SNV + SV compound het).
+"""The family's structural variants by the gene they overlap: the SV→gene index.
 
-Stores which genes a family's structural variants hit, so the small-variant workspace can
-flag genes that also carry an SV (the cross-type "second hit"). This module owns only the
-Postgres rows + the badge summary; the ClickHouse scan that populates it lives in
-``clickhouse_family_sv_annotations`` (which holds the SV helpers). See docs/snv-sv-compound-het.md.
+A small variant's second hit (``sv_second_hit_partners``) asks which SVs lie in its gene. ClickHouse
+holds a family's SVs by position and the genes are rows of Postgres, so the answer for all of them is
+worked out once, on the first read, and kept in Postgres:
 
-The index records the storage-level SV data version it was built from; a family whose SVs
-have changed since (any insert, delete or restore) gets it rebuilt on the next read.
+* ``family_sv_gene_index``: a row per gene and SV, with what the SV overlaps of the gene, read from
+  the assembly's transcripts (``sv_gene_location``), never from the caller's own gene list, which
+  names the genes beside the SV as well;
+* ``family_sv_gene_index_svs``: each of those SVs once, with its caller, its population frequency,
+  every sample's call (its FILTER and supporting reads with it), and the calls of the same SV that its
+  caller made of another sample under another ID (``sv_parent_evidence.with_family_calls``);
+* ``family_sv_gene_index_status``: what the index was built from.
 
-Each SV that hits the gene gets its own cis/trans verdict against the small variant: from
-the reads where the two calls share a phase set, else from the family, each by the same
-rule as the SNV + SNV compound het (``compound_het_phase``). The badge's verdict is drawn
-from theirs, and a deletion in trans wins (``summarize_second_hit``).
+The index is built again once that has changed: the family's SVs (any insert, delete or restore moves
+their data version) or the assembly's gene reference. It holds what does not depend on who reads it:
+every sample's calls, every analysis's SVs, and no count of other families.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from itertools import zip_longest
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .compound_het_phase import (
-    CARRIER,
-    NON_CARRIER,
-    PHASE_CIS,
-    PHASE_EVIDENCE_READ,
-    PHASE_EVIDENCE_SEGREGATION,
-    PHASE_TRANS,
-    PHASE_UNKNOWN,
-    UNKNOWN_CARRIAGE,
-    Carriage,
-    FamilyPedigree,
-    Locus,
-    Phase,
-    phased_alt_haplotype,
-    segregation_phase,
-    small_variant_carriage,
+from ..core.clickhouse import execute_clickhouse
+from ..schemas import SvGeneOverlapBase
+from .clickhouse_variant_ids import _structural_table_name
+from .clickhouse_variant_records import RelativeSvCall, StructuralVariantCall, StructuralVariantRecord
+from .clickhouse_variant_storage import (
+    ensure_clickhouse_variant_tables,
+    get_family_structural_variant_data_version,
 )
-from .genotypes import HET, HOM_ALT, HOM_REF, classify_genotype, genotype_has_alt
-from .sv_copy_change import COPY_LOSS, copy_change, sv_kind
-
-# How far apart two SV calls of one type may lie and still be read as one SV: when a
-# relative's own call stands in for an SV whose record holds no call for them
-# (``_sv_carriage``), and for the breakpoints of an insertion or breakend another family
-# carries (``sv_cohort_recurrence``). A caller run on each sample apart places the same SV's
-# breakpoints a little differently in each. 1 kb is a distance commonly used to merge SV
-# calls across samples.
-SAME_SV_MAX_DISTANCE = 1_000
+from .data_scope import normalize_chromosome
+from .family_metadata_context import FamilyMetadataContext
+from .genotypes import genotype_has_alt
+from .sv_gene_location import fetch_sv_gene_locations, longest_transcript
+from .sv_parent_evidence import with_family_calls
 
 
-def _gt_has_alt(gt: str | None) -> bool:
-    return genotype_has_alt(str(gt or ""))
+class SvGenesUnknown(RuntimeError):
+    """The family holds SVs on an assembly without transcripts, so no gene of theirs is known."""
 
 
-def _sv_kind(sv: dict[str, Any]) -> str:
-    """The SV's type without its subtypes, in capitals: ``DEL:ME`` is ``DEL``."""
-    return sv_kind(sv.get("sv_type"))
+@dataclass(frozen=True, slots=True)
+class IndexedSv:
+    """An SV of the family as the index keeps it: ``record`` holds no annotation, and its
+    ``relative_calls`` are those of every member (``with_family_calls``)."""
+
+    record: StructuralVariantRecord
+    population_af: float | None
 
 
-def _sv_span(sv: dict[str, Any]) -> tuple[int, int] | None:
-    """The SV's start and end, the lower first; None when either is missing."""
-    start, end = sv.get("start"), sv.get("end")
-    if start is None or end is None:
-        return None
-    try:
-        first, last = int(start), int(end)
-    except (TypeError, ValueError):
-        return None
-    return (first, last) if first <= last else (last, first)
+@dataclass(frozen=True, slots=True)
+class GeneSv:
+    """An SV of the family and what it overlaps of one gene."""
+
+    sv: IndexedSv
+    overlap: SvGeneOverlapBase
 
 
-def _same_sv(sv: dict[str, Any], other: dict[str, Any]) -> bool:
-    """Whether ``other`` may be ``sv`` as called in another sample's own file: the same type
-    (``_sv_kind``) on the same chromosome, overlapping it or at most
-    ``SAME_SV_MAX_DISTANCE`` away."""
-    if _sv_kind(sv) != _sv_kind(other):
-        return False
-    if str(sv.get("chr") or "") != str(other.get("chr") or ""):
-        return False
-    span, other_span = _sv_span(sv), _sv_span(other)
-    if span is None or other_span is None:
-        return False
-    return max(span[0], other_span[0]) - min(span[1], other_span[1]) <= SAME_SV_MAX_DISTANCE
+_SCAN_COLUMNS = """
+    e.key, any(e.variantId), any(e.svType), any(e.chrom), any(e.start), any(e.end), any(e.source),
+    any(e.maxPopulationAf), any(d.svLen), any(d.remoteChrom), any(d.remoteStart),
+    any(e.calls.sampleId), any(e.calls.gt), any(e.calls.readSupport), any(e.calls.filter), any(e.calls.ps),
+    any(e.calls.cn)"""
 
 
-def _copy_loss(sv: dict[str, Any], pedigree: FamilyPedigree | None) -> bool:
-    """Whether the SV removes a copy of what it spans, by the rule the SV ranking reads too
-    (``sv_copy_change.copy_change``): a deletion of any subtype (``DEL:ME``; a
-    ``LOSS`` or ``CNV_LOSS`` likewise), or a CNV unless the copy numbers stored for its
-    carriers (``calls.cn``) show none lost (two copies, or one for a male on chrX or chrY
-    outside the PARs). A CNV that stores no copy number for its carriers may be a loss, and
-    counts as one. A duplication, insertion, inversion or breakend removes no copy."""
-    calls = sv.get("gt") or {}
-    copy_numbers = sv.get("cn") or {}
-    change = copy_change(
-        sv.get("sv_type"),
-        [(sample, genotype, copy_numbers.get(sample)) for sample, genotype in calls.items()],
-        chrom=sv.get("chr"),
-        start=sv.get("start"),
-        end=sv.get("end"),
-        pedigree=pedigree,
-    )
-    return change == COPY_LOSS
-
-
-def _affected_zygosity(svs: Sequence[dict[str, Any]], affected: set[str]) -> str | None:
-    """The zygosity of these SVs in the affected samples: ``het``, ``hom``, ``mixed``, or
-    None when no affected sample carries one of them."""
-    zygosities: set[str] = set()
-    for sv in svs:
-        calls = sv.get("gt") or {}
-        for sample in affected:
-            genotype_class = classify_genotype(str(calls.get(sample, "")))
-            if genotype_class == HOM_ALT:
-                zygosities.add("hom")
-            elif genotype_class == HET:
-                zygosities.add("het")
-    if "hom" in zygosities and "het" in zygosities:
-        return "mixed"
-    if "hom" in zygosities:
-        return "hom"
-    if "het" in zygosities:
-        return "het"
-    return None
-
-
-def _read_phase_verdict(
-    sv: dict[str, Any],
-    affected: set[str],
-    snv_gt_by_sample: dict[str, str] | None,
-    snv_ps_by_sample: dict[str, int] | None,
-) -> Phase | None:
-    """Read-based cis/trans of one SV: where the SNV and the SV share a phase set in an
-    affected sample, compare the haplotype each alt sits on. None when no phased pair is
-    comparable.
-
-    Both calls are read by ``phased_alt_haplotype``, as the SNV + SNV pairs read theirs: a
-    half call such as ``.|1`` places nothing, so the family decides."""
-    if not snv_gt_by_sample or not snv_ps_by_sample:
-        return None
-    calls = sv.get("gt") or {}
-    phase_sets = sv.get("ps") or {}
-    verdicts: set[Phase] = set()
-    for sample in affected:
-        snv_index = phased_alt_haplotype(snv_gt_by_sample.get(sample))
-        snv_ps = snv_ps_by_sample.get(sample)
-        if snv_index is None or snv_ps is None:
-            continue
-        sv_index = phased_alt_haplotype(calls.get(sample))
-        sv_ps = phase_sets.get(sample)
-        if sv_index is None or sv_ps is None or int(sv_ps) != int(snv_ps):
-            continue
-        verdicts.add(PHASE_CIS if sv_index == snv_index else PHASE_TRANS)
-    if not verdicts:
-        return None
-    # This SV in cis in any affected sample leaves that sample an intact copy: it is not
-    # the second hit they share.
-    return PHASE_CIS if PHASE_CIS in verdicts else PHASE_TRANS
-
-
-def _sv_carriage(
-    sv: dict[str, Any], gene_svs: Sequence[dict[str, Any]], sample: str
-) -> Carriage:
-    """A sample's carriage of one SV.
-
-    A carrier has an ALT call in it, a non-carrier a genotyped reference call: the SV was
-    looked for in that sample and not found. A no-call says neither. Nor does a record
-    that holds no call for the sample at all: an SV file of one sample (a per-sample
-    upload, a per-sample caller) holds none for the others, so it never shows that a
-    relative lacks the SV. Such a sample carries it when their own file holds it: an ALT
-    call of theirs in an SV of the gene that may be this one (``_same_sv``). Another SV of
-    theirs, such as a duplication beside the deletion or a deletion more than
-    ``SAME_SV_MAX_DISTANCE`` away, is not this one.
-    """
-    calls = sv.get("gt") or {}
-    if sample in calls:
-        genotype = calls.get(sample)
-        if _gt_has_alt(genotype):
-            return CARRIER
-        if classify_genotype(str(genotype or "")) == HOM_REF:
-            return NON_CARRIER
-        return UNKNOWN_CARRIAGE
-    if any(
-        other is not sv
-        and _gt_has_alt((other.get("gt") or {}).get(sample))
-        and _same_sv(sv, other)
-        for other in gene_svs
-    ):
-        return CARRIER
-    return UNKNOWN_CARRIAGE
-
-
-def _phase_verdict(
-    sv: dict[str, Any],
-    gene_svs: Sequence[dict[str, Any]],
-    affected: set[str],
-    unaffected: set[str],
-    snv_gt_by_sample: dict[str, str] | None,
-    *,
-    snv_dp_by_sample: dict[str, int] | None = None,
-    pedigree: FamilyPedigree | None = None,
-    snv_locus: Locus | None = None,
-) -> Phase:
-    """trans / cis / unknown of one SV, from the family — the rule the SNV+SNV compound het
-    uses too.
-
-    A candidate needs the SNV heterozygous in every affected sample and this SV in every
-    affected sample (``_sv_carriage``). It is then ``cis`` when an unaffected individual
-    carries both, and otherwise traced through the affected samples' parents
-    (``compound_het_phase.segregation_phase``). Unaffected relatives who carry neither hit
-    are not evidence of trans, and the gene's other SVs are not evidence about this one.
-    """
-    if snv_gt_by_sample is None or not affected:
-        return PHASE_UNKNOWN
-
-    affected_people = (
-        tuple(dict.fromkeys(pedigree.people.samples_of(sample) for sample in sorted(affected)))
-        if pedigree is not None
-        else tuple((sample,) for sample in sorted(affected))
-    )
-    snv_het_in_affected = all(
-        any(classify_genotype(str(snv_gt_by_sample.get(sample, ""))) == HET for sample in person)
-        for person in affected_people
-    )
-    sv_in_affected = all(
-        any(_sv_carriage(sv, gene_svs, sample) == CARRIER for sample in person)
-        for person in affected_people
-    )
-    if not (snv_het_in_affected and sv_in_affected):
-        return PHASE_UNKNOWN
-
-    snv_dp = snv_dp_by_sample or {}
-    loci: list[Locus] = [snv_locus] if snv_locus is not None else []
-    loci.extend([(sv.get("chr"), sv.get("start")), (sv.get("chr"), sv.get("end"))])
-    return segregation_phase(
-        affected=affected,
-        unaffected=unaffected,
-        first=lambda sample: small_variant_carriage(
-            snv_gt_by_sample.get(sample), snv_dp.get(sample)
+def _scanned_sv(row: Sequence[Any]) -> IndexedSv:
+    (
+        key, variant_id, sv_type, chrom, start, end, source, population_af, sv_len, remote_chrom, remote_start, *calls,
+    ) = row
+    return IndexedSv(
+        record=StructuralVariantRecord(
+            variant_key=int(key),
+            variant_id=str(variant_id),
+            chr=normalize_chromosome(chrom),
+            start=int(start),
+            end=int(end),
+            sv_type=str(sv_type),
+            source=str(source),
+            remote_chr=normalize_chromosome(remote_chrom) if remote_chrom else None,
+            remote_start=remote_start,
+            remote_end=None,
+            sv_len=sv_len,
+            filters=[],
+            gene_symbols=[],
+            annotations=[],
+            calls=[
+                StructuralVariantCall(
+                    sample=sample,
+                    gt=gt,
+                    qual=None,
+                    read_support=read_support,
+                    filter=(call_filter or "").strip() or None,
+                    phase_set=phase_set,
+                    copy_number=copy_number,
+                )
+                for sample, gt, read_support, call_filter, phase_set, copy_number in zip_longest(*calls)
+            ],
         ),
-        second=lambda sample: _sv_carriage(sv, gene_svs, sample),
-        pedigree=pedigree,
-        loci=loci,
+        population_af=population_af,
     )
 
 
-async def is_index_current(
-    session: AsyncSession, family_uuid: str, sv_data_version: str | None
-) -> bool:
-    """True when the family's index exists and was built from ``sv_data_version``."""
-    row = (
-        await session.execute(
-            text(
-                "SELECT sv_data_version FROM family_sv_gene_index_status "
-                "WHERE family_id = CAST(:fid AS uuid)"
-            ),
-            {"fid": family_uuid},
-        )
-    ).first()
-    return row is not None and row[0] == sv_data_version
+async def _scan_family_svs(assembly_name: str, family_uuid: str) -> list[IndexedSv]:
+    """The family's SVs that a sample of theirs carries, each once however many of the family's
+    projects store it."""
+    rows = await execute_clickhouse(
+        f"""
+        SELECT {_SCAN_COLUMNS}
+        FROM {_structural_table_name(assembly_name, "entries")} AS e
+        LEFT JOIN (
+            SELECT key, any(svLen) AS svLen, any(remoteChrom) AS remoteChrom, any(remoteStart) AS remoteStart
+            FROM {_structural_table_name(assembly_name, "variants/details")}
+            WHERE family_guid = %(family_guid)s
+            GROUP BY key
+        ) AS d ON d.key = e.key
+        WHERE e.family_guid = %(family_guid)s AND e.sign = 1
+        GROUP BY e.key
+        ORDER BY e.key
+        """,
+        {"family_guid": family_uuid},
+    )
+    scanned = [_scanned_sv(row) for row in rows]
+    return [sv for sv in scanned if any(genotype_has_alt(call.gt) for call in sv.record.calls)]
+
+
+def _stored_call(call: StructuralVariantCall) -> dict[str, Any]:
+    held = {
+        "sample": call.sample,
+        "gt": call.gt,
+        "read_support": call.read_support,
+        "filter": call.filter,
+        "phase_set": call.phase_set,
+        "copy_number": call.copy_number,
+    }
+    return {name: value for name, value in held.items() if value is not None}
+
+
+def _stored_sv(sv: IndexedSv) -> str:
+    record = sv.record
+    return json.dumps(
+        {
+            "key": record.variant_key,
+            "id": record.variant_id,
+            "type": record.sv_type,
+            "chr": record.chr,
+            "start": record.start,
+            "end": record.end,
+            "source": record.source,
+            "remote_chr": record.remote_chr,
+            "remote_start": record.remote_start,
+            "sv_len": record.sv_len,
+            "population_af": sv.population_af,
+            "calls": [_stored_call(call) for call in record.calls],
+            "relative_calls": [
+                [call.sample, call.variant_id, call.start, call.end] for call in record.relative_calls
+            ],
+        }
+    )
+
+
+def _indexed_sv(stored: Mapping[str, Any]) -> IndexedSv:
+    return IndexedSv(
+        record=StructuralVariantRecord(
+            variant_key=stored["key"],
+            variant_id=stored["id"],
+            chr=stored["chr"],
+            start=stored["start"],
+            end=stored["end"],
+            sv_type=stored["type"],
+            source=stored["source"],
+            remote_chr=stored["remote_chr"],
+            remote_start=stored["remote_start"],
+            remote_end=None,
+            sv_len=stored["sv_len"],
+            filters=[],
+            gene_symbols=[],
+            annotations=[],
+            calls=[
+                StructuralVariantCall(
+                    sample=call["sample"],
+                    gt=call["gt"],
+                    qual=None,
+                    read_support=call.get("read_support"),
+                    filter=call.get("filter"),
+                    phase_set=call.get("phase_set"),
+                    copy_number=call.get("copy_number"),
+                )
+                for call in stored["calls"]
+            ],
+            relative_calls=tuple(RelativeSvCall(*call) for call in stored["relative_calls"]),
+        ),
+        population_af=stored["population_af"],
+    )
 
 
 async def store_sv_gene_index(
     session: AsyncSession,
     *,
     family_uuid: str,
-    gene_map: dict[str, list[dict[str, Any]]],
-    sv_total: int,
-    sv_data_version: str | None = None,
+    genes: Mapping[str, Sequence[GeneSv]],
+    sv_data_version: str | None,
+    gene_reference: str,
 ) -> None:
-    """Replace the family's index with ``gene -> [svs]``, stamped with the SV data version
-    it was built from.
+    """Replace the family's index with ``genes``, the SVs of each gene, stamped with what it was built
+    from.
 
     Two page loads can find the index out of date at once; the transaction lock makes the
-    second rebuild wait for the first and replace it, instead of colliding on its rows.
+    second rebuild wait for the first and replace it, instead of colliding on its rows. Nothing else
+    deletes an index, so a page that found one current never reads none.
     """
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
         {"k": f"sv_gene_index:{family_uuid}"},
     )
+    # Deleting the status row takes the rest of the index with it.
     await session.execute(
-        text("DELETE FROM family_sv_gene_index WHERE family_id = CAST(:fid AS uuid)"),
-        {"fid": family_uuid},
+        text("DELETE FROM family_sv_gene_index_status WHERE family_id = CAST(:fid AS uuid)"), {"fid": family_uuid}
     )
-    if gene_map:
+    await session.execute(
+        text(
+            "INSERT INTO family_sv_gene_index_status (family_id, sv_data_version, gene_reference) "
+            "VALUES (CAST(:fid AS uuid), :sv_data_version, :gene_reference)"
+        ),
+        {"fid": family_uuid, "sv_data_version": sv_data_version, "gene_reference": gene_reference},
+    )
+    svs = {
+        gene_sv.sv.record.variant_key: gene_sv.sv for gene_svs in genes.values() for gene_sv in gene_svs
+    }
+    # An SV's number in the family's index: its key is a UInt64, which no bigint holds.
+    numbers = {key: number for number, key in enumerate(svs)}
+    if svs:
         await session.execute(
             text(
-                """
-                INSERT INTO family_sv_gene_index (family_id, gene_symbol, sv_count, svs)
-                VALUES (CAST(:fid AS uuid), :gene_symbol, :sv_count, CAST(:svs AS jsonb))
-                """
+                "INSERT INTO family_sv_gene_index_svs (family_id, sv_number, sv) "
+                "VALUES (CAST(:fid AS uuid), :number, CAST(:sv AS jsonb))"
+            ),
+            [{"fid": family_uuid, "number": numbers[key], "sv": _stored_sv(sv)} for key, sv in svs.items()],
+        )
+        await session.execute(
+            text(
+                "INSERT INTO family_sv_gene_index (family_id, gene_symbol, sv_number, overlap) "
+                "VALUES (CAST(:fid AS uuid), :gene, :number, CAST(:overlap AS jsonb))"
             ),
             [
                 {
                     "fid": family_uuid,
-                    "gene_symbol": gene.upper(),
-                    "sv_count": len(svs),
-                    "svs": json.dumps(svs),
+                    "gene": gene,
+                    "number": numbers[gene_sv.sv.record.variant_key],
+                    "overlap": gene_sv.overlap.model_dump_json(),
                 }
-                for gene, svs in gene_map.items()
+                for gene, gene_svs in genes.items()
+                for gene_sv in gene_svs
             ],
         )
-    await session.execute(
-        text(
-            """
-            INSERT INTO family_sv_gene_index_status
-                (family_id, sv_total, gene_count, sv_data_version, computed_at)
-            VALUES (CAST(:fid AS uuid), :sv_total, :gene_count, :sv_data_version, now())
-            ON CONFLICT (family_id) DO UPDATE SET
-                sv_total = EXCLUDED.sv_total,
-                gene_count = EXCLUDED.gene_count,
-                sv_data_version = EXCLUDED.sv_data_version,
-                computed_at = now()
-            """
-        ),
-        {
-            "fid": family_uuid,
-            "sv_total": sv_total,
-            "gene_count": len(gene_map),
-            "sv_data_version": sv_data_version,
-        },
-    )
     await session.commit()
 
 
-async def get_sv_second_hits(
-    session: AsyncSession, *, family_uuid: str, gene_symbols: set[str]
-) -> dict[str, dict[str, Any]]:
-    """Return ``{GENE -> {sv_count, svs}}`` for the requested genes that carry an SV."""
-    if not gene_symbols:
-        return {}
-    upper_genes = sorted({gene.upper() for gene in gene_symbols if gene})
-    if not upper_genes:
+# The gene reference as it is now, by the loads recorded for the assembly, and whether the family's
+# index was built from it and from the family's SVs as they are.
+_INDEX_STATUS = text(
+    """
+    SELECT reference.version,
+           built.gene_reference IS NOT DISTINCT FROM reference.version
+               AND built.sv_data_version IS NOT DISTINCT FROM CAST(:sv_data_version AS text)
+    FROM (
+        SELECT concat_ws(' ', count(*), max(performed_at)) AS version
+        FROM reference_dataset_imports
+        WHERE assembly_id = CAST(:assembly_id AS uuid) AND dataset_type = 'genes'
+    ) AS reference
+    LEFT JOIN family_sv_gene_index_status AS built ON built.family_id = CAST(:fid AS uuid)
+    """
+)
+
+
+async def ensure_family_sv_gene_index(session: AsyncSession, context: FamilyMetadataContext) -> None:
+    """Build the family's index, or build it again once the family's SVs or the assembly's gene
+    reference have changed. ``SvGenesUnknown`` where the family holds SVs and the assembly no transcripts.
+
+    Every SV insert, delete and snapshot restore moves the SV data version (``clickhouse_variant_storage``),
+    whatever code path made the write. Both versions are read before the scan: a write that lands while
+    the index is being built leaves it stamped with a version that has already moved on, so the next read
+    builds it again rather than keeping a half-updated index.
+    """
+    if not context.assembly_name or not context.assembly_id:
+        return
+    # The assembly's variant tables, the SV data-version table among them, are made if they do
+    # not exist yet before they are read.
+    await ensure_clickhouse_variant_tables(context.assembly_name)
+    sv_data_version = await get_family_structural_variant_data_version(context.assembly_name, context.family_uuid)
+    gene_reference, is_current = (
+        await session.execute(
+            _INDEX_STATUS,
+            {"assembly_id": context.assembly_id, "fid": context.family_uuid, "sv_data_version": sv_data_version},
+        )
+    ).one()
+    if is_current:
+        return
+    svs = await _scan_family_svs(context.assembly_name, context.family_uuid)
+    if svs and await longest_transcript(session, context.assembly_id) is None:
+        raise SvGenesUnknown("The assembly holds no gene transcripts.")
+    locations = await fetch_sv_gene_locations(
+        session, assembly_id=context.assembly_id, records=[sv.record for sv in svs]
+    )
+    in_genes = [sv for sv in svs if locations[sv.record.variant_id].genes]
+    called = await with_family_calls(
+        context,
+        [sv.record for sv in in_genes],
+        samples={call.sample for sv in svs for call in sv.record.calls},
+    )
+    genes: dict[str, list[GeneSv]] = {}
+    for sv, record in zip(in_genes, called, strict=True):
+        indexed = IndexedSv(record=record, population_af=sv.population_af)
+        for overlap in locations[record.variant_id].genes:
+            genes.setdefault(overlap.gene.upper(), []).append(GeneSv(sv=indexed, overlap=overlap))
+    await store_sv_gene_index(
+        session,
+        family_uuid=context.family_uuid,
+        genes=genes,
+        sv_data_version=sv_data_version,
+        gene_reference=gene_reference,
+    )
+
+
+async def read_gene_svs(
+    session: AsyncSession, *, family_uuid: str, genes: Collection[str] | None
+) -> dict[str, list[GeneSv]]:
+    """The family's SVs by the gene they overlap (its symbol in capitals): of ``genes``, or of every
+    gene when None."""
+    wanted = None if genes is None else sorted({gene.upper() for gene in genes})
+    if wanted == []:
         return {}
     # The genes go as one text[] parameter, not one parameter per gene (an expanding IN):
     # a CSV export's 50,001 rows can hit more genes than the 32,767 parameters asyncpg
     # takes in one statement.
-    rows = (
-        await session.execute(
-            text(
-                """
-                SELECT gene_symbol, sv_count, svs
-                FROM family_sv_gene_index
-                WHERE family_id = CAST(:fid AS uuid)
-                  AND gene_symbol = ANY(CAST(:genes AS text[]))
-                """
-            ),
-            {"fid": family_uuid, "genes": upper_genes},
-        )
-    ).mappings().all()
-    result: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        result[row["gene_symbol"]] = {"sv_count": row["sv_count"], "svs": row["svs"]}
-    return result
-
-
-async def get_sv_hit_genes(session: AsyncSession, *, family_uuid: str) -> list[str]:
-    """All genes the family's SVs hit (drives the ``require_sv_second_hit`` filter)."""
-    rows: Sequence[Any] = (
-        await session.execute(
-            text(
-                "SELECT gene_symbol FROM family_sv_gene_index WHERE family_id = CAST(:fid AS uuid)"
-            ),
-            {"fid": family_uuid},
-        )
-    ).scalars().all()
-    return [str(row) for row in rows]
-
-
-def _listing_key(sv: dict[str, Any]) -> tuple[str, int, int, str, str]:
-    """Where an SV sorts in the badge's list: by position, then type and id."""
-    start, end = _sv_span(sv) or (0, 0)
-    return (str(sv.get("chr") or ""), start, end, _sv_kind(sv), str(sv.get("sv_id") or ""))
-
-
-def _sv_second_hit(
-    sv: dict[str, Any],
-    gene_svs: Sequence[dict[str, Any]],
-    affected: set[str],
-    unaffected: set[str],
-    *,
-    snv_gt_by_sample: dict[str, str] | None,
-    snv_ps_by_sample: dict[str, int] | None,
-    snv_dp_by_sample: dict[str, int] | None,
-    pedigree: FamilyPedigree | None,
-    snv_locus: Locus | None,
-) -> dict[str, Any]:
-    """One SV of the gene with its own phase against the SNV.
-
-    Only an SV an affected sample carries can be their second hit, so only such an SV gets
-    a phase: from the reads where it shares a phase set with the SNV, else from the
-    family."""
-    zygosity = _affected_zygosity([sv], affected)
-    phase: Phase = PHASE_UNKNOWN
-    evidence: str | None = None
-    if zygosity is not None:
-        read_phase = _read_phase_verdict(sv, affected, snv_gt_by_sample, snv_ps_by_sample)
-        if read_phase is not None:
-            phase, evidence = read_phase, PHASE_EVIDENCE_READ
-        else:
-            phase = _phase_verdict(
-                sv,
-                gene_svs,
-                affected,
-                unaffected,
-                snv_gt_by_sample,
-                snv_dp_by_sample=snv_dp_by_sample,
-                pedigree=pedigree,
-                snv_locus=snv_locus,
-            )
-            if phase in (PHASE_TRANS, PHASE_CIS):
-                evidence = PHASE_EVIDENCE_SEGREGATION
-    span = _sv_span(sv)
-    return {
-        "sv_id": str(sv.get("sv_id") or ""),
-        "sv_type": str(sv.get("sv_type") or "SV").upper(),
-        "chr": str(sv.get("chr") or "") or None,
-        "start": span[0] if span else None,
-        "end": span[1] if span else None,
-        "affected_zygosity": zygosity,
-        "copy_loss": _copy_loss(sv, pedigree),
-        "phase": phase,
-        "phase_evidence": evidence,
-    }
-
-
-def _strongest_evidence(entries: Sequence[dict[str, Any]]) -> str:
-    """Read phasing when any of these verdicts rests on it, else segregation."""
-    if any(entry["phase_evidence"] == PHASE_EVIDENCE_READ for entry in entries):
-        return PHASE_EVIDENCE_READ
-    return PHASE_EVIDENCE_SEGREGATION
-
-
-def summarize_second_hit(
-    svs: list[dict[str, Any]],
-    affected_samples: list[str],
-    *,
-    unaffected_samples: list[str] | None = None,
-    snv_gt_by_sample: dict[str, str] | None = None,
-    snv_ps_by_sample: dict[str, int] | None = None,
-    snv_dp_by_sample: dict[str, int] | None = None,
-    pedigree: FamilyPedigree | None = None,
-    snv_locus: Locus | None = None,
-) -> dict[str, Any]:
-    """Compact badge summary: which SV types hit the gene, the zygosity in affected
-    individuals, each SV with its own trans/cis verdict (``svs``), and the gene's verdict
-    drawn from theirs.
-
-    Each SV is phased on its own (``_sv_second_hit``): from the reads when it shares a
-    phase set with the SNV, else from the family (``pedigree``: whose parent is whom;
-    ``snv_dp_by_sample``: the depth behind a parent's reference call; ``snv_locus``: where
-    a male carries one copy). Of the SVs the affected samples carry, the gene's verdict is
-
-    * a copy loss (``_copy_loss``) in trans with the heterozygous SNV, whatever the other
-      SVs say: it removes the other copy, so the pair is effectively biallelic
-      (``deletion_unmasked``), and the phase is trans;
-    * otherwise trans when any of them is in trans: a compound-heterozygous candidate;
-    * cis only when every one of them is in cis;
-    * unknown otherwise.
-
-    So a duplication in cis never hides a deletion in trans with the SNV. The evidence is
-    read phasing when a verdict behind the gene's rests on it; a cis is read-backed only
-    when every one is."""
-    sv_types = sorted({str(sv.get("sv_type") or "SV").upper() for sv in svs})
-    affected = set(affected_samples or [])
-    unaffected = set(unaffected_samples or [])
-    entries = [
-        _sv_second_hit(
-            sv,
-            svs,
-            affected,
-            unaffected,
-            snv_gt_by_sample=snv_gt_by_sample,
-            snv_ps_by_sample=snv_ps_by_sample,
-            snv_dp_by_sample=snv_dp_by_sample,
-            pedigree=pedigree,
-            snv_locus=snv_locus,
-        )
-        for sv in sorted(svs, key=_listing_key)
-    ]
-    carried = [entry for entry in entries if entry["affected_zygosity"] is not None]
-    unmasking = [
-        entry for entry in carried if entry["copy_loss"] and entry["phase"] == PHASE_TRANS
-    ]
-    in_trans = [entry for entry in carried if entry["phase"] == PHASE_TRANS]
-    phase: Phase = PHASE_UNKNOWN
-    phase_evidence: str | None = None
-    if in_trans:
-        phase, phase_evidence = PHASE_TRANS, _strongest_evidence(unmasking or in_trans)
-    elif carried and all(entry["phase"] == PHASE_CIS for entry in carried):
-        phase = PHASE_CIS
-        phase_evidence = (
-            PHASE_EVIDENCE_READ
-            if all(entry["phase_evidence"] == PHASE_EVIDENCE_READ for entry in carried)
-            else PHASE_EVIDENCE_SEGREGATION
-        )
-
-    locus_chr, locus_start, locus_end = _bounding_locus(svs)
-    return {
-        "sv_count": len(svs),
-        "sv_types": sv_types,
-        "affected_zygosity": _affected_zygosity(svs, affected),
-        "has_deletion": any(entry["copy_loss"] for entry in entries),
-        "phase": phase,
-        "phase_evidence": phase_evidence,
-        "deletion_unmasked": bool(unmasking),
-        "chr": locus_chr,
-        "start": locus_start,
-        "end": locus_end,
-        "svs": entries,
-    }
-
-
-def _bounding_locus(svs: list[dict[str, Any]]) -> tuple[str | None, int | None, int | None]:
-    """Span covering these SVs, so a link can go to them rather than to their gene: the gene
-    filter also keeps the gene's SVs these do not hold (an SV in its locus whose annotation
-    names no gene, ``_fetch_structural_gene_filter``).
-
-    SVs on one gene share a chromosome; if a symbol somehow spans several, bound only the
-    most-represented one rather than inventing a span across chromosomes.
-    """
-    by_chrom: dict[str, list[tuple[int, int]]] = {}
-    for sv in svs:
-        chrom = str(sv.get("chr") or "").strip()
-        start = sv.get("start")
-        end = sv.get("end")
-        if not chrom or start is None or end is None:
-            continue
-        try:
-            start_pos, end_pos = int(start), int(end)
-        except (TypeError, ValueError):
-            continue
-        if end_pos < start_pos:
-            start_pos, end_pos = end_pos, start_pos
-        by_chrom.setdefault(chrom, []).append((start_pos, end_pos))
-    if not by_chrom:
-        return None, None, None
-    chrom = max(by_chrom, key=lambda key: len(by_chrom[key]))
-    spans = by_chrom[chrom]
-    return chrom, min(span[0] for span in spans), max(span[1] for span in spans)
-
-
-async def clear_family_sv_gene_index(session: AsyncSession, family_uuid: str) -> None:
-    await session.execute(
-        text("DELETE FROM family_sv_gene_index WHERE family_id = CAST(:fid AS uuid)"),
-        {"fid": family_uuid},
+    rows = await session.execute(
+        text(
+            """
+            SELECT hit.gene_symbol, hit.sv_number, hit.overlap, svs.sv
+            FROM family_sv_gene_index AS hit
+            JOIN family_sv_gene_index_svs AS svs USING (family_id, sv_number)
+            WHERE hit.family_id = CAST(:fid AS uuid)
+              AND (CAST(:genes AS text[]) IS NULL OR hit.gene_symbol = ANY(CAST(:genes AS text[])))
+            ORDER BY hit.gene_symbol, hit.sv_number
+            """
+        ),
+        {"fid": family_uuid, "genes": wanted},
     )
-    await session.execute(
-        text("DELETE FROM family_sv_gene_index_status WHERE family_id = CAST(:fid AS uuid)"),
-        {"fid": family_uuid},
-    )
-    await session.commit()
+    svs: dict[int, IndexedSv] = {}
+    found: dict[str, list[GeneSv]] = {}
+    for gene, number, overlap, stored in rows.all():
+        if number not in svs:
+            svs[number] = _indexed_sv(stored)
+        found.setdefault(gene, []).append(
+            GeneSv(sv=svs[number], overlap=SvGeneOverlapBase.model_validate(overlap))
+        )
+    return found

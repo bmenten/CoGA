@@ -311,6 +311,8 @@ files = [
     "backend/app/services/sv_parent_evidence.py",
     "backend/app/services/sv_prioritization.py",
     "backend/app/services/unanswered_loci.py",
+    "backend/app/services/sv_second_hit_partners.py",
+    "backend/app/services/sv_second_hit_phase.py",
     "backend/app/services/unfinished_reviews.py",
     "backend/app/services/user_account_service.py",
     "backend/app/services/variant_carrier_state.py",

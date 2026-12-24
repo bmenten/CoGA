@@ -10,6 +10,7 @@ the same rule, which the genome, chromosome and Circos views draw an SV by.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Sequence
 
 import pytest
@@ -25,8 +26,9 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
-from backend.app.services.sv_gene_index_service import summarize_second_hit
+from backend.app.services.sv_gene_index_service import GeneSv, IndexedSv
 from backend.app.services.sv_gene_location import SvGeneLocation
+from backend.app.services.sv_second_hit_partners import PATIENT, read_second_hit_svs
 from backend.tests._sv_fakes import count_embryos_of, gene_overlap, gene_reference, place_svs_in_genes
 from backend.tests._family_variant_patching import patch_family_variant_name
 
@@ -244,27 +246,40 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
     [case[:5] for case in CASES],
     ids=[case[0] for case in CASES],
 )
-def test_the_second_hit_badge_counts_the_same_svs_as_copy_losses(
+def test_a_second_hit_is_read_by_the_same_copy_change(
+    monkeypatch: pytest.MonkeyPatch,
     variant_id: str,
     sv_type: str,
     calls: list[tuple[str, str, int | None]],
     locus: tuple[str, int, int],
     change: str | None,
 ) -> None:
-    chrom, start, end = locus
-    sv = {
-        "sv_id": variant_id,
-        "sv_type": sv_type,
-        "chr": chrom,
-        "start": start,
-        "end": end,
-        "gt": {sample: genotype for sample, genotype, _copies in calls},
-        "ps": {},
-        "cn": {sample: copies for sample, _genotype, copies in calls if copies is not None},
-    }
-    summary = summarize_second_hit([sv], ["SON"], pedigree=_family_pedigree(_context()))
-    assert summary["svs"][0]["copy_loss"] is (change == "loss")
-    assert summary["has_deletion"] is (change == "loss")
+    context = _context()
+    sv = IndexedSv(record=_record(variant_id, sv_type, calls, locus), population_af=None)
+
+    async def current(_session: Any, _context: Any) -> None:
+        return None
+
+    async def of_the_gene(_session: Any, **_reading: Any) -> dict[str, list[GeneSv]]:
+        return {"GENEA": [GeneSv(sv=sv, overlap=gene_overlap("GENEA", exons=[2]))]}
+
+    async def no_other_family(*_args: Any) -> dict[str, Any]:
+        return {}
+
+    for name, stand_in in (
+        ("ensure_family_sv_gene_index", current),
+        ("read_gene_svs", of_the_gene),
+        ("uncounted_carriers", no_other_family),
+        ("_fetch_structural_recurrence_map", no_other_family),
+    ):
+        monkeypatch.setattr(f"backend.app.services.sv_second_hit_partners.{name}", stand_in)
+    found = asyncio.run(
+        read_second_hit_svs(
+            None,  # type: ignore[arg-type]
+            context, use=PATIENT, carriers=context.people.affected, genes={"GENEA"},
+        )
+    )
+    assert [hit.copy_change for hit in found["GENEA"]] == [change]
 
 
 # --- what the SV views draw by -------------------------------------------------------

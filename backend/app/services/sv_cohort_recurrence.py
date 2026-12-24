@@ -23,7 +23,7 @@ shown, never which families (the owner's decisions of 2026-12-01). By the same r
 finds the reviews of it in the families the reader may open, which are named
 (``earlier_sv_classifications``, ``reviewed_structural_variants``), an SV the family had before an
 import the call that replaced it (``same_structural_variants_now``), and a child's SV its parents'
-own calls of it (``parents_structural_variant_calls``). A family carries the SV when a sample of
+own calls of it (``family_structural_variant_calls``). A family carries the SV when a sample of
 theirs has an alt call of it; the family searched counts nothing, and neither does an embryo
 (``uncounted_carrier``, the owner's decision of 2026-12-21): an embryo's aneuploidy or large CNV
 says nothing about an SV being common, and PGT families' embryos would otherwise hide
@@ -52,10 +52,13 @@ from .family_purpose import COUNTED_FAMILY
 from .family_variant_filters import TRANSLOCATION_SV_TYPES
 from .genotypes import ALT_CLASSES, clickhouse_genotype_condition
 from .sv_copy_change import GAIN_KINDS, LOSS_KINDS
-from .sv_gene_index_service import SAME_SV_MAX_DISTANCE
 
 # Two spans are one SV when their overlap is at least 4/5 of the longer span.
 RECIPROCAL_OVERLAP = (4, 5)
+# How far apart the breakpoints of two insertions or breakends may lie and still be one SV, a
+# distance commonly used to merge SV calls across samples: a caller run on each sample apart places
+# them a little differently in each.
+SAME_SV_MAX_DISTANCE = 1_000
 # The kinds a breakpoint places; every other kind is matched on its span.
 INSERTION_KIND = "INS"
 _POINT_KINDS = ("BND", INSERTION_KIND)
@@ -387,11 +390,11 @@ def same_structural_variants_now(
     """
 
 
-def parents_structural_variant_calls(assembly_name: str, family_rows: Sequence[str], *, params: dict[str, Any]) -> str:
+def family_structural_variant_calls(assembly_name: str, family_rows: Sequence[str], *, params: dict[str, Any]) -> str:
     """A query of ``(key, variant_id, first, last, length, carriers)``: for each SV of the family
     that ``family_rows`` keeps (clauses on the entries rows ``e``, binding ``family_guid``), each
     call of another ID that the same caller made of it in the family, with its place, its stated
-    length without its sign, and the family's samples that carry it, embryos among them: a parent
+    length without its sign, and the family's samples that carry it, embryos among them: a relative
     whose caller placed the breakpoints a little differently is in a row of their own. No two analyses
     of a family share a caller's source (``analysis_scope``), so each call is of the SV's analysis."""
     matches = _matches(

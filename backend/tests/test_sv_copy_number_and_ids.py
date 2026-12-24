@@ -1,5 +1,5 @@
 """An uploaded CNV keeps its copy number, and two events on one position stay two SVs, each read
-in any order (CLIN-39).
+in any order.
 
 * **Copy number.** The Sniffles and Spectre uploads read FORMAT/CN: the call keeps its copy
   number, which gives a CNV its change (``sv_copy_change``). Without it a CNV names no

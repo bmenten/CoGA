@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import type { SvSecondHitSvOut } from '../../../lib/apiSchema.generated';
 import SvSecondHitBadge from '../SvSecondHitBadge';
 import type { SvSecondHit } from '../smallVariantTypes';
-import { svSecondHit } from '../../../test/variants';
+import { svSecondHit, svSecondHitSv as sv } from '../../../test/variants';
 
 describe('SvSecondHitBadge', () => {
   it('renders nothing when there is no second hit', () => {
@@ -76,6 +76,7 @@ describe('SvSecondHitBadge', () => {
     );
     const badge = container.querySelector('.sv-second-hit-badge') as HTMLElement;
     expect(badge.textContent).toBe('SV: DEL');
+    expect(badge.classList.contains('sv-second-hit-badge--not-counted')).toBe(false);
     expect(container.querySelector('.sv-second-hit-phase')).toBeNull();
     expect(badge.classList.contains('sv-second-hit-badge--del')).toBe(true);
     expect(badge.classList.contains('sv-second-hit-badge--unmasked')).toBe(false);
@@ -160,18 +161,6 @@ describe('SvSecondHitBadge navigation', () => {
 // Each SV of the gene has its own phase against the SNV (`svs`). The chip shows the
 // gene's verdict, drawn from theirs by the backend, and the tooltip lists each SV.
 describe('SvSecondHitBadge with several SVs in the gene', () => {
-  const sv = (overrides: Partial<SvSecondHitSvOut>): SvSecondHitSvOut => ({
-    sv_id: 'DEL-5000',
-    sv_type: 'DEL',
-    chr: '1',
-    start: 5000,
-    end: 9000,
-    affected_zygosity: 'het',
-    copy_loss: true,
-    phase: 'unknown',
-    phase_evidence: null,
-    ...overrides,
-  });
   const dup = (overrides: Partial<SvSecondHitSvOut>) =>
     sv({ sv_id: 'DUP-2000', sv_type: 'DUP', start: 2000, end: 3000, copy_loss: false, ...overrides });
   const span = (start: number, end: number) =>
@@ -248,7 +237,7 @@ describe('SvSecondHitBadge with several SVs in the gene', () => {
     );
   });
 
-  it('says cis only of every SV the affected members carry', () => {
+  it('says cis only of every SV that counts', () => {
     const { container } = render(
       <SvSecondHitBadge
         hit={gene({
@@ -265,7 +254,7 @@ describe('SvSecondHitBadge with several SVs in the gene', () => {
     // One of the two is in cis by segregation, so the chip claims no read phasing.
     expect(container.querySelector('.sv-second-hit-phase')?.textContent).toBe('cis');
     expect(tooltip).toContain(
-      'Every one the affected members carry is in cis (the same allele as this SNV) by segregation.',
+      'Every one is in cis (the same allele as this SNV) by segregation.',
     );
     expect(tooltip).toContain(
       `Each SV: DUP ${DUP_AT} (het), in cis by read phasing; DEL ${DEL_AT} (het), in cis by segregation.`,
@@ -289,23 +278,31 @@ describe('SvSecondHitBadge with several SVs in the gene', () => {
     );
   });
 
-  it('lists an SV no affected member carries last, without a phase', () => {
+  it('counts the SVs that count, and lists one that does not last, with its reason', () => {
     const { container } = render(
       <SvSecondHitBadge
         hit={gene({
+          sv_count: 1,
+          sv_types: ['DUP'],
+          has_deletion: false,
           phase: 'cis',
           phase_evidence: 'read',
           svs: [
-            sv({ sv_id: 'DEL-1000', start: 1000, end: 1500, affected_zygosity: null }),
+            sv({ start: 1000, end: 1500, affected_zygosity: null, not_counted: 'no affected person carries it' }),
+            sv({ phase: 'trans', phase_evidence: 'segregation', not_counted: 'seen in 7 other families' }),
             dup({ phase: 'cis', phase_evidence: 'read' }),
           ],
         })}
       />,
     );
-    const { tooltip } = hover(container);
-    expect(tooltip).toContain(
-      `Each SV: DUP ${DUP_AT} (het), in cis by read phasing; ` +
-        `DEL ${span(1000, 1500)}, not carried by an affected member.`,
+    const { badge, tooltip } = hover(container);
+    expect(badge.textContent).toBe('SV: DUPcis✓');
+    expect(tooltip).toBe(
+      'This gene is also hit by a structural variant (DUP · het) — a possible cross-type second hit. ' +
+        'It is in cis (the same allele as this SNV) by read phasing. ' +
+        `Each SV: DUP ${DUP_AT} (het), in cis by read phasing; ` +
+        `DEL ${span(1000, 1500)}, not counted: no affected person carries it; ` +
+        `DEL ${DEL_AT} (het), in trans by segregation, not counted: seen in 7 other families.`,
     );
   });
 
@@ -315,11 +312,11 @@ describe('SvSecondHitBadge with several SVs in the gene', () => {
         dup({ sv_id: `DUP-${index}`, start: 1000 * (index + 1), end: 1000 * (index + 1) + 500, phase: 'cis', phase_evidence: 'read' }),
       ),
       sv({ sv_id: 'DEL-90000', start: 90000, end: 95000, phase: 'trans', phase_evidence: 'read' }),
-      sv({ sv_id: 'DEL-99000', start: 99000, end: 99500, affected_zygosity: null }),
+      sv({ sv_id: 'DEL-99000', start: 99000, end: 99500, not_counted: '3 supporting reads' }),
     ];
     const { container } = render(
       <SvSecondHitBadge
-        hit={gene({ sv_count: 7, phase: 'trans', phase_evidence: 'read', deletion_unmasked: true, svs: many })}
+        hit={gene({ sv_count: 6, phase: 'trans', phase_evidence: 'read', deletion_unmasked: true, svs: many })}
       />,
     );
     const { tooltip } = hover(container);
@@ -346,6 +343,66 @@ describe('SvSecondHitBadge with several SVs in the gene', () => {
     expect(tooltip).toBe(
       'This gene is also hit by a deletion (DEL · het) in trans by read phasing with this ' +
         'heterozygous SNV — the deletion removes the other allele, so the gene is effectively biallelic.',
+    );
+  });
+});
+
+describe('SvSecondHitBadge for SVs that do not count', () => {
+  const tooltipOf = (hit: SvSecondHit) => {
+    const { container } = render(<SvSecondHitBadge hit={hit} />);
+    const badge = container.querySelector('.sv-second-hit-badge') as HTMLElement;
+    fireEvent.mouseEnter(badge);
+    return { badge, tooltip: screen.getByRole('tooltip').textContent ?? '' };
+  };
+
+  it('is grey and says why its one SV does not count', () => {
+    const { badge, tooltip } = tooltipOf(
+      svSecondHit({ counted: false, svs: [sv({ not_counted: 'population frequency 2.3%' })] }),
+    );
+    expect(badge.textContent).toBe('SV: DELnot counted');
+    expect(badge).toHaveClass('sv-second-hit-badge--not-counted');
+    expect(badge).not.toHaveClass('sv-second-hit-badge--del');
+    expect(tooltip).toBe(
+      'This gene is also hit by a structural variant (DEL · het). ' +
+        'It does not count as a second hit: population frequency 2.3%.',
+    );
+  });
+
+  it('gives each of several its reason', () => {
+    const { tooltip } = tooltipOf(
+      svSecondHit({
+        counted: false,
+        sv_count: 2,
+        sv_types: ['DEL', 'DUP'],
+        svs: [
+          sv({ not_counted: '3 supporting reads' }),
+          sv({
+            sv_type: 'DUP',
+            copy_loss: false,
+            not_counted: 'a gain that leaves a working copy',
+          }),
+        ],
+      }),
+    );
+    expect(tooltip).toContain(
+      'This gene is also hit by 2 structural variants (DEL, DUP · het). None counts as a second hit. Each SV: DEL ',
+    );
+    expect(tooltip).toMatch(/not counted: 3 supporting reads; DUP .*, not counted: a gain that leaves a working copy\.$/);
+  });
+
+  it('says that an SNV inside the deletion is on the only copy left', () => {
+    const { badge, tooltip } = tooltipOf(
+      svSecondHit({
+        phase: 'trans',
+        phase_evidence: 'only_copy',
+        deletion_unmasked: true,
+        svs: [sv({ phase: 'trans', phase_evidence: 'only_copy' })],
+      }),
+    );
+    expect(badge.textContent).toBe('SV: DELtrans');
+    expect(tooltip).toBe(
+      'This gene is also hit by a deletion (DEL · het) around this SNV, which is on the only copy left: ' +
+        'the gene is effectively biallelic.',
     );
   });
 });

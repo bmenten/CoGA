@@ -34,7 +34,7 @@ from sqlalchemy.exc import OperationalError
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import family_package_import as package_import
-from backend.app.services import sv_gene_index_service, variant_ranking_cache
+from backend.app.services import variant_ranking_cache
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._family_import_fakes import (
@@ -283,7 +283,6 @@ def jobs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _JobTable:
     }.items():
         patch_import_modules(monkeypatch, name, value)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
-    monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     return table
 
 

@@ -36,7 +36,6 @@ from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.small_variant_review_pg import get_small_variant_review_map
 from backend.app.services.small_variant_review_repository import _fetch_review_rows_for_variants
 from backend.app.services.structural_variant_review_pg import get_structural_variant_review_map
-from backend.app.services.sv_gene_index_service import get_sv_second_hits
 from backend.app.services.sv_gene_location import fetch_sv_gene_locations
 from backend.tests._gene_total_fakes import gene_total_from
 from backend.tests._family_variant_patching import patch_family_variant_name
@@ -233,18 +232,6 @@ def test_the_gene_constraint_lookup_maps_its_rows_back_to_the_variants_as_before
     }
 
 
-def test_the_sv_second_hit_lookup_binds_any_number_of_genes_as_one_parameter() -> None:
-    session = _RecordingSession()
-    genes = {f"g{index}" for index in range(_EXPORT_READ)}
-    asyncio.run(get_sv_second_hits(session, family_uuid=_FAMILY, gene_symbols=genes))
-
-    statement, params = session.calls[0]
-    names, values = _sent(statement, params)
-    assert names == ["fid", "genes"]
-    assert values["genes"] == sorted(gene.upper() for gene in genes)
-    assert "gene_symbol = ANY(CAST(:genes AS text[]))" in str(statement)
-
-
 def test_an_empty_id_list_reaches_postgres_as_an_empty_text_array() -> None:
     # An expanding IN over no ids renders "IN (SELECT CAST(NULL AS INTEGER) WHERE 1!=1)",
     # which Postgres refuses on a text column (text = integer). The array parameter is
@@ -347,7 +334,7 @@ def test_a_small_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(monke
     patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded", _count)
     # Left out: the SV index build (a ClickHouse scan) and the internal cohort (ClickHouse).
     # Every Postgres lookup of the rows runs against the session.
-    patch_family_variant_name(monkeypatch, "_ensure_family_sv_gene_index", _nothing)
+    patch_family_variant_name(monkeypatch, "ensure_family_sv_gene_index", _nothing)
     patch_family_variant_name(monkeypatch, "_fetch_internal_cohort_map", _no_cohort)
     session = _AsyncpgSession()
 

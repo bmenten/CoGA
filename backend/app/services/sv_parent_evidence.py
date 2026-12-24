@@ -1,4 +1,4 @@
-"""What the parents of a child show of its SV beside the calls in its own row.
+"""What the parents of a child, and its other relatives, show of its SV beside the calls in its own row.
 
 HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre and a manual file call each sample apart, so a
 parent whose call lies a few bases from the child's has an SV of another ID, in a row of its own.
@@ -11,7 +11,8 @@ shows:
   by the same caller, as callers place breakpoints differently, and so in the same analysis. An
   insertion must also state a similar length (``other_sv_length``), and one of unknown length is
   matched with none: two insertions on one spot can be two events. Such a call gives the SV its
-  inheritance, so a false match would hide a de novo SV.
+  inheritance, so a false match would hide a de novo SV. The SV→gene index reads every relative's call
+  of an SV this way (``with_family_calls``), so that one SV called apart in two siblings is one.
 * **Their depth over a CNV** (``with_parent_depths``), where no parent has such a call: the median
   log2 ratio of the bins the same caller stored for the parent there, and how many. The bins, not
   the segments: a segment is the caller's own smoothing, and would only repeat the call it missed.
@@ -26,7 +27,7 @@ shows:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -38,7 +39,7 @@ from .clickhouse_interval_tracks import (
     ensure_clickhouse_interval_table,
     interval_track_normalizations_by_sample,
 )
-from .clickhouse_variant_records import ParentSvCall, ParentSvDepth, StructuralVariantRecord
+from .clickhouse_variant_records import ParentSvDepth, RelativeSvCall, StructuralVariantRecord
 from .compound_het_phase import FamilyPedigree
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, LOG2_RATIO, coverage_track_content
 from .data_scope import AUTOSOMES
@@ -50,7 +51,7 @@ from .structural_variant_inheritance import (
     reads_parent_calls,
     structural_parents,
 )
-from .sv_cohort_recurrence import INSERTION_KIND, other_sv_length, parents_structural_variant_calls
+from .sv_cohort_recurrence import INSERTION_KIND, family_structural_variant_calls, other_sv_length
 from .sv_copy_change import GAIN_KINDS, LOSS_KINDS, sv_kind
 
 # The callers whose bins are stored beside their calls, as the coverage track of the same source.
@@ -69,38 +70,57 @@ def _other_insertion(record: StructuralVariantRecord, length: int | None) -> boo
     return record.sv_len is None or other_sv_length(abs(record.sv_len), length)
 
 
-async def with_parent_calls(
-    context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord], pedigree: FamilyPedigree
+async def _with_relative_calls(
+    context: FamilyMetadataContext,
+    records: Sequence[StructuralVariantRecord],
+    relatives: Callable[[StructuralVariantRecord], Collection[str]],
 ) -> list[StructuralVariantRecord]:
-    """``records``, the family's SVs, each with the parents' own calls of it (``parent_calls``)."""
-    shown = context.sample_name_to_uuid.keys()
-    compared = {
-        record.variant_key: (record, parents)
+    """``records``, the family's SVs, each whose caller calls every sample apart
+    (``reads_parent_calls``) with the calls of it that its ``relatives`` have under another ID
+    (``relative_calls``): one query for all of them, and none where no SV has a relative to read."""
+    asked = {
+        record.variant_key: (record, samples)
         for record in records
-        if record.variant_key is not None
-        and reads_parent_calls(record)
-        and (parents := shown & parent_samples(pedigree, carrying_children(record, pedigree)))
+        if record.variant_key is not None and reads_parent_calls(record) and (samples := relatives(record))
     }
-    if not compared or not context.assembly_name:
+    if not asked or not context.assembly_name:
         return list(records)
-    params: dict[str, Any] = {"family_guid": context.family_uuid, "sv_keys": tuple(sorted(compared))}
-    query = parents_structural_variant_calls(
+    params: dict[str, Any] = {"family_guid": context.family_uuid, "sv_keys": tuple(sorted(asked))}
+    query = family_structural_variant_calls(
         context.assembly_name,
         ["e.family_guid = %(family_guid)s", "e.sign = 1", "e.key IN %(sv_keys)s"],
         params=params,
     )
-    found: dict[int | None, list[ParentSvCall]] = defaultdict(list)
+    found: dict[int | None, list[RelativeSvCall]] = defaultdict(list)
     for key, variant_id, first, last, length, carriers in sorted(await _execute_clickhouse(query, params)):
-        record, parents = compared[key]
+        record, samples = asked[key]
         if not _other_insertion(record, length):
             found[key].extend(
-                ParentSvCall(sample=sample, variant_id=variant_id, start=first, end=last)
-                for sample in sorted(parents.intersection(carriers))
+                RelativeSvCall(sample=sample, variant_id=variant_id, start=first, end=last)
+                for sample in sorted(carriers)
+                if sample in samples
             )
     return [
-        replace(record, parent_calls=tuple(found[record.variant_key])) if record.variant_key in found else record
+        replace(record, relative_calls=tuple(found[record.variant_key])) if record.variant_key in found else record
         for record in records
     ]
+
+
+async def with_parent_calls(
+    context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord], pedigree: FamilyPedigree
+) -> list[StructuralVariantRecord]:
+    """``records``, the family's SVs, each with the parents' own calls of it."""
+    shown = context.sample_name_to_uuid.keys()
+    return await _with_relative_calls(
+        context, records, lambda record: shown & parent_samples(pedigree, carrying_children(record, pedigree))
+    )
+
+
+async def with_family_calls(
+    context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord], samples: Collection[str]
+) -> list[StructuralVariantRecord]:
+    """``records``, the family's SVs, each with the own calls of it of all its ``samples``."""
+    return await _with_relative_calls(context, records, lambda _record: samples)
 
 
 def _depth_parents(

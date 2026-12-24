@@ -417,11 +417,11 @@ describe('SmallVariantTable SV second hit', () => {
       </MemoryRouter>,
     );
 
-  it('links the badge to the family SV list filtered to the gene', () => {
+  it('links the badge to the family SV list over the span of the SVs', () => {
     renderWithHit({ familyId: 'F1', projectId: 'P1' });
     expect(screen.getByRole('link', { name: /also hit by a deletion/i })).toHaveAttribute(
       'href',
-      '/families/F1/structural-variants?gene=TRNT1&project_id=P1',
+      '/families/F1/structural-variants?locus=1%3A5000-9000&project_id=P1',
     );
   });
 

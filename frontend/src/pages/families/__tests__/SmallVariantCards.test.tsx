@@ -1443,10 +1443,10 @@ describe('SmallVariantCards', () => {
     );
     expect(frequencies).toHaveAttribute('target', '_blank');
 
-    // The badge is the way into the SV that caused it, filtered to this gene.
+    // The badge is the way into the SV that caused it, over its span.
     expect(screen.getByRole('link', { name: /also hit by a deletion/i })).toHaveAttribute(
       'href',
-      '/families/F1/structural-variants?gene=BRCA2&project_id=P1',
+      '/families/F1/structural-variants?locus=1%3A5000-9000&project_id=P1',
     );
 
     const headline = screen.getByText('BRCA2').closest('.variant-card-headline') as HTMLElement;

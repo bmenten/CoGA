@@ -29,6 +29,9 @@ FAMILY_VARIANT_MODULES = (
     "clickhouse_family_small_pages",
     "clickhouse_family_sv_search",
     "sv_parent_evidence",
+    "sv_gene_index_service",
+    "sv_second_hit_partners",
+    "sv_second_hit_phase",
 )
 
 

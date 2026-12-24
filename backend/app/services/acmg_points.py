@@ -140,6 +140,8 @@ CLASS_LABELS: dict[str, str] = {
     "acmg_class_2": "Likely benign - class 2",
     "acmg_class_1": "Benign - class 1",
 }
+# The labels of a (likely) pathogenic class, as ``review_pg_utils.review_class_label`` names it.
+PATHOGENIC_CLASS_LABELS = frozenset({CLASS_LABELS["acmg_class_5"], CLASS_LABELS["acmg_class_4"]})
 # The review tag of each VUS temperature tier (:func:`vus_tier_for_points`), the frontend's
 # ACMG_VUS_TIER_TAG_BY_TIER.
 VUS_TIER_TAGS: dict[str, str] = {

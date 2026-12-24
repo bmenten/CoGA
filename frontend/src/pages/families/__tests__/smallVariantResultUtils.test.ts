@@ -28,7 +28,6 @@ import {
 import type {
   SmallVariant,
   SmallVariantTagDefinition,
-  SvSecondHit,
 } from '../smallVariantTypes';
 import {
   ACMG_CLASSIFICATION_LABELS,
@@ -282,84 +281,17 @@ describe('parseVariantIds', () => {
 });
 
 describe('buildSvSecondHitHref', () => {
-  const variant = (gene?: string, geneId?: string, hit?: Partial<SvSecondHit>) => ({
-    gene: gene ?? null,
-    gene_id: geneId ?? null,
-    sv_second_hit: hit
-      ? svSecondHit({
-          sv_count: 1,
-          sv_types: ['DEL'],
-          has_deletion: true,
-          phase: 'unknown',
-          ...hit,
-        })
-      : null,
-  });
-  const locusHit = (chr: string, start: number, end: number, gene?: string) => ({
-    chr,
-    start,
-    end,
-    ...(gene ? { gene } : {}),
-  });
+  const hit = svSecondHit({ chr: '3', start: 100, end: 200 });
 
-  // The SVs' own span is not open to annotation-vs-coordinate disagreement, so it is
-  // preferred over any gene filter.
-  it('links to the span covering the SVs', () => {
-    expect(
-      buildSvSecondHitHref(variant('CR2', undefined, locusHit('1', 207494109, 207494110)), 'F1'),
-    ).toBe('/families/F1/structural-variants?locus=1%3A207494109-207494110');
-  });
-
-  it('prefers the span even when a matched gene is present', () => {
-    const href = buildSvSecondHitHref(
-      variant('RPE', undefined, locusHit('10', 103251100, 103251101, 'UNC80')),
-      'F1',
-    );
-    expect(href).toContain('locus=10%3A103251100-103251101');
-    expect(href).not.toContain('gene=');
-  });
-
-  it('falls back to the gene list when the payload carries no span', () => {
-    expect(buildSvSecondHitHref(variant('TRNT1'), 'F1')).toBe(
-      '/families/F1/structural-variants?gene=TRNT1',
+  it('links to the span covering the SVs, in the project', () => {
+    expect(buildSvSecondHitHref(hit, 'F1')).toBe('/families/F1/structural-variants?locus=3%3A100-200');
+    expect(buildSvSecondHitHref(hit, 'F1', 'P1')).toBe(
+      '/families/F1/structural-variants?locus=3%3A100-200&project_id=P1',
     );
   });
 
-  it('carries the project through', () => {
-    expect(
-      buildSvSecondHitHref(variant('TRNT1', undefined, locusHit('3', 100, 200)), 'F1', 'P1'),
-    ).toBe('/families/F1/structural-variants?locus=3%3A100-200&project_id=P1');
-  });
-
-  it('falls back to the gene id when there is no symbol', () => {
-    expect(buildSvSecondHitHref(variant(undefined, 'ENSG00000072756'), 'F1')).toBe(
-      '/families/F1/structural-variants?gene=ENSG00000072756',
-    );
-  });
-
-  it('escapes a symbol that needs it', () => {
-    expect(buildSvSecondHitHref(variant('HLA-DRB1'), 'F1')).toContain('gene=HLA-DRB1');
-    expect(buildSvSecondHitHref(variant('C4A/C4B'), 'F1')).toContain('gene=C4A%2FC4B');
-  });
-
-  // A small variant can be annotated to several genes and the SV may sit on any of
-  // them; filtering on the primary symbol then finds nothing.
-  it('filters on the gene the SV actually hits, not the primary symbol', () => {
-    expect(buildSvSecondHitHref(variant('RPE', undefined, { gene: 'UNC80' }), 'F1')).toBe(
-      '/families/F1/structural-variants?gene=UNC80',
-    );
-  });
-
-  it('falls back to the primary symbol when the payload names no gene', () => {
-    expect(buildSvSecondHitHref(variant('TRNT1', undefined, undefined), 'F1')).toBe(
-      '/families/F1/structural-variants?gene=TRNT1',
-    );
-  });
-
-  it('declines without a gene or without a family', () => {
-    expect(buildSvSecondHitHref(variant(), 'F1')).toBeNull();
-    expect(buildSvSecondHitHref(variant('  '), 'F1')).toBeNull();
-    expect(buildSvSecondHitHref(variant('TRNT1'), undefined)).toBeNull();
+  it('declines without a family', () => {
+    expect(buildSvSecondHitHref(hit, undefined)).toBeNull();
   });
 });
 

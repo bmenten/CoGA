@@ -26,7 +26,7 @@ De pagina `FamilySmallVariantsPage.tsx` laadt de familie en de genpanels; de zoe
 | Categorie | Wat ze instelt |
 | --- | --- |
 | *Phenotype* | de fenotypeprioritering, en met *Rank by* de volgorde: de gecombineerde score of de variantscore (hoofdstuk 12) |
-| *Structural second hit* | "alleen genen die ook door een SV geraakt worden" |
+| *Structural second hit* | "alleen genen met een SV die als tweede hit telt" |
 | *Inheritance* | overervingsmodel (de novo/dominant, dominant met onvolledige penetrantie, recessief, X-gebonden, compound heterozygoot, *All, compound het grouped*), genotype per familielid, *expanded carrier screening* |
 | *Pathogenicity* | de ClinVar-status (`clinvar`), in CoGA's eigen ClinVar-release en nooit in de annotatie (beslissing B13 van de eigenaar): een variant blijft als een allel een gevraagde status heeft. De kwalificaties *Low penetrance* en *Risk allele* (gevestigd, waarschijnlijk of onzeker risicoallel) houden een variant over die ClinVar zo noemt; ze worden enkel aangeboden om te houden, niet om uit te sluiten |
 | *Annotations* | impact (HIGH, MODERATE, …), effecttermen, transcript, rsID, HGVS, alleen canonieke of MANE-transcripten, alleen loss-of-function |
@@ -186,13 +186,28 @@ Bij een recessieve aandoening is één heterozygote variant meestal niet oorzake
 - **De fase** komt uit de reads (een gedeelde *phase set*), anders uit de ouders in de stamboom: gaat elke variant terug op een andere ouder, dan liggen ze in trans. Een halve call met één ontbrekend allel (bv. `.|1`) zegt niet op welk haplotype de variant ligt; de fase komt dan uit de ouders. Een familielid dat geen van beide varianten draagt en geen ouder is, zegt niets over de fase.
 - **Een paar in cis valt weg:** de reads leggen beide varianten op hetzelfde haplotype, of beide gaan terug op dezelfde ouder terwijl beide ouders voor beide varianten gegenotypeerd zijn.
 
-Dezelfde faseregel geldt voor de **tweede hit**, die een fase in cis wel toont: een heterozygote small variant samen met een structurele variant (bv. een deletie) in hetzelfde gen, waarbij de deletie de tweede kopie verwijdert. Raken meerdere SV's het gen, dan krijgt elke SV haar eigen fase tegenover de small variant. De markering vat ze samen:
+De **tweede hit** is een structurele variant in het gen van een small variant, bijvoorbeeld een deletie die de andere kopie verwijdert. Elke small variant in een gen waarover een SV ligt, krijgt een markering. Eén regel beslist of die SV als tweede hit telt (`read_second_hit_svs`). Ze telt als ze:
+
+- het gen schaadt, gelezen op de transcripten van de assembly en niet op de lijst van de caller. Een duplicatie van het hele gen, of een met een uiteinde buiten het gen, laat een werkende kopie over en telt nooit;
+- bij een aangedaan lid zit dat nog een andere kopie van het gen heeft: niet bij een man op zijn ene X, en niet op het mtDNA;
+- zeker genoeg is: ze haalt de filter van haar caller en heeft minstens 4 ondersteunende reads, als de caller die geeft. Een verlies dat alleen uit de leesdiepte blijkt (WisecondorX, QDNAseq), is een aanwijzing en telt nooit;
+- zeldzaam genoeg is: een populatiefrequentie onder 1% en hoogstens 3 andere families in CoGA. Het verlies of de winst van een gekend syndroom en een SV van klasse 4 of 5 tellen hoe vaak ze ook voorkomen.
+
+Telt geen enkele SV, dan is de markering grijs en zegt ze in enkele woorden waarom. Het filter *Also hit by an SV* volgt dezelfde regel en zegt hoeveel SV's het wegliet. Kan CoGA de SV's niet lezen, dan weigert het filter de zoekopdracht en zegt de pagina dat de markeringen ontbreken.
+
+De **fase** van elke SV tegenover de small variant komt van het eerste dat uitsluitsel geeft (`second_hit_phase`):
+
+- **de plaats:** ligt de small variant in de deletie en is ze homozygoot gecalld, dan zit ze op de enige kopie die overblijft. Is ze heterozygoot gecalld, dan spreken de twee calls elkaar tegen: de markering zegt dat en de deletie telt niet;
+- **de reads:** een gedeelde *phase set*;
+- **de familie:** de regel van de paren hierboven. Of een ouder de SV draagt, leest CoGA zoals voor de overerving van de SV op de SV-pagina, zodat beide elkaar nooit tegenspreken.
+
+De markering vat de SV's die tellen samen:
 
 - een deletie in trans maakt het gen effectief bi-allelisch, wat de andere SV's ook zijn;
-- anders staat er `trans` als één SV die de aangedane leden dragen in trans ligt;
-- en `cis` alleen als elke zo'n SV in cis ligt.
+- anders staat er `trans` als één SV in trans ligt;
+- en `cis` alleen als elke SV in cis ligt.
 
-De uitleg bij de markering somt de SV's op, elk met haar fase. Een deletie is een `DEL` (ook `DEL:ME`), een `LOSS` of `CNV_LOSS`, of een `CNV`, tenzij het opgeslagen kopieaantal van haar dragers geen verlies toont; de rangschikking van de SV's leest een deletie op dezelfde manier (hoofdstuk 12). Per familie houdt CoGA een index bij van de genen die een SV raakt; de SNV-pagina gebruikt die als markering en als filter. Elke wijziging aan de SV's van een familie (een import, een upload voor één sample, een verwijdering) verandert een versie in ClickHouse (`SV/family_data_version`), en bij de volgende opening van de pagina bouwt CoGA de index opnieuw op. De regels voor trans en cis staan in de app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) en in `docs/snv-sv-compound-het.md`.
+Een deletie is een `DEL` (ook `DEL:ME`), een `LOSS` of `CNV_LOSS`, of een `CNV`, tenzij het opgeslagen kopieaantal van haar dragers geen verlies toont; de rangschikking van de SV's leest een deletie op dezelfde manier (hoofdstuk 12). Per familie houdt CoGA een index bij van de genen waarover haar SV's liggen. Elke wijziging aan de SV's van een familie (een import, een upload voor één sample, een verwijdering) verandert een versie in ClickHouse (`SV/family_data_version`). Is die veranderd, of is de genreferentie opnieuw geladen, dan bouwt CoGA de index bij de volgende opening van de pagina opnieuw op. De volledige regels staan in de app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) en in `docs/snv-sv-compound-het.md`.
 
 **Expanded carrier screening** is een reproductieve vraag: lopen twee partners samen risico op een aangedaan kind? Het verschil met compound-het: daar zitten twee hits bij één persoon, hier één hit bij elk van twee partners. De keuze verschijnt alleen als de frontend een koppel in de familie herkent: de twee partners van een koppelverband, anders de moeder en de vader, anders de twee personen van de familie. Twee samples van één persoon (`same_individual`) zijn nooit een koppel. CoGA toont dan:
 
@@ -205,7 +220,7 @@ Het resultaat staat **per gen**, zoals een paar: elk gen is één resultaat, met
 
 Het ingebouwde preset *Expanded carrier screening* zet de keuze aan, samen met het genpanel *BeGECS v3* (het panel met die naam in CoGA, in zijn huidige versie; zonder zo'n panel leest de screening elk gen), een populatiefrequentie onder 5% (ook popmax), impact HIGH of MODERATE, hoogstens 1 andere familie met het allel in dezelfde callset, en ClinVar pathogeen of waarschijnlijk pathogeen als uitzondering op de impact-, de frequentie- en de terugkeergrens. Zo blijft een founder-variant staan die in een populatie boven 5% ligt, net als een pathogene synonieme of splice-regionvariant. ClinVar benigne en waarschijnlijk benigne laat het preset weg: zo'n variant maakt een gen nooit tot een gen waarin beide partners een variant dragen. Zonder impactfilter bevat een long-read-genoom honderdduizenden varianten onder die grens: de zoekopdracht stopt dan aan haar kandidatengrens lang vóór chrX, en de X-gebonden regel ziet de varianten van de partners nooit.
 
-**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de SV-index in `backend/app/services/sv_gene_index_service.py`; de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` en `SmallVariantGroupCards.tsx`.
+**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de tweede hit in `sv_second_hit_partners.py` (welke SV telt), `sv_second_hit_phase.py` (de fase en de markering) en `sv_gene_index_service.py` (de index); de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` en `SmallVariantGroupCards.tsx`.
 
 ## Deel A — Structurele varianten
 
@@ -301,7 +316,7 @@ De filter `exonic_only` (*Over exons only*, onder *Locations*) laat de SV's weg 
     - De kolom *Classification* bevat de klasse die de review op het scherm toont, *Classification text* ernaast de classificatie zoals opgeslagen (hoofdstuk 10); de SV-export deelt die cellen met de small-variantexport (`_family_export_cell`).
     - De small-variantexport geeft de HGVSg van VEP in een kolom vóór HGVSc, leeg als de annotatie er geen heeft; de export leidt ze nooit af uit REF en ALT.
     - De NIPT-export schrijft de NIPT-variantlijst met dezelfde zoekopdracht als de pagina, zonder genotypekolom, met de NIPT-classificatie erachter (deel B, *Monogene NIPT*).
-    - De review, de genconstraint en de SV-tweede-hit van haar rijen zoekt de export in Postgres op met de id's als één array-parameter. Met één parameter per id zou elke export van meer dan 32.766 rijen afbreken, vóór haar grens van 50.000 rijen: asyncpg weigert een vraag met meer dan 32.767 parameters.
+    - De review, de genconstraint en de genen van de SV-tweede-hit van haar rijen zoekt de export in Postgres op met de id's als één array-parameter. Met één parameter per id zou elke export van meer dan 32.766 rijen afbreken, vóór haar grens van 50.000 rijen: asyncpg weigert een vraag met meer dan 32.767 parameters.
 
 ## Deel B — Gespecialiseerde analyses
 

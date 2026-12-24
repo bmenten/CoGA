@@ -342,7 +342,8 @@ def store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def _overlap(gene: str) -> SvGeneOverlapBase:
     return SvGeneOverlapBase(
-        gene=gene, transcript_id=f"{gene}-201", mane_select=True, exon_count=3, exons=[1, 2, 3], whole_transcript=True
+        gene=gene, transcript_id=f"{gene}-201", mane_select=True, exon_count=3, exons=[1, 2, 3], whole_transcript=True,
+        within_transcript=False,
     )
 
 

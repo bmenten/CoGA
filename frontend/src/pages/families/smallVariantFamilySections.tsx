@@ -109,9 +109,10 @@ export const SvSecondHitFilterSection = ({ form }: { form: FilterSectionForm }) 
     >
       <div className="variant-filter-dropdown-content">
         <p className="table-subtle">
-          Restrict to variants whose gene is also hit by a structural variant — the
-          cross-type “second hit” (e.g. an SNV plus an overlapping deletion). Matches are
-          tagged with the SV type and a trans/cis phase badge.
+          Keep the variants whose gene an SV also damages in an affected person — the
+          cross-type “second hit” (e.g. an SNV plus a deletion). Common, weakly called and
+          depth-only SVs are left out; the page says how many. Matches carry a badge with
+          the SV type and its phase (trans or cis).
         </p>
       </div>
     </FilterSection>

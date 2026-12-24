@@ -1,5 +1,5 @@
 """Every SV reader positions, types and pairs a record as VCF 4.4 defines it: its END, its
-SVTYPE, a breakend's mate and whether it has a length (CLIN-39).
+SVTYPE, a breakend's mate and whether it has a length.
 
 **A record that leaves END or SVTYPE out.** VCF 4.4 lets a
 structural-variant record leave both out: SVTYPE is deprecated as redundant with ALT, and a
@@ -14,7 +14,7 @@ length filters knows. So (``structural_variant_ingest``):
   ``<DEL>``, ``<DUP>``, ``<INV>`` or ``<CNV>`` allele, subtypes included, and at
   POS + len(REF) - 1 for any other allele: an ``<INS>``, a breakend, a sequence allele. One
   of the four without an SVLEN does not say how far it reaches: it is left out and counted
-  (CLIN-39, the owner's decision).
+  (the owner's decision).
   A written END is kept as written, and a Spectre POS written as a range keeps its end.
 * a record without SVTYPE, or with SVTYPE ``.``, takes the type its ALT states: a symbolic
   allele's name, BND for breakend notation (a mate in brackets, or a single breakend such as
@@ -22,7 +22,7 @@ length filters knows. So (``structural_variant_ingest``):
   states none. A written SVTYPE is kept. The package's NeedlR, HiFiCNV and chrM Sniffles2
   readers take a missing type by the same rule.
 
-**One rule for every reader (CLIN-39).**
+**One rule for every reader.**
 
 * **Ends.** Every reader, the uploads and the package's NeedlR, HiFiCNV and chrM Sniffles2
   readers alike, ends a record without END where VCF 4.4 does (``record_end``): an insertion
@@ -241,7 +241,7 @@ def test_structural_variant_end_follows_vcf_4_4() -> None:
     assert structural_variant_end(pos=100, ref=".", alt=".", sv_len=None) == 100
 
 
-# --- END: the package readers end it where an upload does (CLIN-39) -----------------------------
+# --- END: the package readers end it where an upload does ---------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -282,7 +282,7 @@ def test_the_chrm_reader_ends_a_sequence_deletion_on_its_refs_last_base() -> Non
     assert _chrm("A", "", ref="A" + "C" * 500).end == 8970
 
 
-# --- A record whose extent is not stated is left out and counted (CLIN-39) ------------------------
+# --- A record whose extent is not stated is left out and counted ----------------------------------
 
 _WITHOUT_EXTENT = [
     pytest.param("<DEL>", "SVTYPE=DEL", id="deletion"),
@@ -431,7 +431,7 @@ def test_chrm_sv_records_without_svtype_take_the_type_their_alt_states() -> None
     assert sorted((record.start, record.sv_type) for record in records) == [(3000, "BND"), (8470, "DEL")]
 
 
-# --- Mates (CLIN-39) -----------------------------------------------------------------------------
+# --- Mates ---------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -489,7 +489,7 @@ def test_every_package_reader_reads_a_breakends_mate(read, alt: str, info: str) 
     assert "5-3000000-3000000" in record.variant_id
 
 
-# --- Lengths (CLIN-39) ---------------------------------------------------------------------------
+# --- Lengths -------------------------------------------------------------------------------------
 
 
 def _row(sv_type: str, start: int, end: int, sv_len: int | None) -> StructuralVariantRecord:
@@ -547,7 +547,7 @@ def test_the_length_filters_read_a_length_without_its_sign(length, min_length, p
     )
 
 
-# --- The upload: the genes a record spans, and what it left out (CLIN-39) -----------------
+# --- The upload: the genes a record spans, and what it left out ---------------------------
 
 # The gene table on chromosome 1: (start, end, symbol).
 _GENES = {

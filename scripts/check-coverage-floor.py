@@ -354,6 +354,10 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/sv_gene_location.py": 97.0,
     # (100.0 measured locally: which of the genes an SV overlaps is read first)
     "backend/app/services/sv_gene_ranking.py": 97.0,
+    # (100.0 measured locally: which SVs count as a second hit to a small variant, and the phase and
+    # badge drawn from them)
+    "backend/app/services/sv_second_hit_partners.py": 97.0,
+    "backend/app/services/sv_second_hit_phase.py": 97.0,
     # (100.0 measured locally: the ISCN code an SV's card names it by, its copies read from the calls)
     "backend/app/services/sv_iscn.py": 97.0,
     # (100.0 measured locally: the known CNV regions an SV's loss or gain matches, and how much of each it covers)

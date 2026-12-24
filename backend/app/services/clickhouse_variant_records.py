@@ -223,9 +223,9 @@ class StructuralVariantCall:
 
 
 @dataclass(frozen=True, slots=True)
-class ParentSvCall:
-    """A parent's own call of a child's SV, which their caller placed a little apart and so under an ID
-    of its own (``sv_parent_evidence``)."""
+class RelativeSvCall:
+    """A relative's own call of the SV, which their caller placed a little apart and so under an ID of
+    its own (``sv_parent_evidence``)."""
 
     sample: str
     variant_id: str
@@ -262,10 +262,10 @@ class StructuralVariantRecord:
     gene_symbols: list[str]
     annotations: list[dict[str, Any]]
     calls: list[StructuralVariantCall]
-    # What the parents of a child who carries the SV show of it beside ``calls``, read by the readers
-    # that show or judge its inheritance: their calls of it under another ID, and their depth over
-    # it by sample.
-    parent_calls: tuple[ParentSvCall, ...] = ()
+    # What the family shows of the SV beside ``calls``: the relatives' calls of it under another ID,
+    # which the readers that show or judge its inheritance read of the parents and the SV→gene index of
+    # everyone (``sv_parent_evidence``), and the parents' depth over it by sample.
+    relative_calls: tuple[RelativeSvCall, ...] = ()
     parent_depths: Mapping[str, ParentSvDepth] = field(default_factory=dict)
 
 
