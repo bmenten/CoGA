@@ -33,9 +33,9 @@ from .review_pg_utils import _json_payload, _normalize_tags, _read_stored_classi
 # the consequence term(s) the criteria for a null, missense, synonymous or length-changing
 # variant read (PVS1, PM4, PP2, BP7, and the criteria a consequence rules out), the HGVS c.
 # description whose intronic position BP7 reads (at or beyond +7 / -21 of the splice sites), the
-# impact beside them, and LOFTEE's loss-of-function call the PVS1 strength reads (HC: very strong),
-# with LOFTEE's flags and VEP's NMD prediction, either of which makes PVS1 Consider (the
-# owner's choice of 2026-11-06). Frozen like the frequencies, also without a value, so one
+# impact beside them, and LOFTEE's loss-of-function call the PVS1 strength reads (HC: very strong;
+# LC: Consider), with LOFTEE's flags and VEP's NMD prediction, either of which makes PVS1 Consider
+# (the owner's choices of 2026-11-06 and 2026-12-24). Frozen like the frequencies, also without a value, so one
 # that changes or appears later reads as a change.
 EVIDENCE_CONSEQUENCE_FIELDS: tuple[str, ...] = ("effect", "hgvsc", "impact", "lof", "lof_flags", "nmd")
 # For a multi-allelic record (ALT ``G,T``) only: the ALT the consequence, frequencies and

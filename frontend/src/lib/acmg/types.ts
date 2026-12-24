@@ -4,6 +4,8 @@
 // criterion contributes points by its applied strength (pathogenic positive,
 // benign negative), and the signed sum maps onto the five ACMG classes.
 
+import type { GeneDosageSensitivityOut } from '../apiSchema.generated';
+
 export type AcmgDirection = 'pathogenic' | 'benign';
 
 // Applied evidence strength. `stand_alone` is reserved for BA1 (gnomAD AF ≥ 5%),
@@ -123,10 +125,11 @@ export interface AcmgClassification {
   vusTier: AcmgVusTier | null;
 }
 
-// Minimal slice of the gene profile the evaluator needs (mirrors fields from
-// GET /genes/profile `extra`). Kept local so the engine has no UI coupling.
+// Minimal slice of the gene profile (GET /genes/profile) the evaluator needs. Kept local so the
+// engine has no UI coupling.
 export interface AcmgGeneContext {
-  clingenDosageHaploinsufficiency?: string | null;
+  // ClinGen's haploinsufficiency curation of the gene: its score and its words.
+  dosage?: Pick<GeneDosageSensitivityOut, 'haploinsufficiency_score' | 'haploinsufficiency'> | null;
   // GenCC modes of inheritance for the gene, e.g. ["Autosomal recessive"].
   modesOfInheritance?: string[];
   // HPO ids associated with the gene (gene → phenotype).
