@@ -32,6 +32,7 @@ from .family_lock_order import share_family_row
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .family_package_records import analysis_label
 from .report_signout_service import read_signable_report
+from .signout_audit_event import on_the_trail
 from .signout_gate_messages import build_signout_gate_context
 from .signout_gates import QC_GATE, UNREVIEWED_GATE
 from .signout_indications import complete_pgt_analysis
@@ -189,7 +190,12 @@ async def submit_for_signout(
         analysis=preview.analysis_type,
         at=at,
         done=f"submitted for sign-out, to acknowledge: {', '.join(concern.gate for concern in concerns) or 'nothing'}",
-        after={"concerns": [concern.model_dump(mode="json") for concern in concerns]},
+        after={
+            "concerns": [
+                {**stored, "findings": [on_the_trail(finding) for finding in stored["findings"]]}
+                for stored in (concern.model_dump(mode="json") for concern in concerns)
+            ]
+        },
         told=reviewer,
         notify=notify,
     )
