@@ -282,7 +282,8 @@ changes them.
   failed amplification). Where CoGA made no call you may conclude one, but none that contradicts the line beside the
   badge (*Not affected, carrier status unknown* or *Carrier or affected*). An embryo in which CoGA sees a disease
   haplotype while the other parent's side is open has no such line, but it is a carrier or affected: the list offers
-  neither *Unaffected* nor *Not affected, carrier status unknown*. For a dominant disorder, and for a son in an
+  neither *Unaffected* nor *Not affected, carrier status unknown*, unless the family's members contradict each other
+  or that side's markers do not bear the haplotype out. For a dominant disorder, and for a son in an
   X-linked recessive one, the list names no carrier: with the disease haplotype such an embryo is at risk.
 - **The chromosomes**: *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of mosaicism, low range*
   (below 50% of the cells) or *high range* (from 50%), or *Not part of this request*. *No abnormality seen* means that
