@@ -2185,8 +2185,9 @@ its inheritance model asks, which the haplotype analysis reads to find the risk 
   haplotype it has as the disease haplotype. Validation says so (`pgt_index_tested_relative`). Nor is an affected
   parent recorded as not a carrier (`pgt_affected_parent_status_conflict`).
 - Validation reads the package alone. A family that holds another analysis keeps each status it knows and the
-  package leaves out, and for a manifest's only indication the import derives over those too: where that changes
-  what validation announced, the import's result says so.
+  package leaves out, and for a manifest's only indication the import derives over those too: its result tells
+  the statuses it derived, in place of those validation announced. The next package is compared with the family's
+  indications in the same way.
 - Without an inheritance model the indication derives no status, and validation says the model is
   missing.
 - `clear_donor` gives no member a status: a donor is no member. Validation refuses it under a model other
