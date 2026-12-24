@@ -10,7 +10,7 @@ that differs is an event of the family's clinical audit trail, with its rows as 
 they are.
 
 Compared per callset or caller: each member's genotype (its alleles, not their phase or order,
-which another run of the caller can turn round) and copy number, the filter, a small variant's
+which another run of the caller can turn round), copy number and FILTER, a small variant's
 gene and most severe impact, and an SV's genes and length (an insertion's ID holds its place, not
 its length). Mutect2 writes 0/1 whatever the share of alt reads (a monogenic NIPT's plasma), and the
 genotype of a chrM call says nothing of its heteroplasmy level: such a call is compared by the
@@ -78,6 +78,7 @@ from .small_variant_review_repository import _review_document_has_any_content
 from .structural_variant_review_pg import _review_has_content
 from .sv_cohort_recurrence import other_sv_length, same_structural_variants_now
 from .variant_query_common import vaf_genotype
+from .vcf_call_metrics import failed_call_filters
 
 logger = logging.getLogger(__name__)
 
@@ -103,8 +104,8 @@ class _Kind:
     # The tables its rows are in, and the FROM clause that reads them, in that order.
     tables: tuple[str, ...]
     rows_from: str
-    # A row's calls' reads (``_CallReads``; none for an SV), copy numbers, filters, genes, impact and
-    # length, in that order.
+    # A row's calls' reads (``_CallReads``; none for an SV), copy numbers and filters, then its site's
+    # filters (none for an SV, whose calls each keep theirs), genes, impact and length, in that order.
     row_columns: str
 
 
@@ -122,7 +123,7 @@ _SMALL_VARIANTS = _Kind(
     row_columns=(
         # Without allele fractions a call's allele balance is one, as the pages read it.
         "arrayZip(calls.gq, calls.dp, arrayMap((af, ab) -> if(empty(af) AND ab IS NOT NULL, [ab], af), "
-        "calls.af, calls.ab), calls.ad, calls.metrics), [], filters, "
+        "calls.af, calls.ab), calls.ad, calls.metrics), [], calls.filters, filters, "
         "if(primary_gene = '', [], [toString(primary_gene)]), "
         "arrayFirst(level -> has(arrayMap(t -> toString(t.impact), transcripts), level), "
         "['high', 'moderate', 'low', 'modifier']), NULL"
@@ -139,7 +140,7 @@ _STRUCTURAL_VARIANTS = _Kind(
         "{0} LEFT JOIN (SELECT key, abs(svLen) AS length FROM {1} WHERE family_guid = %(family_guid)s) AS details "
         "USING (key)"
     ),
-    row_columns="[], calls.cn, arrayMap(f -> ifNull(f, ''), calls.filter), gene_symbols, '', length",
+    row_columns="[], calls.cn, arrayMap(f -> [ifNull(f, '')], calls.filter), [], gene_symbols, '', length",
 )
 _KINDS = (_SMALL_VARIANTS, _STRUCTURAL_VARIANTS)
 
@@ -259,7 +260,8 @@ def _row_state(
     genotypes: Sequence[str],
     reads: Sequence[_CallReads],
     copy_numbers: Sequence[int | None],
-    filters: Iterable[str],
+    filters: Sequence[Sequence[str]],
+    site_filters: Sequence[str],
     genes: Iterable[str],
     impact: str,
     length: int | None,
@@ -272,7 +274,9 @@ def _row_state(
         "copy_numbers": {
             sample: number for sample, number in zip(samples, copy_numbers) if number is not None
         },
-        "filters": sorted({name for name in filters if name not in ("", ".", "PASS")}),
+        "failed_filters": {
+            sample: sorted(failed_call_filters(own, site_filters)) for sample, own in zip(samples, filters)
+        },
         "genes": sorted(set(genes)),
         "impact": impact or None,
         "length": length,
@@ -325,6 +329,11 @@ def _genotype_words(state: Mapping[str, Any]) -> str:
     return ", ".join(f"{sample} {genotype}" for sample, genotype in sorted(state["genotypes"].items()))
 
 
+def _filter_words(failed: Sequence[str] | None) -> str:
+    """The filters a member's call failed; None for a member without a call."""
+    return "no call" if failed is None else ", ".join(failed) or "PASS"
+
+
 def _named(genes: Iterable[str]) -> str:
     named = sorted(genes)
     more = len(named) - _NAMED_GENES
@@ -341,8 +350,13 @@ def _row_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[st
             for sample in sorted({*was, *now})
             if was.get(sample) != now.get(sample)
         )
-    if before["filters"] != after["filters"]:
-        changes.append("filter " + " → ".join(", ".join(row["filters"]) or "PASS" for row in (before, after)))
+    # The members whose calls' filters changed alike, as all of a family VCF's do, are named together.
+    refiltered: dict[str, list[str]] = defaultdict(list)
+    for sample, now in sorted(after["failed_filters"].items()):
+        was = before["failed_filters"].get(sample)
+        if now != (was or []):
+            refiltered[f"{_filter_words(was)} → {_filter_words(now)}"].append(sample)
+    changes.extend(f"{', '.join(samples)} filter {change}" for change, samples in refiltered.items())
     gained, lost = set(after["genes"]) - set(before["genes"]), set(before["genes"]) - set(after["genes"])
     if gained:
         changes.append(f"now in {_named(gained)}")

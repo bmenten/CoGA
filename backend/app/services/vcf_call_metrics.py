@@ -107,6 +107,8 @@ def single_sample_call_filters(filter_field: str) -> list[str]:
 
 
 def failed_call_filters(own: Sequence[str], site: Sequence[str]) -> list[str]:
-    """The filters a call failed: those of its ``own`` FILTER, or its ``site``'s where the call
-    keeps none (a multi-sample VCF's)."""
-    return [name for name in own or site if name not in PASSING_FILTER_VALUES]
+    """The filters a call failed, each once: those of its ``own`` FILTER, or its ``site``'s where
+    the call keeps none (a multi-sample VCF's). A site keeps a record's FILTER whole
+    (``QD2;FS60``), a call its values."""
+    names = (name for value in own or site for name in record_filter_values(value))
+    return list(dict.fromkeys(name for name in names if name not in PASSING_FILTER_VALUES))

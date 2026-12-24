@@ -197,8 +197,10 @@ import changed the data of 2 reviewed variants*. Each line says what differs, pe
   does not give its heteroplasmy: for them the line gives the share of alt reads instead, as under
   20 % (for mtDNA under 2 %, or 2 to 20 %), 20 to 80 %, 80 % or more, or *too few reads* (under 10);
 - that a callset or caller now calls the variant, or no longer does;
-- the filter; for a small variant the gene it is listed under and its most severe impact; for a
-  structural variant its genes, and its length when that is clearly another one;
+- the caller's filter, with the members whose call it concerns (*clair3: MOTHER, PROBAND filter PASS →
+  LowQual*);
+- for a small variant the gene it is listed under and its most severe impact; for a structural
+  variant its genes, and its length when that is clearly another one;
 - that the variant is *not in the data now*. For a structural variant the line also names the call
   that was the same one after that import, when a new run placed its breakpoints a little differently:
   its review does not move to that call, so review the new call.

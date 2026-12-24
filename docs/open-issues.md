@@ -65,13 +65,13 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
 | CLIN-93 | P3 | Decide whether a gnomAD field that lists several values may count as absent from gnomAD for PM2 | owner | |
 | CLIN-100 | P3 | Decide whether a combined VCF's FILTER counts in the monogenic NIPT's technical score, as a plasma file's own does | owner, developer | |
+| CLIN-101 | P3 | Keep a family mtDNA VCF's FILTER with its members' calls when a later import replaces one member's | developer | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
 | TRACE-21 | P3 | Decide whether a family that loses a project link gets a clinical audit event | owner | |
 | TRACE-22 | P3 | Decide what deleting a status or a user's account does to the families that name it: the field is emptied with no clinical audit event | owner | |
 | TRACE-23 | P3 | Decide whether sign-out still asks about a changed package folder once its new delivery was refused | owner | |
-| TRACE-24 | P3 | Compare each member's own FILTER when an import's changes to reviewed variants are named | developer | |
 | OPS-12 | P3 | Finish what Dependabot cannot update: the workflow pins, a Terraform lock file, the Cloud Build builder | owner | |
 | OPS-26 | P3 | At the first apply, check the ClickHouse VM's certificate refresh runs (`/etc` may be no-exec) | ops | |
 
@@ -438,14 +438,14 @@ The CNV classification suggests 2A, the points of Pathogenic, from 90 % of a reg
 - The technical score of a possible de novo variant gives +1 for *caller FILTER PASS* and −1 without it. It reads the plasma call's own FILTER, which only a VCF of the plasma alone gives (`build_nipt_observations`, `cf_filters`). In one combined VCF of the father and the plasma the FILTER is the record's, and every plasma call counts as passed: a record the caller filtered scores 2 points higher than from two files, without the reason *caller FILTER not PASS*, and the *Variant summary* tab counts it as PASS. No variant is hidden.
 - The owner decides whether the record's FILTER counts for the plasma call: it changes that score (Major).
 
+### CLIN-101 · A family mtDNA VCF, then one member's own
+
+- A family's chrM VCF can be uploaded whole (`source_format` `mito`): its calls keep no FILTER, and the site's is theirs. A package import with overwrite that brings the chrM file of one member then joins that file's FILTER into the site's (`small_variant_entry_rewrite.py`), and the other members' calls are read by both: *Pass variants only* can hold their variant back, and the changes to reviewed variants name them with the member whose filter changed.
+- When a stored row is merged with an uploaded one, give each kept call without a FILTER the stored row's, as it was before the two were joined.
+
 ### TRACE-23 · Sign-out after a refused delivery
 
 - A changed package folder is no longer shown on the family once a superuser refuses its new delivery with a reason, but sign-out compares the folder itself with the import and still asks for a reason. `docs/clinical-traceability.md` and REQ-TRACE-018 name the refusal among what ends the change. The owner decides which holds.
-
-### TRACE-24 · A reviewed variant whose FILTER an import changed
-
-- The changes to reviewed variants that a package import names (REQ-TRACE-030) compare the row's FILTER. In a callset read one sample at a time (a monogenic NIPT's pair, the chrM files, one VCF per sample) that row joins every sample's values: a call that now passes, or now fails, is not named where another sample's call failed the same filter before and after.
-- Compare the FILTER per member, as genotypes and copy numbers are, and name the member.
 
 ### CLIN-73 · Multi-allelic records
 
