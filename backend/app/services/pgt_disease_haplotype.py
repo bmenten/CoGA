@@ -23,6 +23,8 @@ The rules (the in-app reference ``/docs/reference/haplotype-segregation``):
   male or a father recorded as a carrier not on the father's side, nor on the mother's where she
   is recorded as not a carrier. None where an affected male has a homolog of each side (a PAR),
   or an affected relative no recorded sex: no one X tells it;
+* a relative whose markers at the ROI do not bear out its block is not used, and never adds a disease
+  haplotype or a clear side by that (``infer_from_checked``; the owner's decision of 2026-12-23);
 * a side may be undecided (``DiseaseModel.undecided_sides``): the recorded statuses do not say
   that a homolog there other than its disease haplotype is free of the disease, so no member is
   called clear on it;
@@ -77,16 +79,19 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable, Literal, Mapping, Sequence
+from itertools import product
+from typing import Any, Collection, Iterable, Iterator, Literal, Mapping, Sequence
 
 from ..schemas.families import ClearDonor
 from ..schemas.pgt import PgtDiseaseHaplotypeKind
 from .haplotype_pedigree import MemberPlace
 from .pgt_haplotype_blocks import (
     SIDES,
+    Lane,
     Member,
     Origin,
     Region,
+    Segment,
     SegmentMap,
     Signature,
     blocks_in_region,
@@ -109,6 +114,7 @@ from .pgt_haplotype_blocks import (
 Mode = Literal["dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"]
 
 DOMINANT_MODES: tuple[Mode, ...] = ("dominant", "x_linked_dominant")
+_LANES: tuple[Lane, Lane] = ("hap1", "hap2")
 _DONOR_SIDES: Mapping[ClearDonor, Origin] = {"egg": "maternal", "sperm": "paternal"}
 _RECESSIVE_KINDS: Mapping[Mode, Mapping[Origin, PgtDiseaseHaplotypeKind]] = {
     "recessive": {"paternal": "recessive-paternal", "maternal": "recessive-maternal"},
@@ -770,36 +776,121 @@ def infer_disease_haplotypes(
     return DiseaseModel(mode, tuple(signatures), bool(signatures), undecided, donor_side)
 
 
+def infer_from_checked(
+    *,
+    samples: Sequence[Mapping[str, Any]],
+    members: Sequence[Member],
+    inheritance_model: Any,
+    region: Region,
+    failing: Collection[tuple[str, Origin]],
+) -> tuple[DiseaseModel, list[Mapping[str, Any]], set[tuple[str, Origin]]]:
+    """The disease haplotype(s) as the members whose blocks can be relied on tell them
+    (:func:`infer_disease_haplotypes`), the ``samples`` read for it, and the members it rests on, each with a side
+    (:func:`sides_read`). Those of them in ``failing``, whose markers do not bear out their block
+    (``pgt_relative_markers``), are not used: none of their blocks is read.
+
+    What they were read as may be wrong either way, so a failure only takes away: a disease haplotype stands where
+    the others tell the same one without them, and a side is undecided where it is with them or without them.
+    X-linked recessive it is too where they do not tell which X a member with the disease has, or whose X is whose,
+    unless a relative who is not a carrier has the mother's other X."""
+
+    def infer(read: Iterable[Mapping[str, Any]]) -> DiseaseModel:
+        return infer_disease_haplotypes(
+            samples=read, members=members, inheritance_model=inheritance_model, region=region
+        )
+
+    read = list(samples)
+    rests_on: set[tuple[str, Origin]] = set()
+    with_all = model = infer(read)
+    while more := {
+        (sample, side) for sample, sides in sides_read(model, members, segment_map(read), region).items() for side in sides
+    } - rests_on:
+        rests_on |= more
+        if not more.intersection(failing):
+            continue
+        unused = rests_on.intersection(failing)
+        left_out = {sample for sample, _ in unused}
+        read = [sample for sample in samples if str(sample["sample"]) not in left_out]
+        without = infer(read)
+        signatures = tuple(one for one in without.signatures if one in with_all.signatures)
+        in_doubt = {side for _, side in unused if model.mode == "x_linked_recessive"}
+        hers = _on_her_side(signatures)
+        if hers and _non_carriers_with_her_other_x(hers, members, segment_map(read), region):
+            in_doubt.discard("maternal")
+        model = DiseaseModel(
+            model.mode,
+            signatures,
+            bool(signatures),
+            tuple(
+                side
+                for side in SIDES
+                if side in in_doubt or side in with_all.undecided_sides or side in without.undecided_sides
+            ),
+            model.clear_donor_side,
+        )
+    return model, read, rests_on
+
+
+def _on_her_side(signatures: Iterable[DiseaseSignature]) -> Signature | None:
+    """X-linked recessive: the disease haplotype among the X's of the embryos' mother."""
+    return next((one.signature for one in signatures if one.origin == "maternal"), None)
+
+
+def _renamed(member: Member, segment: Segment, otherwise: Mapping[str, str | None], region: Region) -> Segment:
+    """The block with each X of the embryos' mother's in it named as ``otherwise`` says: None, as neither of hers."""
+    lanes: dict[str, str] = {}
+    for lane in _LANES:
+        homolog = lane_signature(member, segment, lane, region.chr)
+        if homolog and homolog.origin == "maternal" and homolog.value in otherwise:
+            other = otherwise[homolog.value]
+            lanes |= {f"{lane}_lineage": "untransmitted"} if other is None else {lane: other}
+    return {**segment, **lanes}
+
+
+def _read_otherwise(
+    people: Sequence[Member], members: Sequence[Member], segments: SegmentMap, region: Region
+) -> Iterator[SegmentMap]:
+    """The blocks as they would be if those of ``people`` named the X's of the embryos' mother's otherwise: one as
+    the other, or as neither of hers."""
+    samples = {str(one["sample_id"]): one for person in people for one in _samples_of(person, members)}
+    shown = sorted({x.value for one in samples.values() for x in carried_signatures(one, segments, region, "maternal")})
+    for named in product(("0", "1", None), repeat=len(shown)):
+        otherwise = dict(zip(shown, named))
+        yield {
+            sample: [_renamed(samples[sample], segment, otherwise, region) for segment in held]
+            if sample in samples
+            else held
+            for sample, held in segments.items()
+        }
+
+
 def _clearing_an_x(
     model: DiseaseModel, members: Sequence[Member], segments: SegmentMap, region: Region
 ) -> list[Member]:
-    """X-linked recessive: the members but for whose X from the embryos' mother a side would be undecided.
-    Where her other X than the disease haplotype is in doubt, those recorded as not a carrier who have it.
-    And the children of hers with the disease who show the disease haplotype and, if they showed the other X,
-    would leave that one in doubt, or the X of a father without a recorded status, on which they may then
-    have it. Of her other relatives none: they have no phasing QC to check."""
-    homolog = next((one.signature for one in model.signatures if one.origin == "maternal"), None)
+    """X-linked recessive: the members but for whose X from the embryos' mother a side would be undecided. Where her
+    other X than the disease haplotype is in doubt, those recorded as not a carrier who have it. And whoever would
+    leave a side open that is told, if the blocks named another X there (:func:`_read_otherwise`): a member with the
+    disease who shows the disease haplotype, and so has it not on her other X, or on the father's; and her own
+    parents, who tell which X she has from whom and are taken together, as either tells it."""
+    homolog = _on_her_side(model.signatures)
     if model.mode != "x_linked_recessive" or homolog is None:
         return []
-    in_doubt = _her_other_x_in_doubt(homolog, members, segments, region)
-    hers_told = in_doubt or _recorded_clear(members, model.mode, "maternal")
-    his_told = (
-        "paternal" in model.undecided_sides
-        or any(one.origin == "paternal" for one in model.signatures)
-        or _recorded_clear(members, model.mode, "paternal")
-    )
-    children = [
+
+    def undecided(read: SegmentMap) -> set[Origin]:
+        return set(_recessive(model.mode, members, read, region)[1])
+
+    told = undecided(segments)
+    others = [member for member in members if member["parent_side"] is None and member_role(member) != "embryo"]
+    hers = _parents_of(_embryos_parent(members, "maternal"), others)
+    clearing = [
         member
-        for member in members
-        if _has_the_disease(member)
-        and _may_be_her_child(member, members)
-        and _shown_by_person(member, members, segments, region, "maternal") == {homolog}
-        and (
-            (not hers_told and _may_be_ill_on_her_other_x(member, members, segments, region, shown=True))
-            or (not his_told and _may_have_his_x(member, members, segments, region, her_other_x=True))
-        )
+        for people in ([hers] + [[member] for member in others if member not in hers])
+        if any(not undecided(read) <= told for read in _read_otherwise(people, members, segments, region))
+        for member in people
     ]
-    return children + (_non_carriers_with_her_other_x(homolog, members, segments, region) if in_doubt else [])
+    if _her_other_x_in_doubt(homolog, members, segments, region):
+        clearing += _non_carriers_with_her_other_x(homolog, members, segments, region)
+    return [member for member in clearing if carried_signatures(member, segments, region, "maternal")]
 
 
 def sides_read(

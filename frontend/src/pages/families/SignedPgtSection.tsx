@@ -3,6 +3,7 @@ import {
   diseaseHaplotypeWithheldWarning,
   indicationNotCalledReason,
   qcNotCountedReason,
+  unusedRelativesNote,
 } from '../../lib/embryoSegregation';
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import RecordSectionBlock from './SignedRecordSectionBlock';
@@ -37,6 +38,7 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
   const roi = indication.region_of_interest;
   const notCalled = indicationNotCalledReason(indication);
   const disease = describeDiseaseHaplotypes(indication);
+  const unusedRelatives = unusedRelativesNote(analysis, indication);
   const phaseCorrections = describeSignedPhaseCorrections(indication);
   const members = describePgtMembers(indication.members);
   return (
@@ -62,6 +64,11 @@ const IndicationResults: React.FC<{ indication: PgtIndicationOut; analysis: PgtA
           The indication had {notCalled} when version {version} was signed, so no embryo was called at it.
         </p>
       )}
+      {unusedRelatives ? (
+        <p className="report-paragraph" role="note">
+          ⚠ {unusedRelatives}
+        </p>
+      ) : null}
       {phaseCorrections ? (
         <p className="report-paragraph" role="note">
           {phaseCorrections}

@@ -4513,6 +4513,7 @@ export interface PgtIndicationOut {
   disease_haplotype_resolved: boolean;
   disease_haplotypes: PgtDiseaseHaplotypeOut[];
   gated_members: PgtGatedMemberOut[];
+  unused_relatives: PgtUnusedRelativeOut[];
   phase_corrections: PgtPhaseCorrectionOut[];
   embryos: PgtEmbryoOut[];
   blocks_read: number;
@@ -4651,6 +4652,20 @@ export interface PgtSegmentCallerOut {
 export interface PgtSexDependentCallOut {
   if_male: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative";
   if_female: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative";
+}
+
+/**
+ * A child of the couple or another relative the calls would rest on (one the disease haplotype would be read
+ * from, or whose X would tell that another one is clear) who is not used: its markers do not bear out its
+ * haplotype block at the ROI (``pgt_relative_markers``).
+ */
+export interface PgtUnusedRelativeOut {
+  sample: string;
+  side: "paternal" | "maternal";
+  reason: "block_changes" | "too_few_markers" | "markers_off_block";
+  flank: "left" | "right" | null;
+  markers: number | null;
+  discordance: number | null;
 }
 
 /** The span whose haplotype blocks were read: the ROI and 1 Mb on each side. */

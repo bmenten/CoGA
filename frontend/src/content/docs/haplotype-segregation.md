@@ -300,8 +300,9 @@ A disease haplotype is found on a side only where this leads to exactly one, or 
 two. With none on any side the model is **uninformative**: no risk lane is drawn and every embryo reads
 *Uninformative*. With one on one side, some embryos may still (see [A side the statuses leave
 open](#a-side-the-statuses-leave-open)). The model is uninformative too where a child the haplotype is
-read from fails one of the embryos' marker checks at the ROI: its block there may name the wrong homolog
-(see [Markers of a member the disease haplotype is read
+read from fails one of the embryos' marker checks at the ROI: its block there may name the wrong homolog. So
+it is where that child or another relative is not used, as its markers do not bear out its block, and nobody
+else tells the disease haplotype (see [Markers of a member the disease haplotype is read
 from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
 The last row of the **Embryo results** table names the disease haplotype of each indication (P1, P2, M1
@@ -811,9 +812,27 @@ one homolog the affected members share, so a wrong block on either side can hide
 Where a child fails any of them, no disease haplotype is resolved and no embryo is called at that indication:
 every embryo reads *Uninformative* with **⚠ reference markers**, the page says which member and why above the
 table, and the haplotype tracks draw no risk lane there. A parent's own blocks follow its phase and are not
-checked this way. Another relative, such as an affected grandparent, has no phasing QC and is not checked
-either. Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC at the ROI
-and the checks it failed.
+checked this way. Read that member's phased markers at the ROI. **Sign out report** freezes the member, its QC
+at the ROI and the checks it failed.
+
+Such a child and every other relative the haplotype is read from, such as an affected grandparent, aunt or uncle,
+or one recorded as not a carrier, must also bear out their own block (the owner's decision of 2026-12-23). A child
+is read by its markers in the ROI marker review. Any other relative is read against the embryos' parent on its
+side: where that parent is heterozygous, a homozygous relative shows which of the parent's homologs they share, and
+one who is hardly ever homozygous has both. CoGA does not use the child or relative where
+
+- its block changes, or is grey, in the ROI or within 250 kb of it (but not where the phased file merely starts or
+  ends there);
+- a flank of the ROI has fewer than 6 markers for the haplotype it has at the ROI, as when the parent on that side
+  is not in the phased file, or the ROI lies near a chromosome's end;
+- more than 10% of a flank's markers (those within 250 kb of the ROI, or the nearest 20) are off its block.
+
+A note above the table names the relative and the reason, and **Sign out report** freezes both. The disease
+haplotype is then the one the other members tell without that relative. Where they tell none, every embryo reads
+*Uninformative* with **⚠ reference markers**. Under X-linked recessive inheritance the mother's other X then stays
+open, as a relative with the disease may have it there, unless one who is not a carrier has that X: an embryo with
+it reads *Uninformative*, though the others tell the disease haplotype. The mother's own parents are checked too
+where they tell which of her X's came from her father. These limits are provisional, like the embryos'.
 
 ---
 

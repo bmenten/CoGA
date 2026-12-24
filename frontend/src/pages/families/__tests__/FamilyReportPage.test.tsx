@@ -3091,6 +3091,19 @@ describe('FamilyReportPage', () => {
       expect(pgt).not.toHaveTextContent('No disease haplotype could be resolved');
     });
 
+    it('names a relative the signed calls did not rest on, and why', async () => {
+      const relative = { sample: 'AUNT', side: 'maternal' as const, reason: 'block_changes' as const, flank: null, markers: null, discordance: null };
+      const indications = [{ ...SIGNED_PGT_INDICATION, unused_relatives: [relative] }];
+      mockSignedCase({
+        snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: PGT_SAMPLE_QC, pgt_analysis: { ...SIGNED_PGT_ANALYSIS, indications } },
+      });
+      renderPage();
+
+      expect(await pgtSection()).toHaveTextContent(
+        "⚠ Not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
+      );
+    });
+
     // The owner's decision of 2026-10-20: an embryo call whose phasing QC at the ROI does not meet
     // its thresholds carries a warning; the record freezes the verdict and the thresholds in force.
     it("shows each embryo's QC verdict and the thresholds the record froze, and prints them", async () => {

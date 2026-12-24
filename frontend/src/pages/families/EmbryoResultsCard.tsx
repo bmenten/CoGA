@@ -18,6 +18,7 @@ import {
   qcVerdictWarning,
   segregationStateLabel,
   sexUnknownWarning,
+  unusedRelativesNote,
   type EmbryoClassification,
 } from '../../lib/embryoSegregation';
 import { usePgtAnalysis } from '../../lib/usePgtAnalysis';
@@ -68,8 +69,8 @@ const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification }> = ({ embr
           ⚠ no markers
         </InfoTip>
       )}
-      {/* A member the disease haplotype is read from fails a QC gate at the ROI: none is
-          resolved, so no embryo is called at this indication. */}
+      {/* The markers of a member the disease haplotype is read from do not bear out its block at the
+          ROI: none is resolved, so no embryo is called at this indication. */}
       {embryoClass.diseaseHaplotypeWithheld && (
         <InfoTip className="segregation-warning" label={embryoClass.diseaseHaplotypeWithheld}>
           ⚠ reference markers
@@ -213,13 +214,15 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
           ⚠ {RELATIVES_UNREAD_WARNING}
         </p>
       ) : null}
-      {/* A member an indication's disease haplotype is read from fails a QC gate at its ROI: no
-          embryo is called there. */}
+      {/* The markers of a member an indication's disease haplotype is read from do not bear out its
+          block at the ROI: no embryo is called there, or the calls rest on the other members. */}
       {indications.map((indication) => {
-        const withheld = analysis && diseaseHaplotypeWithheldWarning(analysis, indication);
-        return withheld ? (
+        const warning =
+          analysis &&
+          (diseaseHaplotypeWithheldWarning(analysis, indication) ?? unusedRelativesNote(analysis, indication));
+        return warning ? (
           <p className="status-note status-note--warning" role="note" key={indication.position}>
-            ⚠ {indication.label}: {withheld}
+            ⚠ {indication.label}: {warning}
           </p>
         ) : null;
       })}

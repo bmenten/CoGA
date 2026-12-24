@@ -26,6 +26,7 @@ PgtDiseaseHaplotypeKind = Literal["dominant", "recessive-paternal", "recessive-m
 PgtQcMeasure = Literal["informative_sites", "mendel_rate", "paternal_markers", "maternal_markers"]
 # The side of the ROI a marker count was read on: left, below its start; right, above its end.
 PgtQcFlank = Literal["left", "right"]
+PgtUnusedRelativeReason = Literal["block_changes", "too_few_markers", "markers_off_block"]
 
 
 class PgtRegionOfInterestOut(BaseModel):
@@ -232,6 +233,25 @@ class PgtGatedMemberOut(BaseModel):
     sides_without_markers: List[PgtParentSide] = Field(default_factory=list)
 
 
+class PgtUnusedRelativeOut(BaseModel):
+    """A child of the couple or another relative the calls would rest on (one the disease haplotype would be read
+    from, or whose X would tell that another one is clear) who is not used: its markers do not bear out its
+    haplotype block at the ROI (``pgt_relative_markers``)."""
+
+    sample: str
+    # The side of the embryos' parent whose homologs its block names.
+    side: PgtParentSide
+    # block_changes: the homologs its block names are not the same all along the ROI and
+    # ``rules.recombination_flank`` on each side. too_few_markers: under
+    # ``rules.qc_thresholds.min_markers_per_flank`` on a flank. markers_off_block: more than
+    # ``max_marker_discordance`` of a flank's name another homolog, or both where the block names one.
+    reason: PgtUnusedRelativeReason
+    # Of the last two: the flank, its markers as counted for the check, and the share of them off the block.
+    flank: Optional[PgtQcFlank] = None
+    markers: Optional[int] = None
+    discordance: Optional[float] = None
+
+
 class PgtHaplotypeSourceOut(BaseModel):
     """A member's stored haplotype blocks: the file they were built from and when."""
 
@@ -307,6 +327,9 @@ class PgtIndicationOut(BaseModel):
     # one or the father's, whose markers at the ROI fail a QC gate: with any, none is resolved
     # (``disease_haplotype_resolved`` false, ``disease_haplotypes`` empty) and no embryo is called.
     gated_members: List[PgtGatedMemberOut] = Field(default_factory=list)
+    # The couple's children and the other relatives not used for the disease haplotype, and why, but for a child in
+    # ``gated_members``. It is resolved only as the other members tell it without them.
+    unused_relatives: List[PgtUnusedRelativeOut] = Field(default_factory=list)
     phase_corrections: List[PgtPhaseCorrectionOut] = Field(default_factory=list)
     embryos: List[PgtEmbryoOut] = Field(default_factory=list)
     # The blocks read over the window, every member's, and a SHA-256 digest of them as read

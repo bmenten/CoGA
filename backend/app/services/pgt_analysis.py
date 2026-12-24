@@ -14,8 +14,12 @@ uncalled: a side's markers there mix both of a parent's homologs (it may carry b
 trisomy, which its blocks cannot show), those near the ROI name another homolog than its block, or
 the side has no marker at all. It adds a digest of the blocks read. The members the disease
 haplotype is read from, and under an X-linked recessive model those whose X shows that the mother's
-other one, or the father's, is clear, are held to the same gates at the ROI: where one fails, no disease haplotype is
-resolved, and no embryo is called (``gated_members``). The gates hold the embryos' calls: a family
+other one, or the father's, is clear, are checked at the ROI too. A child of the couple is held to the
+embryos' gates: where one fails, no disease haplotype is resolved, and no embryo is called
+(``gated_members``). It and every other relative are read by their own markers besides
+(``pgt_relative_markers``): one whose markers do not bear out its block is not used, and the disease
+haplotype is resolved only as the others tell it (``unused_relatives``). These checks hold the embryos'
+calls: a family
 without an embryo has none to hold, and its markers are not read. Each other member is read against
 the disease haplotype too (``PgtMemberOut.risk_state``). It then reads each embryo's calls
 at the indications together, the worst winning (``combined_call``), and names the haplotype files
@@ -33,7 +37,7 @@ Deterministic: every list is sorted, and nothing reads the clock.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Mapping, Sequence
+from typing import Any, Collection, Mapping, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,6 +57,7 @@ from ..schemas import (
     PgtRulesOut,
     PgtSexDependentCallOut,
     PgtWindowOut,
+    PhasedMarkerResponse,
 )
 from ..schemas.pgt import (
     PgtCombinedCallOut,
@@ -74,10 +79,9 @@ from .hash_chain import canonical_hash, canonical_json
 from .pgt_copy_number import embryo_copy_number
 from .pgt_disease_haplotype import (
     DiseaseModel,
-    infer_disease_haplotypes,
+    infer_from_checked,
     normalize_inheritance,
     rule_members,
-    sides_read,
 )
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
@@ -89,7 +93,7 @@ from .pgt_embryo_calls import (
     is_embryo,
     phase_corrections_near,
 )
-from .pgt_haplotype_blocks import Region, SegmentMap, homologs_in_region, segment_map
+from .pgt_haplotype_blocks import SIDES, Origin, Region, SegmentMap, homologs_in_region, segment_map
 from .pgt_embryo_qc import (
     QC_THRESHOLDS,
     block_discordance,
@@ -97,6 +101,7 @@ from .pgt_embryo_qc import (
     marker_discordance,
     qc_gates,
 )
+from .pgt_relative_markers import failing_relatives
 from .phased_marker_service import get_family_phased_markers_response
 from .sex_chromosomes import hemizygous_interval
 from .stored_values import text_or_none
@@ -303,7 +308,7 @@ def _embryo(
 
 
 def _gated_members(
-    model: DiseaseModel,
+    rests_on: Collection[tuple[str, Origin]],
     members: Sequence[Mapping[str, Any]],
     qc_by_sample: Mapping[str, PgtEmbryoQcOut],
     segments: SegmentMap,
@@ -311,38 +316,32 @@ def _gated_members(
     *,
     father_one_x: bool,
 ) -> list[PgtGatedMemberOut]:
-    """The members the disease haplotype is read from, and those whose X from the mother clears her other one
-    or the father's (a relative who is not a carrier and has that other one, or a child with the disease who
-    shows the disease haplotype), whose markers at the ROI, on a side they are read on (``sides_read``), mix
-    both of that parent's homologs, disagree with the member's block or are missing beside it, as an embryo's
-    would leave it uncalled: the haplotype read from that block may be the wrong one. A member without a
-    phasing QC (a parent, whose blocks follow its own phase, or a relative who is no child of the couple) is
-    not judged."""
-    read = sides_read(model, members, segments, region)
+    """The couple's children the disease haplotype rests on, each on a side (``infer_from_checked``), whose markers
+    at the ROI there mix both of that parent's homologs, disagree with the child's block or are missing beside it,
+    as an embryo's would leave it uncalled: the haplotype read from that block may be the wrong one. Another member
+    has no phasing QC and is not judged here: a parent's blocks follow its own phase, and a relative who is no child
+    of the couple is judged by ``failing_relatives`` alone."""
     gated: list[PgtGatedMemberOut] = []
     for member in members:
-        sides = read.get(str(member.get("sample_id")))
-        qc = qc_by_sample.get(str(member.get("sample_id")))
-        if sides is None or qc is None:
+        sample = str(member.get("sample_id"))
+        sides = [side for side in SIDES if (sample, side) in rests_on]
+        qc = qc_by_sample.get(sample)
+        if not sides or qc is None:
             continue
         homologs = homologs_in_region(member, segments, region)
         gates = qc_gates(qc, sides, homologs, RULES.qc_thresholds, father_one_x=father_one_x)
         if any(gates):
-            gated.append(PgtGatedMemberOut(sample=str(member.get("sample_id")), qc=qc, **gates._asdict()))
+            gated.append(PgtGatedMemberOut(sample=sample, qc=qc, **gates._asdict()))
     return gated
 
 
-async def _embryo_qc(
-    context: FamilyMetadataContext, roi: PgtRegionOfInterestOut, window: PgtWindowOut, blocks: SegmentMap
-) -> tuple[dict[str, PgtEmbryoQcOut], bool]:
+def _embryo_qc(
+    markers: PhasedMarkerResponse, roi: PgtRegionOfInterestOut, blocks: SegmentMap
+) -> dict[str, PgtEmbryoQcOut]:
     """Each child's phasing QC over the window the call reads (the ROI and its flanks), as the
-    ROI marker review reads it, with the markers left and right of the ROI apart, the
+    ROI marker review reads its ``markers``, with those left and right of the ROI apart, the
     discordance of each side's markers, and that of its markers within the recombination flank
-    of the ROI against its ``blocks``; and whether the window held more sites than that read
-    takes (then none is counted)."""
-    markers = await get_family_phased_markers_response(
-        context, chr=window.chrom, start=window.start, end=window.end
-    )
+    of the ROI against its ``blocks``."""
     by_sample: dict[str, PgtEmbryoQcOut] = {}
     for sample in markers.samples:
         if sample.qc is None:
@@ -383,7 +382,7 @@ async def _embryo_qc(
             maternal_block_markers=maternal_block[0],
             maternal_block_discordance=maternal_block[1],
         )
-    return by_sample, bool(markers.truncated)
+    return by_sample
 
 
 async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
@@ -468,21 +467,36 @@ async def _indication_analysis(
         ]
         return analysis
     region = Region(roi.chrom, roi.start, roi.end)
-    model = infer_disease_haplotypes(
-        samples=samples, members=members, inheritance_model=indication.inheritance_model, region=region
-    )
     blocks = segment_map(samples)
-    qc_by_sample, truncated = await _embryo_qc(context, roi, window, blocks) if embryo_rows else ({}, False)
+    markers = (
+        await get_family_phased_markers_response(context, chr=window.chrom, start=window.start, end=window.end)
+        if embryo_rows
+        else None
+    )
+    truncated = bool(markers and markers.truncated)
+    qc_by_sample = _embryo_qc(markers, roi, blocks) if markers else {}
+    failing = failing_relatives(members, markers, blocks, region, context.phase_corrections) if markers else {}
+    # ``read``: the samples but for the relatives not used, whose blocks tell nothing from here on.
+    model, read, rests_on = infer_from_checked(
+        samples=samples,
+        members=members,
+        inheritance_model=indication.inheritance_model,
+        region=region,
+        failing=failing,
+    )
     # On chrX outside the PARs the father has one X, which no marker tells from another.
     father_one_x = hemizygous_interval(context.assembly_name, region.chr, region.start, region.end) == "X"
     analysis.gated_members = _gated_members(
-        model, members, qc_by_sample, blocks, region, father_one_x=father_one_x
+        rests_on, members, qc_by_sample, blocks, region, father_one_x=father_one_x
     )
-    if analysis.gated_members:
+    gated = {member.sample for member in analysis.gated_members}
+    # A child who fails a gate is named there, and once.
+    analysis.unused_relatives = [failing[one] for one in sorted(rests_on.intersection(failing)) if one[0] not in gated]
+    if gated:
         # The disease haplotype is read from a block its member's markers bear out no better than an
         # uncalled embryo's: none is resolved, so no embryo is called.
         model = DiseaseModel(model.mode, (), False)
-    calls = call_embryos(model=model, members=rows, samples=samples, region=region)
+    calls = call_embryos(model=model, members=rows, samples=read, region=region)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
     analysis.disease_haplotypes = [
@@ -508,7 +522,7 @@ async def _indication_analysis(
     for member in analysis.members:
         row = by_sample[member.sample]
         if not is_embryo(row):
-            member.risk_state = assess_member(model=model, samples=samples, member=row, region=region).state
+            member.risk_state = assess_member(model=model, samples=read, member=row, region=region).state
     return analysis
 
 

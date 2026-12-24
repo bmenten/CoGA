@@ -32,7 +32,7 @@ ROLES = {
     "MGF": ("father", "male"), "MGM": ("mother", "female"), "MGM2": ("mother", "female"),
     "FATHER": ("father", "male"), "MOTHER": ("mother", "female"), "PARTNER": ("father", "male"),
     "AUNT": ("relative", "female"), "UNCLE": ("relative", "male"), "COUSIN": ("relative", "female"),
-    "HALF": ("sibling", "female"), "E1": ("embryo", "female"), "E2": ("embryo", "female"),
+    "HALF": ("sibling", "female"), "CHILD": ("proband", "female"), "E1": ("embryo", "female"), "E2": ("embryo", "female"),
     "PGF": ("father", "male"), "PGM": ("mother", "female"), "PAUNT": ("relative", "female"),
     "GGF": ("father", "male"), "GGM": ("mother", "female"), "GAUNT": ("relative", "female"),
     "GGGF": ("father", "male"), "GGAUNT": ("relative", "female"),
@@ -43,7 +43,7 @@ ROLES = {
 # Parent, child, as far as each test's file holds them.
 PARENTS = {
     "MGF": ("MOTHER", "AUNT", "UNCLE"), "MGM": ("MOTHER", "AUNT", "UNCLE", "HAUNT"), "AUNT": ("COUSIN",),
-    "FATHER": ("E1", "E2"), "MOTHER": ("E1", "E2", "HALF"), "PARTNER": ("HALF",), "STEP": ("HAUNT",),
+    "FATHER": ("E1", "E2", "CHILD"), "MOTHER": ("E1", "E2", "CHILD", "HALF"), "PARTNER": ("HALF",), "STEP": ("HAUNT",),
     "PGF": ("FATHER", "PAUNT"), "PGM": ("FATHER", "PAUNT", "PUNCLE"), "GGF": ("MGM", "GAUNT"), "GGM": ("MGM", "GAUNT"),
     "GGGF": ("GGF", "GGAUNT"), "PGGM": ("PGF",), "GPGM": ("MGF", "STEP"),
 }
@@ -342,7 +342,8 @@ def test_an_affected_aunt_resolves_the_haplotype_only_where_she_shares_one_for_s
     indication = _analysis(monkeypatch, homologs, affected=affected)
 
     assert indication.disease_haplotype_resolved is resolved
-    assert indication.gated_members == []
+    # Her markers and the grandmother's bear out their blocks.
+    assert (indication.gated_members, indication.unused_relatives) == ([], [])
     calls = {embryo.sample: embryo.call for embryo in indication.embryos}
     assert calls == (CALLED if resolved else dict.fromkeys(CALLED, "uninformative"))
 
