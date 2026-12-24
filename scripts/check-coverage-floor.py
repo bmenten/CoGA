@@ -50,6 +50,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/couple_screen.py": 97.0,
     "backend/app/schemas/gene_coverage.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
+    "backend/app/schemas/pgt_conclusion.py": 97.0,
     "backend/app/schemas/pregnancy.py": 97.0,
     "backend/app/schemas/homozygosity.py": 97.0,
     "backend/app/schemas/signed_record.py": 97.0,
