@@ -272,7 +272,8 @@ def _dosage_score(value: Any) -> int | None:
         return None
     if words.isdigit():
         return int(words) if int(words) in _DOSAGE_SCORES else None
-    return next((score for phrase, score in _DOSAGE_SCORE_WORDS if phrase in words), None)
+    # From a word's start: "insufficient evidence" is not "sufficient evidence".
+    return next((score for phrase, score in _DOSAGE_SCORE_WORDS if re.search(rf"\b{phrase}", words)), None)
 
 
 def _clean_text(value: Any) -> str | None:
@@ -690,6 +691,7 @@ async def build_gene_profile(
         key: GeneInfoSourceStatusOut(**value)
         for key, value in (cached_mapping.get("source_status") or {}).items()
     }
+    extra = dict(cached_mapping.get("extra") or {})
     external_links = _build_external_links(
         symbol=str(primary["hgnc_symbol"]),
         gene_doc=primary,
@@ -698,7 +700,7 @@ async def build_gene_profile(
         ncbi_gene_id=cached_mapping.get("ncbi_gene_id"),
         hgnc_id=cached_mapping.get("hgnc_id"),
         omim_gene_id=cached_mapping.get("omim_gene_id"),
-        extra=dict(cached_mapping.get("extra") or {}),
+        extra=extra,
     )
 
     monarch_rows = await list_monarch_gene_disease(
@@ -781,6 +783,7 @@ async def build_gene_profile(
         source_status=info_source_status,
         external_links=external_links,
         monarch_associations=monarch_associations,
-        extra=dict(cached_mapping.get("extra") or {}),
+        dosage=_dosage_entry(str(primary["hgnc_symbol"]), extra.get("clingen_dosage_assertions")),
+        extra=extra,
         updated_at=cached_mapping.get("updated_at"),
     )

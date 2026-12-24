@@ -26,7 +26,7 @@ const HPO = 'HP:0001250';
 const GENES: (AcmgGeneContext | undefined)[] = [
   undefined,
   {
-    clingenDosageHaploinsufficiency: 'Sufficient evidence for dosage pathogenicity',
+    dosage: { haploinsufficiency_score: 3, haploinsufficiency: 'Sufficient evidence for dosage pathogenicity' },
     modesOfInheritance: ['Autosomal recessive'],
     geneHpoIds: [HPO],
   },
