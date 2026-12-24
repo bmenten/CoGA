@@ -393,6 +393,32 @@ def test_transcript_flags_and_ccds_travel_together_from_the_annotation(monkeypat
     ]
 
 
+def test_the_gene_profile_states_clingens_dosage_score_from_either_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The ACMG dialog applies PVS1 by this score. dbNSFP's copy writes it as a number, with its
+    # words beside it, and comes first in the gene reference; ClinGen's own file, where the
+    # reference holds it, writes the words and goes before the copy.
+    dbnsfp = {"haploinsufficiency": "3", "description": "Sufficient evidence for dosage pathogenicity"}
+    clingen = {
+        "hgnc_id": "HGNC:1100",
+        "haploinsufficiency": "Sufficient Evidence for Haploinsufficiency",
+        "triplosensitivity": "No Evidence for Triplosensitivity",
+    }
+    changed = {**clingen, "haploinsufficiency": "Little Evidence for Haploinsufficiency"}
+
+    def dosage(assertions: list[dict] | None) -> tuple | None:
+        monkeypatch.setitem(GENE_INFO, "extra", {"clingen_dosage_assertions": assertions} if assertions else {})
+        profile, _session = _profile(monkeypatch)
+        found = profile.dosage
+        return found and (found.source, found.haploinsufficiency_score, found.haploinsufficiency)
+
+    assert dosage([dbnsfp]) == ("dbnsfp", 3, "Sufficient evidence for dosage pathogenicity")
+    assert dosage([dbnsfp, clingen]) == ("clingen", 3, "Sufficient Evidence for Haploinsufficiency")
+    assert dosage([dbnsfp, changed]) == ("clingen", 1, "Little Evidence for Haploinsufficiency")
+    insufficient = {**clingen, "haploinsufficiency": "Insufficient Evidence for Haploinsufficiency"}
+    assert dosage([insufficient]) == ("clingen", None, "Insufficient Evidence for Haploinsufficiency")
+    assert dosage(None) is None
+
+
 def test_the_gene_profile_opens_on_the_assembly_asked_for_and_lists_every_locus(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
