@@ -3188,7 +3188,7 @@ describe('FamilyReportPage', () => {
                 embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, undecided_sides: [], sex_dependent: null, one_side: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [], markers_off_block: [], sides_without_markers: [] }],
               },
             ],
-            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],
+            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [], conclusion: null }],
           },
         },
       });
@@ -3211,7 +3211,7 @@ describe('FamilyReportPage', () => {
           pgt_analysis: {
             ...SIGNED_PGT_ANALYSIS,
             indications: [],
-            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [] }],
+            combined: [{ sample: 'E1', sex: 'female', call: null, indications: [], conclusion: null }],
           },
         },
       });
@@ -3390,6 +3390,7 @@ describe('FamilyReportPage', () => {
               status: 'carrier',
               samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }],
               known_pathogenic: [],
+              conclusion: null,
             },
           ],
           acknowledged_drift: true,
@@ -5644,7 +5645,7 @@ describe('FamilyReportPage', () => {
             message:
               'The review of 2 finding(s) is not finished: 2 without a review. Finish them, or acknowledge with a reason to sign out anyway.',
             unreviewed_findings: [
-              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }], known_pathogenic: [] },
+              { kind: 'paraphase', key: 'GBA', gene: 'GBA', reasons: ['no_review'], samples: [{ sample: 'PROBAND', status: 'review' }], known_pathogenic: [], conclusion: null },
               {
                 kind: 'repeat',
                 key: 'FXS_FMR1',
@@ -5653,6 +5654,7 @@ describe('FamilyReportPage', () => {
                 status: 'intermediate',
                 samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
                 known_pathogenic: [],
+                conclusion: null,
               },
             ],
             concerns_fingerprint: UNREVIEWED_FINGERPRINT,
@@ -5717,7 +5719,7 @@ describe('FamilyReportPage', () => {
               ...detail,
               unreviewed_findings: [
                 ...detail.unreviewed_findings,
-                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [], known_pathogenic: [] },
+                { kind: 'small_variant', key: '1-100-A-G', gene: null, reasons: ['to_review'], status: null, samples: [], known_pathogenic: [], conclusion: null },
               ],
               concerns_fingerprint: changedFingerprint,
               concerns_changed: true,

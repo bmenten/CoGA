@@ -2267,15 +2267,93 @@
           },
           "title": "Indications",
           "type": "array"
+        },
+        "conclusion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PgtEmbryoConclusionOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "sample",
         "sex",
         "call",
-        "indications"
+        "indications",
+        "conclusion"
       ],
       "title": "PgtCombinedCallOut",
+      "type": "object"
+    },
+    "PgtConcludedIndicationOut": {
+      "description": "What the analyst concluded of an embryo at one indication, beside what CoGA said of it then.",
+      "properties": {
+        "position": {
+          "title": "Position",
+          "type": "integer"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "enum": [
+                "affected_or_at_risk",
+                "carrier",
+                "unaffected_non_carrier",
+                "uninformative"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Call"
+        },
+        "one_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_affected_carrier_unknown",
+                "carrier_or_affected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "One Side"
+        },
+        "result": {
+          "enum": [
+            "affected_or_at_risk",
+            "carrier",
+            "unaffected_non_carrier",
+            "not_affected_carrier_unknown",
+            "carrier_or_affected",
+            "inconclusive",
+            "no_result"
+          ],
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "position",
+        "label",
+        "call",
+        "one_side",
+        "result"
+      ],
+      "title": "PgtConcludedIndicationOut",
       "type": "object"
     },
     "PgtContradictionOut": {
@@ -2397,6 +2475,64 @@
         "read_from"
       ],
       "title": "PgtDiseaseHaplotypeOut",
+      "type": "object"
+    },
+    "PgtEmbryoConclusionOut": {
+      "description": "The analyst's conclusion of one embryo (``services/pgt_conclusion_pg.py``): its genetic result at each\nindication and what they saw of its chromosomes. It stands beside CoGA's calls and changes none; whether\nto transfer the embryo stays the clinical report's decision.",
+      "properties": {
+        "results": {
+          "items": {
+            "$ref": "#/$defs/PgtConcludedIndicationOut"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "chromosomes": {
+          "enum": [
+            "no_abnormality_seen",
+            "abnormal",
+            "not_assessable",
+            "mosaic_low",
+            "mosaic_high",
+            "not_requested"
+          ],
+          "title": "Chromosomes",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        },
+        "current": {
+          "title": "Current",
+          "type": "boolean"
+        },
+        "updated_by": {
+          "title": "Updated By",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "results",
+        "chromosomes",
+        "note",
+        "current",
+        "updated_by",
+        "updated_at"
+      ],
+      "title": "PgtEmbryoConclusionOut",
       "type": "object"
     },
     "PgtEmbryoCopyNumberOut": {
@@ -14602,7 +14738,7 @@
     },
     "SnapshotUnreviewedFinding": {
       "additionalProperties": false,
-      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record. A possible uniparental disomy's key is its region\n(``chromosome:start-end``), and its sample the child.",
+      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record. A possible uniparental disomy's key is its region\n(``chromosome:start-end``), and its sample the child. A PGT embryo's key is its sample, its ``status``\nCoGA's combined call, and ``conclusion`` what the analyst concluded of it, when they did.",
       "properties": {
         "kind": {
           "enum": [
@@ -14612,7 +14748,8 @@
             "paraphase",
             "nipt_candidate",
             "cnipt_target",
-            "uniparental_disomy"
+            "uniparental_disomy",
+            "pgt_embryo"
           ],
           "title": "Kind",
           "type": "string"
@@ -14650,7 +14787,9 @@
               "to_review",
               "awaiting_validation",
               "validation_not_confirmed",
-              "to_confirm"
+              "to_confirm",
+              "no_conclusion",
+              "concluded_without_call"
             ],
             "type": "string"
           },
@@ -14681,6 +14820,16 @@
           },
           "title": "Known Pathogenic",
           "type": "array"
+        },
+        "conclusion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PgtEmbryoConclusionOut"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -14690,7 +14839,8 @@
         "reasons",
         "status",
         "samples",
-        "known_pathogenic"
+        "known_pathogenic",
+        "conclusion"
       ],
       "title": "SnapshotUnreviewedFinding",
       "type": "object"

@@ -374,6 +374,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     fail such a check, and the relatives not used for it, with the reason;
   - for each embryo, its calls read together, the worst winning (*Combined (indications only)*), with
     the indications whose call it is;
+  - for each embryo, what the analyst concluded of it, apart from CoGA's calls: the genetic result at
+    each indication, the chromosomes, the note, by whom and when; or that nobody concluded;
   - for each embryo, its gains and losses of more than 10 Mb (*Copy number*), with each caller's call,
     the number of the shorter calls, the limits they were called with and the chromosomes that were not
     read; or that it has no copy-number data, or that the calls could not be read. An embryo in which
@@ -569,7 +571,7 @@ Sign-out stops at each of these, in this order:
 | **Sample QC** | Sample QC failed, or a check that confirms the pedigree or a sample's identity could not run for lack of data: a relationship the pedigree records (parent and child, siblings, a second- or third-degree relative, a relative of unknown degree, two samples recorded as the same individual), a Mendelian check, NIPT paternity or maternal lineage, or the sex of a sample no relatedness check covers (such as a NIPT parent, or a member whose only recorded relatives are of the third degree or of unknown degree). For a NIPT family, also a failed NIPT quality check: no fetal-fraction estimate, too few expected fetal reads (or a QC gate on the provisional bound QA has not set), fetal-sex signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the scope held more variants than the analysis classifies at once), or NIPT results the record could not read. For a conventional NIPT family, a maternal plasma without a result, a result that rests on provisional bounds, or a record of the conventional NIPT that holds no result (its results could not be read, or no plasma of the analysis holds one). | Acknowledge with a reason (*Sample-integrity QC — acknowledgement required*). |
 | **Incomplete import** | A data import for the family partly failed or stopped part-way, so some of its data is missing or partly written. The pages carry *Import incomplete* (below). | Import what failed again, or acknowledge with a reason (*Incomplete import — acknowledgement required*). |
 | **Package folder changed** | A package folder the family was imported from (one per analysis it was imported for) changed, or is gone, since its import, as the watcher or the sign-out's own check of the folder found. The pages carry *Package folder changed after import* (below). | Import the folder's new delivery with overwrite, or refuse it, or acknowledge with a reason (*Package folder changed after import — acknowledgement required*). A gone folder confirmed as archived needs no reason. |
-| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result; or, in a rare-disease analysis, nobody reviewed a small variant ClinVar calls pathogenic, or that could not be checked (*ClinVar pathogenic variants nobody reviewed*, below); or a region of a child shows one parent's alleles alone at a depth that fits uniparental disomy, which only another method confirms. A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review or assess the target, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). A region that fits uniparental disomy has no review in CoGA: give the reason. The audit trail and the sign-out list keep the reason as you write it, but not the region or the child: do not name them in it. |
+| **Unfinished reviews** | A finding still needs work: its tag *Review* is still on; it was tagged *Send for validation* and has neither *Validated* nor *Validation not confirmed*; it is on the report although its validation did not confirm it; or nobody reviewed it (no classification, tag or note) and it is an abnormal repeat call (*Pathogenic*, *Premutation*, *Review* or *Not assessed*, or a count *Near a boundary*), an abnormal Paraphase call (*Pathogenic*, *Carrier* or *Review*) or a NIPT diagnostic candidate (of the mother's alleles, only those ClinVar calls pathogenic) or, in carrier screening, a small variant listed under *At risk* on the **Carrier couple** page; or a conventional NIPT's target that is high risk, inconclusive or without a result has no assessment, or one made of an earlier result; or a PGT embryo has no conclusion, one made of an earlier result, or one the analyst made where CoGA made no call; or, in a rare-disease analysis, nobody reviewed a small variant ClinVar calls pathogenic, or that could not be checked (*ClinVar pathogenic variants nobody reviewed*, below); or a region of a child shows one parent's alleles alone at a depth that fits uniparental disomy, which only another method confirms. A grey-zone repeat call alone does not stop, nor does the tag *Review* or *Send for validation* on an excluded finding. | Finish the review, assess the target or conclude on the embryo, or acknowledge with a reason (*Unfinished reviews — acknowledgement required*). A region that fits uniparental disomy has no review in CoGA: give the reason. The audit trail and the sign-out list keep the reason as you write it, but not the region or the child: do not name them in it. |
 
 #### ClinVar pathogenic variants nobody reviewed
 
@@ -864,8 +866,11 @@ It shows what the record holds (section 4):
   5 · +1.00 pts)*;
 - in a carrier screening, the *Carrier couple* as its page showed it when the version was signed, without
   links;
-- in a PGT family, the embryo calls (*PGT embryo results*): under each indication (*Indication 1:
-  GENE1*) the calls there, with the haplotypes named as the track names them (P1, P2, M1, M2), then
+- in a PGT family, the embryo results (*PGT embryo results*). They open with *Conclusions*: per embryo
+  what the analyst concluded, with the note and by whom, beside who signed; a conclusion made of an earlier
+  result is told there beside CoGA's call, not as the embryo's conclusion. CoGA's calls follow: under
+  each indication (*Indication 1: GENE1*) the calls there, with the haplotypes named as the track names
+  them (P1, P2, M1, M2), then
   each embryo's calls read together (*Combined (indications only)*) and its large gains and losses
   (*Copy number*). CoGA checks the QC against thresholds, and the
   verdict shows too (*⚠ The phasing QC at the ROI did not meet its thresholds …*), with the
@@ -922,7 +927,7 @@ On the latest version the page says whether the family's current data still matc
 changed since (a review, a report tag, a re-import, a QC cut-off, QA's count correction of a repeat
 locus; for a NIPT family also a change to the artifact list, or another pregnancy of the assay that
 carries a reported variant; for a PGT family the embryo results, naming the indications whose results
-changed). That line is not printed: the version stays what was signed. Sign out
+changed, the copy number or the conclusions). That line is not printed: the version stays what was signed. Sign out
 again to issue a new version.
 
 **Download signed version N (JSON)** returns the frozen record itself, under `snapshot`. The record

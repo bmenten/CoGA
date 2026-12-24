@@ -4568,6 +4568,12 @@ export interface PgtAnalysisOut {
   rules: PgtRulesOut;
 }
 
+/** What an analyst may conclude of the chromosomes, and whether it needs a note. */
+export interface PgtChromosomesChoiceOut {
+  chromosomes: "no_abnormality_seen" | "abnormal" | "not_assessable" | "mosaic_low" | "mosaic_high" | "not_requested";
+  needs_note: boolean;
+}
+
 /**
  * An embryo's calls at every indication read together, the worst winning: at risk at one
  * of them, else uninformative (or not called) at one, else a carrier at one, else unaffected
@@ -4579,6 +4585,24 @@ export interface PgtCombinedCallOut {
   sex: string | null;
   call: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
   indications: number[];
+  conclusion: PgtEmbryoConclusionOut | null;
+}
+
+/** What the analyst concluded of an embryo at one indication, beside what CoGA said of it then. */
+export interface PgtConcludedIndicationOut {
+  position: number;
+  label: string;
+  call: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "uninformative" | null;
+  one_side: "not_affected_carrier_unknown" | "carrier_or_affected" | null;
+  result: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "not_affected_carrier_unknown" | "carrier_or_affected" | "inconclusive" | "no_result";
+}
+
+/** What an analyst may conclude of one embryo as CoGA reads it now (``services/pgt_conclusion_rules.py``). */
+export interface PgtConclusionChoicesOut {
+  sample: string;
+  reading: string;
+  indications: PgtIndicationChoicesOut[];
+  chromosomes: PgtChromosomesChoiceOut[];
 }
 
 /**
@@ -4615,6 +4639,35 @@ export interface PgtDiseaseHaplotypeOut {
   homolog: string;
   kind: "dominant" | "recessive-paternal" | "recessive-maternal" | "x-linked";
   read_from: PgtReadMemberOut[];
+}
+
+/** What the analyst concludes of one embryo: a result at each indication, and the chromosomes. */
+export interface PgtEmbryoConclusionIn {
+  results: PgtIndicationConclusionIn[];
+  chromosomes: "no_abnormality_seen" | "abnormal" | "not_assessable" | "mosaic_low" | "mosaic_high" | "not_requested";
+  note: string | null;
+}
+
+/**
+ * The analyst's conclusion of one embryo (``services/pgt_conclusion_pg.py``): its genetic result at each
+ * indication and what they saw of its chromosomes. It stands beside CoGA's calls and changes none; whether
+ * to transfer the embryo stays the clinical report's decision.
+ */
+export interface PgtEmbryoConclusionOut {
+  results: PgtConcludedIndicationOut[];
+  chromosomes: "no_abnormality_seen" | "abnormal" | "not_assessable" | "mosaic_low" | "mosaic_high" | "not_requested";
+  note: string | null;
+  current: boolean;
+  updated_by: string;
+  updated_at: string;
+}
+
+/** The conclusion of the embryo ``sample``; null removes the one it has. */
+export interface PgtEmbryoConclusionUpdate {
+  sample: string;
+  conclusion: PgtEmbryoConclusionIn | null;
+  reading: string;
+  expected_updated_at: string | null;
 }
 
 /**
@@ -4712,6 +4765,16 @@ export interface PgtHaplotypeSourceOut {
   filename: string;
   blocks: number;
   loaded_at: string | null;
+}
+
+export interface PgtIndicationChoicesOut {
+  position: number;
+  results: PgtResultChoiceOut[];
+}
+
+export interface PgtIndicationConclusionIn {
+  position: number;
+  result: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "not_affected_carrier_unknown" | "carrier_or_affected" | "inconclusive" | "no_result";
 }
 
 /**
@@ -4841,6 +4904,12 @@ export interface PgtRegionOfInterestOut {
   chrom: string;
   start: number;
   end: number;
+}
+
+/** A genetic result an analyst may conclude, and whether it needs a note that says why. */
+export interface PgtResultChoiceOut {
+  result: "affected_or_at_risk" | "carrier" | "unaffected_non_carrier" | "not_affected_carrier_unknown" | "carrier_or_affected" | "inconclusive" | "no_result";
+  needs_note: boolean;
 }
 
 /**
@@ -5603,6 +5672,7 @@ export interface ReportSignoutCheckOut {
   changed_sections: string[];
   changed_indications: number[];
   changed_copy_number: boolean;
+  changed_conclusions: boolean;
   not_captured: ReportSnapshotGapOut[];
   checked_at: string;
 }
@@ -6021,8 +6091,9 @@ export interface SegmentalDuplicationOut {
 
 /**
  * The PGT analysis as ``GET /families/{family_id}/pgt-analysis`` serves it, with the state of the
- * haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``). The signed
- * record does not hold these two: each indication's ``blocks_digest`` names the blocks it read.
+ * haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``) and what may be
+ * concluded of each embryo. The signed record does not hold these: each indication's ``blocks_digest`` names
+ * the blocks it read.
  */
 export interface ServedPgtAnalysisOut {
   indications: PgtIndicationOut[];
@@ -6033,6 +6104,7 @@ export interface ServedPgtAnalysisOut {
   rules: PgtRulesOut;
   blocks_version: string | null;
   relatives_unread: boolean;
+  conclusion_choices: PgtConclusionChoicesOut[];
 }
 
 /**
@@ -8064,16 +8136,18 @@ export interface SnapshotUnreportedVariant {
  * is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
  * plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
  * per allele of its record. A possible uniparental disomy's key is its region
- * (``chromosome:start-end``), and its sample the child.
+ * (``chromosome:start-end``), and its sample the child. A PGT embryo's key is its sample, its ``status``
+ * CoGA's combined call, and ``conclusion`` what the analyst concluded of it, when they did.
  */
 export interface SnapshotUnreviewedFinding {
-  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target" | "uniparental_disomy";
+  kind: "small_variant" | "structural_variant" | "repeat" | "paraphase" | "nipt_candidate" | "cnipt_target" | "uniparental_disomy" | "pgt_embryo";
   key: string | null;
   gene: string | null;
-  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed" | "to_confirm")[];
+  reasons: ("clinvar_pathogenic" | "clinvar_not_checked" | "no_review" | "unreadable" | "result_changed" | "to_review" | "awaiting_validation" | "validation_not_confirmed" | "to_confirm" | "no_conclusion" | "concluded_without_call")[];
   status: string | null;
   samples: SnapshotUnreviewedSample[];
   known_pathogenic: SnapshotKnownPathogenicVariant[];
+  conclusion: PgtEmbryoConclusionOut | null;
 }
 
 export interface SnapshotUnreviewedSample {

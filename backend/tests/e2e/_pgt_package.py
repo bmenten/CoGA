@@ -5,7 +5,7 @@ GLIMPSE2 family VCF of forty sites on chr1, the embryos called at the middle twe
 ROI on chr1, with the pipeline's own reading of the father's haplotypes. ``test_e2e_signed_pgt_analysis.py`` reads the
 embryo calls of this family and signs them out; ``test_e2e_outdated_haplotype_blocks.py`` corrects a member's record
 after its haplotype blocks were built. ``SIGN_OUT_BODY`` acknowledges the drift and Sample-QC gates the package
-raises, and confirms the family's indication as the request's (``_signout_dialogs.CONFIRM``).
+raises and the embryos without a conclusion, and confirms the family's indication as the request's (``_signout_dialogs.CONFIRM``).
 """
 
 from __future__ import annotations
@@ -20,14 +20,17 @@ SIGN_OUT_BODY = {
     "drift_acknowledgement_reason": "e2e: nothing reported",
     "acknowledge_qc": True,
     "qc_acknowledgement_reason": "e2e: synthetic genotypes at forty sites",
+    "acknowledge_unreviewed_findings": True,
+    "unreviewed_findings_acknowledgement_reason": "e2e: not every embryo is concluded",
     "confirm_indications": True,
 }
 
 
 def as_signed(served: dict) -> dict:
     """The analysis ``GET /families/{id}/pgt-analysis`` served as a sign-out freezes it: without the state
-    of the haplotype blocks it was read from, which the pages alone read."""
-    return {key: value for key, value in served.items() if key not in ("blocks_version", "relatives_unread")}
+    of the haplotype blocks it was read from and what may be concluded, which the pages alone read."""
+    pages_alone = ("blocks_version", "relatives_unread", "conclusion_choices")
+    return {key: value for key, value in served.items() if key not in pages_alone}
 
 
 def _cell(gt: str) -> str:

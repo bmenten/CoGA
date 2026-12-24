@@ -53,7 +53,7 @@ const renderCard = (analysis: PgtAnalysisOut) => {
   render(
     <QueryClientProvider client={createTestQueryClient()}>
       <MemoryRouter>
-        <EmbryoResultsCard family={FAMILY} />
+        <EmbryoResultsCard family={FAMILY} readOnly />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -65,6 +65,7 @@ const renderSigned = (analysis: PgtAnalysisOut) =>
     <PgtAnalysisSection
       record={{ pgtAnalysis: { state: 'recorded', value: analysis }, indicationsConfirmed: true } as SignedReport}
       version={2}
+      signedBy="lab-signer"
     />,
   ).container;
 

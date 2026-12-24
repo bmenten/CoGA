@@ -301,6 +301,55 @@ haplotype is resolved without them. Nothing is checked in a family without an em
 adds it to each called embryo and serves the thresholds in `rules.qc_thresholds`; a sign-out freezes
 both.
 
+## The analyst's conclusion per embryo
+
+An analyst says of each embryo what they conclude: a genetic result at each indication and a result for the
+chromosomes (REQ-PGT-017). It stands beside CoGA's calls and never changes them; CoGA proposes none. Which one may
+follow which call is one table on the server, `MAY_CONCLUDE` in `backend/app/services/pgt_conclusion_rules.py`: the
+page gets the choices with the analysis (`conclusion_choices`), and a save is checked against the same ones.
+
+| CoGA at the indication | May be concluded |
+| --- | --- |
+| Affected / at risk | Affected / at risk; Inconclusive; No result |
+| Carrier | Affected / at risk; Carrier; Not affected, carrier status unknown; Carrier or affected; Inconclusive; No result |
+| Unaffected | each choice |
+| Uninformative or not called | each choice |
+| Uninformative, one side telling *Not affected, carrier status unknown* | Carrier; Unaffected; Not affected, carrier status unknown; Inconclusive; No result |
+| Uninformative, one side telling *Carrier or affected* | Affected / at risk; Carrier; Carrier or affected; Inconclusive; No result |
+
+An embryo that cannot be a carrier is offered none of *Carrier*, *Not affected, carrier status unknown* and *Carrier or
+affected* (`can_be_carrier`): each embryo under a dominant model, and a son under an X-linked recessive one. With the
+disease haplotype it is at risk, as its call would say, and *Carrier* would read as cleared.
+
+- **The chromosomes** (`chromosome_choices`): *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of
+  mosaicism, low range* (below 50% of the cells) or *high range* (from 50%), *Not part of this request*. Each may be
+  chosen, as CoGA gives no verdict on them. *No abnormality seen* stands beside the limits it was read under: more than
+  10 Mb, the bounds of the calls, and that a biopsy is not the whole embryo.
+- **The note** says why. It is asked where the genetic result differs from the call; where CoGA made no call, unless
+  the result is *Inconclusive* or *No result*; for each chromosome choice but *No abnormality seen* and *Not part of
+  this request*; and for *No abnormality seen* where CoGA lists a gain or loss of more than 10 Mb in the embryo, could
+  not read its copy number, or did not read each chromosome.
+- **What it was made of** (`embryo_reading`) is kept with it: at each indication the region, the model, the stated donor,
+  the disease haplotypes, the embryo's sex, its call and its warnings, and, of an embryo that was not called, the
+  parental homologs it carries, which the analyst reads in place of a call; and the embryo's copy number. When CoGA
+  reads the embryo otherwise now, the conclusion is no longer `current`: the page says so, the sign-out asks for the
+  embryo again, and a record signed with it tells it beside CoGA's call, not as the embryo's conclusion. It
+  holds nothing of another embryo, so the embryos of a later cycle leave the conclusions of earlier ones standing unless
+  they change an earlier embryo's reading. A count behind a warning is not part of it, nor is another member's status
+  that changes none of these.
+- **A save** (`PUT /api/families/{family_id}/pgt-analysis/conclusion`, `pgt_conclusion_pg.py`, table
+  `pgt_embryo_conclusions`) names the `reading` the form was opened with and the version it replaces. It is refused
+  (`409`) when a colleague concluded meanwhile or CoGA reads the embryo otherwise by then. A null `conclusion` removes the
+  one there is. Each change is a clinical audit event (action `pgt_embryo_conclusion`, `variant_id` `pgt:<sample>`).
+- **At sign-out** three kinds of embryo are listed among the unfinished reviews (gate 8 of
+  [clinical-traceability.md](clinical-traceability.md)): one without a conclusion, one whose conclusion was made of an
+  earlier result, and one of which the analyst concluded a genetic result where CoGA made no call. One reason
+  acknowledges them.
+- Nothing here says whether an embryo is transferred: that is the clinical report's.
+
+`EmbryoConclusion.tsx` and `EmbryoConclusionDialog.tsx` show and make it in the *Embryo results* table,
+`SignedEmbryoConclusions.tsx` opens the signed embryo results with it, and `pgtConclusionWording.ts` words it for all.
+
 ## Where this lives
 
 - **Pedigree IBD colouring** — `backend/app/services/haplotype_lineage_service.py`
@@ -376,11 +425,12 @@ both.
   the phase corrections) and each embryo's phasing QC at its ROI (`phased_marker_service`). It checks
   that QC against the thresholds (`pgt_embryo_qc.py`), reads each embryo's calls together, the worst
   winning (`combined_call`), puts each embryo's gains and losses of more than 10 Mb beside them, which no
-  call reads (`pgt_copy_number.py`, REQ-PGT-015), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
+  call reads (`pgt_copy_number.py`, REQ-PGT-015), puts the analyst's conclusion of each embryo beside them
+  ([below](#the-analysts-conclusion-per-embryo)), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
   family page and the live report show it in the *Embryo results* table (`EmbryoResultsCard.tsx`, through
   `frontend/src/lib/usePgtAnalysis.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same analysis (`pgt_analysis` in `signed_record_sections.py`), without
-  `blocks_version` and `relatives_unread` (below), which are for the pages; while a relative is unread
+  `blocks_version`, `relatives_unread` (below) and `conclusion_choices`, which are for the pages; while a relative is unread
   it is refused.
   The haplotype tracks show the same answer, and hold no rule of their own: the disease haplotypes it found
   at each indication's ROI, and each member's state there, an embryo's call or what `assess_member` read of a

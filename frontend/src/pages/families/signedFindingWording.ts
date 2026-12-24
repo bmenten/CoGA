@@ -3,8 +3,10 @@
 // and why its review is not finished.
 
 import type { SnapshotUnreviewedFinding } from '../../lib/apiSchema.generated';
+import { segregationStateLabel, type HaplotypeRiskState } from '../../lib/embryoSegregation';
 import { cniptTargetLabel } from './cniptResult';
 import { describeKnownPathogenic } from './knownPathogenicWording';
+import { describeConclusion } from './pgtConclusionWording';
 
 export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
   small_variant: 'small variant',
@@ -14,6 +16,7 @@ export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
   nipt_candidate: 'NIPT diagnostic candidate',
   cnipt_target: 'conventional NIPT target',
   uniparental_disomy: 'region of one parent’s alleles',
+  pgt_embryo: 'embryo',
 };
 
 /** Why the review of a finding is not finished (`unfinished_reviews.py`), in the words of its line. */
@@ -27,6 +30,8 @@ const UNFINISHED_WORDS: Record<SnapshotUnreviewedFinding['reasons'][number], str
   awaiting_validation: 'sent for validation, without an outcome',
   validation_not_confirmed: 'on the report, although its validation did not confirm it',
   to_confirm: 'to confirm by another method',
+  no_conclusion: 'no conclusion',
+  concluded_without_call: 'concluded where CoGA made no call',
 };
 
 export const FINDING_DRIFT_WORDS: Record<string, string> = {
@@ -45,11 +50,28 @@ const unreviewedName = ({ kind, gene }: SnapshotUnreviewedFinding, key: string):
 };
 
 /**
+ * A PGT embryo the signer has to look at: "E1 (embryo): CoGA's combined call: Unaffected; no conclusion";
+ * with a conclusion, what was concluded, why and by whom.
+ */
+const describeEmbryo = ({ key, status, reasons, conclusion }: SnapshotUnreviewedFinding): string => {
+  const why = reasons.map((reason) =>
+    reason === 'result_changed' ? 'its conclusion was made of an earlier result' : UNFINISHED_WORDS[reason],
+  );
+  const call = status ? segregationStateLabel(status as HaplotypeRiskState) : 'not called';
+  return [
+    `${key} (${FINDING_NOUN.pgt_embryo}): CoGA’s combined call: ${call}`,
+    ...why,
+    ...(conclusion ? [describeConclusion(conclusion)] : []),
+  ].join('; ');
+};
+
+/**
  * A finding whose review was not finished, in words: "HTT (repeat locus): PROBAND pathogenic; not
  * reviewed"; a ClinVar pathogenic variant with what the check found of it, by allele where it holds
  * several; a kind whose calls could not be read (no key) says so.
  */
 export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): string => {
+  if (finding.kind === 'pgt_embryo') return describeEmbryo(finding);
   const noun = FINDING_NOUN[finding.kind];
   if (finding.reasons.includes('clinvar_not_checked')) {
     return `The small variants could not be checked for ClinVar pathogenic ones${

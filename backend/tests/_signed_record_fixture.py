@@ -556,6 +556,16 @@ _CNIPT_SAMPLE = {
     },
 }
 
+# Concluded where CoGA called a carrier, the chromosomes with the note they need.
+_PGT_CONCLUSION = {
+    "results": [{"position": 1, "label": "CFTR", "call": "carrier", "one_side": None, "result": "carrier"}],
+    "chromosomes": "abnormal",
+    "note": "Trisomy 21.",
+    "current": True,
+    "updated_by": "analyst",
+    "updated_at": "2026-11-18T10:00:00Z",
+}
+
 _PGT = {
     "indications": [
         {
@@ -659,7 +669,9 @@ _PGT = {
             "markers_truncated": False,
         }
     ],
-    "combined": [{"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1]}],
+    "combined": [
+        {"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1], "conclusion": _PGT_CONCLUSION}
+    ],
     "copy_number": {
         "longer_than": 10000000,
         "embryos": [
@@ -1797,6 +1809,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": "pathogenic",
             "samples": [{"sample": "PROBAND", "status": "pathogenic", "near_boundary": True}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "paraphase",
@@ -1806,6 +1819,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": None,
             "samples": [{"sample": "PROBAND", "status": "review", "near_boundary": False}],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "small_variant",
@@ -1815,6 +1829,7 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": None,
             "samples": [],
             "known_pathogenic": [],
+            "conclusion": None,
         },
         {
             "kind": "small_variant",
@@ -1824,6 +1839,17 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "status": None,
             "samples": [],
             "known_pathogenic": [_KNOWN_PATHOGENIC_VARIANT],
+            "conclusion": None,
+        },
+        {
+            "kind": "pgt_embryo",
+            "key": "EMB1",
+            "gene": None,
+            "reasons": ["result_changed"],
+            "status": "carrier",
+            "samples": [],
+            "known_pathogenic": [],
+            "conclusion": {**_PGT_CONCLUSION, "current": False},
         },
     ],
 }
@@ -2071,6 +2097,11 @@ def couple_section(**overrides: Any) -> dict[str, Any]:
 def cnipt_section(**overrides: Any) -> dict[str, Any]:
     """A conventional NIPT family's ``cnipt`` section (``signed_record_cnipt.cnipt_results``)."""
     return {**copy.deepcopy(SNAPSHOT_BODY["cnipt"]), **overrides}
+
+
+def pgt_section() -> dict[str, Any]:
+    """A PGT family's ``pgt_analysis`` section (``pgt_analysis.family_pgt_analysis``)."""
+    return copy.deepcopy(_PGT)
 
 
 def import_incomplete(failed: list[str], **overrides: Any) -> dict[str, Any]:

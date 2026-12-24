@@ -271,6 +271,8 @@ MODULE_FLOORS: dict[str, float] = {
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,
     "backend/app/services/pgt_carrier_tests.py": 97.0,
+    # (100.0 measured locally: which conclusion of an analyst may follow which PGT embryo call)
+    "backend/app/services/pgt_conclusion_rules.py": 97.0,
     "backend/app/services/pgt_copy_number.py": 97.0,
     "backend/app/services/pgt_disease_haplotype.py": 97.0,
     "backend/app/services/pgt_embryo_calls.py": 97.0,
@@ -539,6 +541,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (96.8 measured locally: the gene panels as stored and shown, whose list, detail and versions
     # the smoke and e2e jobs' real Postgres reads)
     "backend/app/services/panel_catalog.py": 93.0,
+    # (100.0 measured locally: the analyst's conclusion of a PGT embryo, whose saves the smoke job's
+    # real Postgres runs)
+    "backend/app/services/pgt_conclusion_pg.py": 97.0,
     # (100.0 measured locally: the reviewed variants an overwrite import changed, whose stored
     # calls the smoke job's real Postgres and ClickHouse read)
     "backend/app/services/reviewed_variant_changes.py": 97.0,

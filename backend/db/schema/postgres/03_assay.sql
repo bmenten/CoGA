@@ -862,6 +862,32 @@ CREATE TABLE cnipt_target_assessments (
 CREATE INDEX idx_cnipt_target_assessments_family ON cnipt_target_assessments USING btree (family_id);
 
 -- ---------------------------------------------------------------------------
+-- pgt_embryo_conclusions
+-- ---------------------------------------------------------------------------
+-- The analyst's conclusion of a PGT embryo, one per embryo sample, beside CoGA's calls, which it
+-- never changes: results holds the genetic result concluded at each indication with the call it
+-- was made beside, chromosomes what was read on the embryo's tracks. made_of is what CoGA read of
+-- the embryo then: an embryo it reads otherwise now is asked for again at sign-out
+-- (pgt_conclusion_pg.py). Each change is a clinical audit event (modality "pgt").
+CREATE TABLE pgt_embryo_conclusions (
+    family_id uuid NOT NULL,
+    sample_id uuid NOT NULL,
+    results jsonb NOT NULL,
+    chromosomes text NOT NULL,
+    note text,
+    made_of jsonb NOT NULL,
+    updated_by text NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT pgt_embryo_conclusions_pkey PRIMARY KEY (sample_id),
+    CONSTRAINT pgt_embryo_conclusions_chromosomes_check CHECK ((chromosomes = ANY (ARRAY['no_abnormality_seen'::text, 'abnormal'::text, 'not_assessable'::text, 'mosaic_low'::text, 'mosaic_high'::text, 'not_requested'::text]))),
+    CONSTRAINT pgt_embryo_conclusions_note_check CHECK (((chromosomes = ANY (ARRAY['no_abnormality_seen'::text, 'not_requested'::text])) OR (note IS NOT NULL))),
+    CONSTRAINT pgt_embryo_conclusions_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    CONSTRAINT pgt_embryo_conclusions_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_pgt_embryo_conclusions_family ON pgt_embryo_conclusions USING btree (family_id);
+
+-- ---------------------------------------------------------------------------
 -- structural_variant_filter_presets
 -- ---------------------------------------------------------------------------
 -- A structural-variant preset is its owner's, for one family or reusable. The owner is the

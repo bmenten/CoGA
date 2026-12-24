@@ -79,17 +79,19 @@ import {
   structuralDriftEntry,
   structuralEvidence,
 } from '../../../test/signedAnalysisFixture';
+import { pgtConclusion } from '../../../test/pgtAnalysis';
 import { requestedPanel } from '../../../test/requestedPanel';
 import { COUPLE } from './fixtures/completeSnapshot';
 
 // The evidence a small-variant classification freezes: the annotation identity,
 // ClinVar, and the primary transcript's frequencies and in-silico scores
 // (backend small_variant_review_acmg.build_evidence_snapshot).
-/** A sign-out check that names `sections` as changed, and of the PGT results `indications` and the copy number. */
-const changed = (sections: string[], indications: number[] = [], copyNumber = false) => ({
+/** A sign-out check that names `sections` as changed, and of the PGT results `indications`, copy number and conclusions. */
+const changed = (sections: string[], indications: number[] = [], copyNumber = false, conclusions = false) => ({
   changed_sections: sections,
   changed_indications: indications,
   changed_copy_number: copyNumber,
+  changed_conclusions: conclusions,
 });
 
 const FROZEN_EVIDENCE = {
@@ -989,6 +991,7 @@ describe('the signed report’s wording', () => {
             { sample: 'MOTHER', status: 'intermediate', near_boundary: true },
           ],
           known_pathogenic: [],
+          conclusion: null,
         },
         {
           kind: 'paraphase',
@@ -998,8 +1001,9 @@ describe('the signed report’s wording', () => {
           status: 'no_call',
           samples: [{ sample: 'PROBAND', status: 'no_call', near_boundary: false }],
           known_pathogenic: [],
+          conclusion: null,
         },
-        { kind: 'paraphase', key: null, gene: null, reasons: ['unreadable'], status: 'unreadable', samples: [], known_pathogenic: [] },
+        { kind: 'paraphase', key: null, gene: null, reasons: ['unreadable'], status: 'unreadable', samples: [], known_pathogenic: [], conclusion: null },
         {
           kind: 'small_variant',
           key: '1-100-A-G',
@@ -1008,6 +1012,7 @@ describe('the signed report’s wording', () => {
           status: null,
           samples: [],
           known_pathogenic: [],
+          conclusion: null,
         },
         {
           kind: 'structural_variant',
@@ -1017,8 +1022,9 @@ describe('the signed report’s wording', () => {
           status: null,
           samples: [],
           known_pathogenic: [],
+          conclusion: null,
         },
-        { kind: 'nipt_candidate', key: '7-200-C-T', gene: 'CFTR', reasons: ['no_review'], status: null, samples: [], known_pathogenic: [] },
+        { kind: 'nipt_candidate', key: '7-200-C-T', gene: 'CFTR', reasons: ['no_review'], status: null, samples: [], known_pathogenic: [], conclusion: null },
       ],
     }).findingReviews;
     expect(unreviewed.map(describeUnreviewedFinding)).toEqual([
@@ -1040,12 +1046,43 @@ describe('the signed report’s wording', () => {
       status: null,
       samples: [{ sample: 'PLASMA1', status: 'high_risk', near_boundary: false }],
       known_pathogenic: [],
+      conclusion: null,
     };
     expect(describeUnreviewedFinding({ ...target, reasons: ['no_review'] })).toBe(
       'Chromosome 21 (T21) (conventional NIPT target): PLASMA1 high risk; not reviewed',
     );
     expect(describeUnreviewedFinding({ ...target, key: 'segmental', reasons: ['result_changed'] })).toBe(
       'Segmental CNVs (conventional NIPT target): PLASMA1 high risk; its assessment was made of an earlier result',
+    );
+  });
+
+  // REQ-PGT-017: the supervisor sees who concluded what, and why it is listed.
+  it('names a PGT embryo to look at with its combined call, and what was concluded of it, why and by whom', () => {
+    const embryo = {
+      kind: 'pgt_embryo' as const,
+      key: 'E1',
+      gene: null,
+      status: 'unaffected_non_carrier',
+      samples: [],
+      known_pathogenic: [],
+      conclusion: null,
+    };
+    expect(describeUnreviewedFinding({ ...embryo, reasons: ['no_conclusion'] })).toBe(
+      'E1 (embryo): CoGA’s combined call: Unaffected; no conclusion',
+    );
+    const conclusion = pgtConclusion({
+      results: [{ position: 1, label: 'GENE1', call: 'uninformative', one_side: 'carrier_or_affected', result: 'carrier' }],
+      note: 'Read by eye.',
+    });
+    expect(
+      describeUnreviewedFinding({
+        ...embryo,
+        status: null,
+        reasons: ['result_changed', 'concluded_without_call'],
+        conclusion,
+      }),
+    ).toBe(
+      'E1 (embryo): CoGA’s combined call: not called; its conclusion was made of an earlier result; concluded where CoGA made no call; Carrier (CoGA: Uninformative; carrier or affected); chromosomes: No abnormality seen. “Read by eye.” (lab-analyst, 2026-10-02 09:30 UTC)',
     );
   });
 
@@ -1572,6 +1609,7 @@ describe('the PGT embryo results', () => {
       'PGT embryo results (at indication 1; copy number)',
     );
     expect(describeReportSections(changed(['pgt_analysis'], [], true))).toBe('PGT embryo results (copy number)');
+    expect(describeReportSections(changed(['pgt_analysis'], [], false, true))).toBe('PGT embryo results (conclusions)');
   });
 
   it('reads a record without the section as absent, and one that could not capture it as unavailable', () => {

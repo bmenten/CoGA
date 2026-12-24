@@ -141,7 +141,7 @@ of more than 10 Mb, called from its QDNAseq and WisecondorX segments, each by it
 is *Unaffected* can still have a trisomy. *None of more than 10 Mb called* does not mean normal
 chromosomes: read the limits under the table, open the *shorter calls* (a trisomy may be cut into pieces),
 and judge the embryo's tracks in its **genome view**. *No copy-number data* and *Could not be read* say
-that nothing is known of them.
+that nothing is known of them. The last column is for [your conclusion](#conclude-on-each-embryo).
 
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
@@ -254,5 +254,31 @@ donor (**Egg or sperm donor**):
 
 State it only when you know it of this donor. CoGA does not read an egg donor's where the embryos' mother
 is among the members, nor a sperm donor's where their father is: record that parent's status instead.
+
+### Conclude on each embryo
+
+In the last column, **Conclusion (analyst)**, click **Conclude** (or **Change**) and choose a genetic result at each
+indication and a result for the chromosomes. CoGA proposes nothing. Your conclusion stands beside its calls and never
+changes them.
+
+- **The genetic result** can be the same as CoGA's call or more cautious; the list offers no other. An embryo called
+  *Affected / at risk* can only stay so or become *Inconclusive* (results, but no diagnosis) or *No result* (such as a
+  failed amplification). Where CoGA made no call you may conclude one, but none that contradicts the line beside the
+  badge (*Not affected, carrier status unknown* or *Carrier or affected*). For a dominant disorder, and for a son in an
+  X-linked recessive one, the list names no carrier: with the disease haplotype such an embryo is at risk.
+- **The chromosomes**: *No abnormality seen*, *Abnormal*, *Not assessable*, *Suggestive of mosaicism, low range*
+  (below 50% of the cells) or *high range* (from 50%), or *Not part of this request*. *No abnormality seen* means that
+  you saw no gain or loss of more than 10 Mb on the tracks, within the limits under the table. It does not mean normal
+  chromosomes, and a biopsy is not the whole embryo.
+- **The note** says why. It is needed where your result differs from CoGA's or CoGA made no call, for what you saw of
+  the chromosomes, and for *No abnormality seen* while CoGA lists a large gain or loss or did not read them all.
+
+**⚠ made of an earlier result** means that CoGA reads the embryo otherwise since: conclude again. New embryos of a
+later cycle leave your earlier conclusions standing, unless they change how CoGA reads an earlier embryo. A save is
+refused when a colleague changed the conclusion, or CoGA's results changed, while your dialog was open.
+
+The live report shows the conclusions, and the signed version opens its embryo results with them, naming who concluded
+and who signed. One made of an earlier result is told there beside CoGA's call, not as the embryo's conclusion. The sign-out lists each embryo without a conclusion, each one concluded on an earlier result, and each
+one concluded where CoGA made no call.
 
 [Haplotype segregation reference (colours, inference rules, embryo calls)](/docs/reference/haplotype-segregation "further-reading")

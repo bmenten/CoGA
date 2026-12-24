@@ -104,7 +104,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `families_cnipt.py` | `/families` (deel) | Conventionele NIPT: de automatische uitslag van elk maternaal plasma, van één zwangerschap tegelijk (`analysis`), en de beoordeling van een doel door de analist (hoofdstuk 8) |
 | `families_reports.py` | `/families` (deel) | Annotatiemanifest, drift, klinische audit, sample-QC, rapport en ondertekening (hoofdstuk 11) |
 | `families_submissions.py` | `/families` (deel) | Een analyse ter ondertekening indienen: de voorvertoning van de poorten, het indienen en het terugsturen (hoofdstuk 11) |
-| `families_tracks.py` | `/families` (deel) | Tracks: haplotypes, gefaseerde markers, repeats, mtDNA, Paraphase (hoofdstuk 9); voor de variantsamenvatting de SV-lengtes en de SV-tellingen per lid en per paar leden (hoofdstuk 8) |
+| `families_tracks.py` | `/families` (deel) | Tracks: haplotypes, gefaseerde markers, repeats, mtDNA, Paraphase (hoofdstuk 9); de PGT-analyse en de conclusie van de analist per embryo (hoofdstuk 8); voor de variantsamenvatting de SV-lengtes en de SV-tellingen per lid en per paar leden (hoofdstuk 8) |
 | `family_qc_reports.py` | `/families` | Het QC-rapport van de pipeline, via een kortlevende link en afgeschermd (hoofdstuk 2) |
 | `ancestry.py` | `/families/{family_id}/ancestry` | De exploratieve afstammings-PCA van een familie, uit haar opgeslagen callsets; niet klinisch, buiten de ondertekening |
 | `report_codes.py` | `/report-codes` | Een ondertekend analyserecord opzoeken met de rapportcode die het EPD-rapport citeert (hoofdstuk 11) |

@@ -401,7 +401,11 @@ def _analysis() -> PgtAnalysisOut:
                 ],
             )
         ],
-        combined=[PgtCombinedCallOut(sample="E1", sex="female", call="affected_or_at_risk", indications=[1])],
+        combined=[
+            PgtCombinedCallOut(
+                sample="E1", sex="female", call="affected_or_at_risk", indications=[1], conclusion=None
+            )
+        ],
         copy_number=PgtCopyNumberOut(
             longer_than=10_000_000,
             embryos=[PgtEmbryoCopyNumberOut(sample="E1", callers=[], changes=[], shorter_calls=0)],

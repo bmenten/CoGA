@@ -212,7 +212,7 @@ describe('the report of a child with a parent', () => {
         loci: [signedLocus('FXN', CHANGED), signedLocus('HTT', MISFIT), signedLocus('TBP', FITS)],
       },
     });
-    render(<AnalysisSections record={record} version={1} />);
+    render(<AnalysisSections record={record} version={1} signedBy="lab-signer" />);
 
     const section = screen.getByRole('heading', { name: 'Repeat expansions' }).closest('section') as HTMLElement;
     expect(section).toHaveTextContent(
@@ -229,7 +229,7 @@ describe('the report of a child with a parent', () => {
 
   it('says nothing of the parents in a record without a child to compare', () => {
     const record = parseSignedReport({ ...COMPLETE_SNAPSHOT, repeat_expansions: SIGNED_REPEAT_EXPANSIONS });
-    render(<AnalysisSections record={record} version={1} />);
+    render(<AnalysisSections record={record} version={1} signedBy="lab-signer" />);
 
     const section = screen.getByRole('heading', { name: 'Repeat expansions' }).closest('section') as HTMLElement;
     expect(section).not.toHaveTextContent(/parent/i);

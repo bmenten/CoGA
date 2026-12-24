@@ -8,6 +8,7 @@ import {
 import type { PgtAnalysisOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
 import { NO_GENOTYPE_NOTE, describeCausalVariants } from '../../lib/causalVariants';
 import { contradictionWarning, describeDiseaseHaplotypes } from '../../lib/pgtRelativeReadings';
+import SignedEmbryoConclusions from './SignedEmbryoConclusions';
 import RecordSectionBlock from './SignedRecordSectionBlock';
 import { type SignedReport } from './signedReportRecord';
 import {
@@ -152,12 +153,16 @@ const CopyNumberResults: React.FC<{ copyNumber: PgtAnalysisOut['copy_number'] }>
   );
 
 /**
- * A PGT family's embryo results, as the record froze them: each embryo's call at each of the
- * family's indications, as the family page showed it, each with what it rests on, and its calls
- * read together, the worst winning, and its large gains and losses. The record of any other family has
- * no such section.
+ * A PGT family's embryo results, as the record froze them: what the analyst concluded of each embryo;
+ * then its call at each of the family's indications, as the family page showed it, each with what it
+ * rests on, its calls read together, the worst winning, and its large gains and losses. The record of any
+ * other family has no such section.
  */
-export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = ({ record, version }) => {
+export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number; signedBy: string }> = ({
+  record,
+  version,
+  signedBy,
+}) => {
   const section = record.pgtAnalysis;
   if (section.state === 'absent') return null;
   return (
@@ -169,6 +174,9 @@ export const PgtAnalysisSection: React.FC<{ record: SignedReport; version: numbe
     >
       {(analysis) => (
         <>
+          {analysis.combined.length ? (
+            <SignedEmbryoConclusions analysis={analysis} version={version} signedBy={signedBy} />
+          ) : null}
           {analysis.indications.length ? null : (
             <p className="report-paragraph">
               The family had no indication when version {version} was signed, so no embryo was called.

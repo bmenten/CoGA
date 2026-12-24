@@ -445,7 +445,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
 
       {/* The embryo calls at each indication and read together, made by the backend from the
           haplotype analysis: the calls a sign-out of the family freezes. */}
-      {hasEmbryos ? <EmbryoResultsCard key={data.family_id} family={data} /> : null}
+      {hasEmbryos ? <EmbryoResultsCard key={data.family_id} family={data} readOnly={readOnly} /> : null}
 
       {/* Keyed by family: another family starts with no edit open. */}
       <FamilyMembersCard

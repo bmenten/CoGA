@@ -22,14 +22,17 @@ A finding is listed for one or more of these reasons:
 * ``unreadable``: the repeat or Paraphase calls could not be read, so what they hold is not
   known (NIPT results that could not be read gate the sign-out as a quality concern:
   ``signed_record_nipt.nipt_signout_concerns``);
-* ``result_changed``: a conventional NIPT's target whose assessment was made of another result
-  than it has now;
+* ``result_changed``: a conventional NIPT's target whose assessment, or a PGT embryo whose
+  conclusion, was made of another result than it has now;
 * ``to_review``: its review still holds the tag *Review*;
 * ``awaiting_validation``: its review holds *Send for validation* and no outcome of it;
 * ``validation_not_confirmed``: it is on the report, and its validation did not confirm it;
 * ``to_confirm``: a region of a child that fits uniparental disomy (``family_homozygosity``), which
   only another method confirms: no review in CoGA finishes it, so its signer gives a reason. One
-  that fits a deletion, a homozygous stretch and the parents' relatedness never ask for one.
+  that fits a deletion, a homozygous stretch and the parents' relatedness never ask for one;
+* ``no_conclusion``: a PGT embryo the analyst concluded nothing of (``pgt_conclusion_pg``);
+* ``concluded_without_call``: a PGT embryo whose conclusion says something of its genetics at an
+  indication where CoGA made no call. No review finishes it either: its signer has to see it.
 
 An excluded finding is finished: neither its *Review* nor its *Send for validation* tag is
 open work. The list is read from the reviews and the sections the record freezes, so it says
@@ -45,6 +48,7 @@ from typing import Any, get_args
 
 from ..schemas.couple_screen import CoupleScreenOut
 from ..schemas.homozygosity import FamilyHomozygosityOut
+from ..schemas.pgt import PgtAnalysisOut, PgtEmbryoConclusionOut
 from ..schemas.signed_record import Unavailable
 from ..schemas.signed_record_findings import (
     SnapshotParaphase,
@@ -57,6 +61,7 @@ from ..schemas.signed_record_findings import (
 from ..schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic, SnapshotKnownPathogenicVariant
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .finding_review_pg import has_review_content
+from .pgt_conclusion_rules import concluded_without_call
 from .signed_record_findings import PARAPHASE_FINDINGS, REPEAT_FINDINGS
 from .signed_record_sections import RecordSections
 from .signout_reviews import SignoutReviews
@@ -85,6 +90,8 @@ _REASON_WORDS: dict[UnfinishedReason, str] = {
     "awaiting_validation": "sent for validation without an outcome",
     "validation_not_confirmed": "on the report although the validation did not confirm it",
     "to_confirm": "to confirm by another method",
+    "no_conclusion": "without a conclusion",
+    "concluded_without_call": "concluded where CoGA made no call",
 }
 
 
@@ -111,6 +118,7 @@ def _finding(
     status: str | None = None,
     samples: Sequence[SnapshotUnreviewedSample] = (),
     known_pathogenic: Sequence[SnapshotKnownPathogenicVariant] = (),
+    conclusion: PgtEmbryoConclusionOut | None = None,
 ) -> SnapshotUnreviewedFinding:
     return SnapshotUnreviewedFinding(
         kind=kind,
@@ -120,6 +128,7 @@ def _finding(
         status=status,
         samples=list(samples),
         known_pathogenic=list(known_pathogenic),
+        conclusion=conclusion,
     )
 
 
@@ -231,6 +240,24 @@ def _unassessed_targets(section: SnapshotCnipt) -> Iterator[SnapshotUnreviewedFi
             )
 
 
+def _why_embryo_open(conclusion: PgtEmbryoConclusionOut | None) -> list[UnfinishedReason]:
+    if conclusion is None:
+        return ["no_conclusion"]
+    reasons: list[UnfinishedReason] = []
+    if not conclusion.current:
+        reasons.append("result_changed")
+    if any(concluded_without_call(one.call, one.result) for one in conclusion.results):
+        reasons.append("concluded_without_call")
+    return reasons
+
+
+def _open_embryos(section: PgtAnalysisOut) -> Iterator[SnapshotUnreviewedFinding]:
+    """The PGT embryos the signer has to look at, each with CoGA's combined call and its conclusion."""
+    for embryo in section.combined:
+        if reasons := _why_embryo_open(embryo.conclusion):
+            yield _finding("pgt_embryo", embryo.sample, reasons, status=embryo.call, conclusion=embryo.conclusion)
+
+
 def _possible_upd(section: FamilyHomozygosityOut | Unavailable) -> Iterator[SnapshotUnreviewedFinding]:
     """Each region that fits uniparental disomy, by its place and the child it is of."""
     if isinstance(section, Unavailable):
@@ -289,6 +316,8 @@ def _all_unfinished(reviews: SignoutReviews, sections: RecordSections) -> Iterat
         yield from _unassessed_candidates(sections.nipt, reviewed_small)
     if isinstance(sections.cnipt, SnapshotCnipt):
         yield from _unassessed_targets(sections.cnipt)
+    if isinstance(sections.pgt_analysis, PgtAnalysisOut):
+        yield from _open_embryos(sections.pgt_analysis)
     yield from _possible_upd(sections.homozygosity)
 
 

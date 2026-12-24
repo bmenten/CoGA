@@ -430,6 +430,7 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
       status: 'intermediate',
       samples: [{ sample: 'MOTHER', status: 'intermediate', near_boundary: true }],
       known_pathogenic: [],
+      conclusion: null,
     },
   ],
   version: 2,

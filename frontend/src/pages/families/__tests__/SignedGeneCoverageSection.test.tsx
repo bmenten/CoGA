@@ -58,6 +58,6 @@ describe('the signed gene coverage', () => {
   });
 
   it('is named by the sign-out check when it changed', () => {
-    expect(describeReportSections({ changed_sections: ['gene_coverage'], changed_indications: [], changed_copy_number: false })).toBe('gene coverage');
+    expect(describeReportSections({ changed_sections: ['gene_coverage'], changed_indications: [], changed_copy_number: false, changed_conclusions: false })).toBe('gene coverage');
   });
 });

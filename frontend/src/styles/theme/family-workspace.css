@@ -565,13 +565,15 @@ a.family-review-summary-chip:hover {
 }
 
 .embryo-combined-call,
-.embryo-copy-number {
+.embryo-copy-number,
+.embryo-conclusion {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
 }
 
-.embryo-copy-number {
+.embryo-copy-number,
+.embryo-conclusion {
   flex-wrap: wrap;
   column-gap: 0.5rem;
   font-size: var(--fs-2xs);

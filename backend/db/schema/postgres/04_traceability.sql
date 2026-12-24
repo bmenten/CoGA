@@ -852,10 +852,11 @@ CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene
 -- (family_package_deliveries, and the deliveries they name, whose source_change says what changed
 -- in a folder since its import), its repeat and Paraphase calls, its coverage files
 -- (sample_interval_track_sources), the four review tables (tags, notes, pair reviews and ACMG
--- included), its marked searches, the clinical audit trail (panel use) and the pedigree's structure
--- versions. Every insert, update and delete of those rows adds one row per family and transaction
--- here, by the statement-level triggers below, so no writer can leave it out and a deleted review
--- moves it as an edited one does. The family's revision is the count of its rows
+-- included), its marked searches, its conventional NIPT's assessments, its PGT embryos'
+-- conclusions, the clinical audit trail (panel use) and the pedigree's structure versions. Every
+-- insert, update and delete of those rows adds one row per family and transaction here, by the
+-- statement-level triggers below, so no writer can leave it out and a deleted review moves it as an
+-- edited one does. The family's revision is the count of its rows
 -- (family_record_revision.py): every transaction that changes the family's record adds one, which
 -- shows when it commits, whichever commits first, and rows are removed only with the family, so the
 -- count never returns to an earlier value. One row per transaction, not per statement: an import's
@@ -1006,6 +1007,10 @@ CREATE TRIGGER cnipt_target_assessments_record_change_insert AFTER INSERT ON cni
 CREATE TRIGGER cnipt_target_assessments_record_change_update_new AFTER UPDATE ON cnipt_target_assessments REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER cnipt_target_assessments_record_change_update_old AFTER UPDATE ON cnipt_target_assessments REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER cnipt_target_assessments_record_change_delete AFTER DELETE ON cnipt_target_assessments REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER pgt_embryo_conclusions_record_change_insert AFTER INSERT ON pgt_embryo_conclusions REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER pgt_embryo_conclusions_record_change_update_new AFTER UPDATE ON pgt_embryo_conclusions REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER pgt_embryo_conclusions_record_change_update_old AFTER UPDATE ON pgt_embryo_conclusions REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER pgt_embryo_conclusions_record_change_delete AFTER DELETE ON pgt_embryo_conclusions REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 -- The clinical audit trail and the pedigree's structure versions are append-only: only their
 -- inserts change them.
 CREATE TRIGGER clinical_audit_events_record_change_insert AFTER INSERT ON clinical_audit_events REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

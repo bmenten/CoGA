@@ -1316,7 +1316,11 @@ analysis at each of the family's indications, the object the family page reads i
 - `combined`, per embryo, its calls at the indications read together, the worst winning
   (`pgt_analysis.combined_call`): affected / at risk at one, else uninformative or not called at one,
   else carrier at one, else unaffected at all; with the positions of the indications whose call it
-  is. None when no indication called the embryo. It reads the indications only, no copy number;
+  is. None when no indication called the embryo. It reads the indications only, no copy number. With
+  each embryo stands the analyst's `conclusion` (REQ-PGT-017), null where none was made: per indication
+  the genetic result with the call and the one-sided line CoGA gave then (`results`), the
+  `chromosomes`, the `note`, who concluded and when, and whether it is made of the results the
+  record holds (`current`);
 - `copy_number` (REQ-PGT-015), per embryo its gains and losses longer than 10 Mb (`longer_than`), read
   from the family's stored calls of its QDNAseq and WisecondorX segments (`services/pgt_copy_number.py`),
   whatever their tags and however many families carry them:
@@ -2039,7 +2043,9 @@ review is not finished, for one or more `reasons`:
 | Reason | The finding |
 | --- | --- |
 | `no_review` | A repeat locus or Paraphase region with an abnormal call, or a locked NIPT diagnostic candidate (REQ-NIPT-020), without a review: a classification, a tag or a note makes one. In a carrier screen also a small variant that puts the couple *at risk* (`carrier_couple`) by its ClinVar class alone, once even when both partners carry it; its repeats and Paraphase results are listed as any family's are, and an SV puts a couple at risk only by the class of its review. A conventional NIPT's target that is high risk, inconclusive or without a result, without an assessment (REQ-CNIPT-012) |
-| `result_changed` | A target of a conventional NIPT whose assessment was made of another result than the one it has now |
+| `result_changed` | A target of a conventional NIPT whose assessment was made of another result than the one it has now, or a PGT embryo whose conclusion was |
+| `no_conclusion` | A PGT embryo nobody concluded on (REQ-PGT-017), called or not |
+| `concluded_without_call` | A PGT embryo of which the analyst concluded a genetic result at an indication where CoGA made no call |
 | `unreadable` | Repeat or Paraphase calls that could not be read (`key` null) |
 | `to_review` | A small variant, SV/CNV, repeat locus or Paraphase region still tagged *Review* |
 | `awaiting_validation` | One tagged *Send for validation* without *Validated* or *Validation not confirmed* |
@@ -2061,6 +2067,8 @@ variant's tags are those of its own review and of its compound-het pair's.
   resolution does not count.
 - NIPT results that could not be read, and a conventional NIPT's plasma without a result, hold the
   sign-out at gate 5.
+- Every embryo of a PGT record counts, those of earlier cycles too. One reason acknowledges them all
+  with the other findings: an embryo without a conclusion never blocks the sign-out.
 
 The gate's message says in one line what the check for ClinVar pathogenic variants read (the release,
 the stars and the genes) and how many variants it left out, by reason, also when it names none beside
@@ -2068,8 +2076,9 @@ the other findings.
 
 The 409 lists each finding in `unreviewed_findings` (kind, key, gene, reasons, for a repeat or
 Paraphase finding each abnormal member's sample and status, with `near_boundary` for a repeat, for
-a conventional NIPT's target the plasma and the verdict, and for a ClinVar pathogenic variant what
-the check found of it in `known_pathogenic`), as the record freezes it. The sign-out dialog lists them before the reason, each with a link that opens
+a conventional NIPT's target the plasma and the verdict, for a PGT embryo its combined call and its
+`conclusion`, so that the signer sees what was concluded, why and by whom, and for a ClinVar pathogenic
+variant what the check found of it in `known_pathogenic`), as the record freezes it. The sign-out dialog lists them before the reason, each with a link that opens
 its review in a new tab (`UnfinishedReviewList.tsx`).
 
 ### An acknowledgement covers the concerns its dialog showed
@@ -2227,7 +2236,7 @@ submitted and evaluates none.
 | --- | --- |
 | `GET /families/{family_id}/report/sign-outs` | the list of signed versions, each with its `report_code`, its `outcome` and the analysis it closes (`analysis_type`); `latest`, the family's newest version, and `latest_per_analysis`, the newest of each analysis signed out; and `submissions`, each analysis handed over for sign-out and not signed since |
 | `GET /families/{family_id}/report/sign-outs/{version}` | one signed version, with its `analysis_type`, `report_code`, `verified` (its content hash recomputed on read) and `not_captured` (what its record could not capture) |
-| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `changed_copy_number` (whether the embryos' gains and losses beside them did), `not_captured` |
+| `GET /families/{family_id}/report/sign-out-check?analysis_type=…` | whether the report of that analysis (named as for a sign-out) as it would be signed now matches the analysis's latest version: `analysis_type`, `matches`, `changed_sections`, `changed_indications` (the positions of the indications whose PGT embryo calls changed), `changed_copy_number` (whether the embryos' gains and losses beside them did), `changed_conclusions` (whether an analyst's conclusion of an embryo did; one whose results moved is not a change of the conclusion), `not_captured` |
 | `GET /families/{family_id}/report/sign-out-preview?analysis_type=…` | each gate a sign-out of that analysis would have its signer acknowledge now (`concerns`) |
 | `POST /families/{family_id}/report/submission` | nothing (204): the analysis waits for sign-out |
 | `POST /families/{family_id}/report/submission/return` | nothing (204): the analysis is sent back with `reason` |
@@ -2434,7 +2443,12 @@ results). It shows:
   not be made;
 - in a carrier screen, what the partners carry together (*Carrier couple*), in the layout of its page
   and without links: the panel version, what was not read, the groups and the criteria;
-- in a PGT family, the embryo calls (*PGT embryo results*): the ROI, the inheritance model, what the
+- in a PGT family, the embryo results (*PGT embryo results*). First what the analyst concluded of each
+  embryo (*Conclusions*), a row per embryo: the genetic result at each indication, with CoGA's call where
+  the two differ, the chromosomes, the note and by whom, beside who signed, also when that is the same
+  person; an embryo without a conclusion says so, and one made of an earlier result does not stand in those
+  columns: it is told beside CoGA's combined call in the record; *No abnormality seen* with the limits it was
+  read under, by embryo where CoGA had no copy-number calls. Then the embryo calls: the ROI, the inheritance model, what the
   indication states of a donor, its causal variants, with the sentence that CoGA gives no genotype of an embryo
   there, each member's statuses and carrier test and whose tests the calls rest on, the disease haplotype with the members it was read from, relatives who
   contradict each other, and per embryo its call, what one side alone tells of it, the homologs it carries at the ROI as the track names
@@ -2533,7 +2547,7 @@ the two frozen records alone; no live data enter it.
   classified it and when. A part whose words read the same, or that has none (the frozen evidence),
   is still named as changed.
 - Every other section of the report's content that differs, compared and named as the sign-out check
-  does; of the PGT embryo results also the indications and whether the copy number does.
+  does; of the PGT embryo results also the indications, and whether the copy number or a conclusion does.
 - What else a sign-out adds is not compared: its signer and time, its acknowledgements, the build
   and the amendment.
 - When the stored earlier record fails its content hash, the list says it cannot be relied on.

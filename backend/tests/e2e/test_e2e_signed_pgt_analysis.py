@@ -20,6 +20,10 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
   calls CoGA made of its imported QDNAseq segments, with the bounds they were made with: the
   trisomy 21 of one embryo and its one shorter loss, and an embryo in which nothing was called,
   whose file holds no chromosome 22;
+* concludes on the embryo at risk (REQ-PGT-017): refused as unaffected, whatever the note, and to a user
+  outside the family's projects; then as called with its trisomy named. The conclusion stands beside the
+  calls, is frozen with them, and still stands after the package is imported again. The other embryo is
+  listed at sign-out as one without a conclusion;
 * is refused a sign-out until the signer confirmed the family's indication, listed with its
   region, model and members' statuses (``signout_indications``);
 * signs the family out and reads the record back: it holds those calls as served and the
@@ -78,6 +82,24 @@ async def _outsider_client(transport, run: str):
     return client
 
 
+async def _conclude(ac, analysis: dict, family: str, sample: str, result: str):
+    """Save a conclusion of the embryo as ``analysis`` shows it: this result, and its trisomy."""
+    [choices] = [one for one in analysis["conclusion_choices"] if one["sample"] == sample]
+    return await ac.put(
+        f"{family}/pgt-analysis/conclusion",
+        json={
+            "sample": sample,
+            "conclusion": {
+                "results": [{"position": at["position"], "result": result} for at in choices["indications"]],
+                "chromosomes": "abnormal",
+                "note": "Trisomy 21.",
+            },
+            "reading": choices["reading"],
+            "expected_updated_at": None,
+        },
+    )
+
+
 async def _collect(root: Path, family_id: str) -> dict:
     from httpx import ASGITransport, AsyncClient
 
@@ -115,6 +137,10 @@ async def _collect(root: Path, family_id: str) -> dict:
         ac.headers["Authorization"] = f"Bearer {await _harness.login_admin_token(ac)}"
         family = f"/api/families/{family_id}"
         r["family"] = capture(await ac.get(family))
+        before = capture(await ac.get(f"{family}/pgt-analysis"))
+        at_risk = f"E_RISK_{family_id}"
+        r["cleared"] = capture(await _conclude(ac, before["json"], family, at_risk, "unaffected_non_carrier"))
+        r["concluded"] = capture(await _conclude(ac, before["json"], family, at_risk, "affected_or_at_risk"))
         r["analysis"] = capture(await ac.get(f"{family}/pgt-analysis"))
         r["haplotypes"] = capture(await ac.get(f"{family}/haplotypes", params={"chr": "1"}))
         r["qc"] = capture(await ac.get(f"{family}/qc/sample-integrity"))
@@ -137,6 +163,9 @@ async def _collect(root: Path, family_id: str) -> dict:
         outsider = await _outsider_client(transport, uuid4().hex[:10])
         try:
             r["outsider"] = capture(await outsider.get(f"{family}/pgt-analysis"))
+            r["outsider_conclusion"] = capture(
+                await _conclude(outsider, before["json"], family, at_risk, "affected_or_at_risk")
+            )
             r["outsider_unknown"] = capture(await outsider.get(f"/api/families/NO_SUCH_{family_id}/pgt-analysis"))
         finally:
             await outsider.aclose()
@@ -307,7 +336,7 @@ def test_the_signed_record_holds_the_calls_the_family_page_shows(pgt) -> None:
     assert _ok(pgt, "chain")["verified"] is True
     check = _ok(pgt, "check")
     assert check["matches"] is True and check["changed_sections"] == [], check
-    assert (check["changed_indications"], check["changed_copy_number"]) == ([], False)
+    assert (check["changed_indications"], check["changed_copy_number"], check["changed_conclusions"]) == ([], False, False)
 
 
 def test_each_embryos_large_gains_and_losses_stand_beside_its_calls_and_in_the_record(pgt) -> None:
@@ -357,6 +386,47 @@ def test_each_embryos_large_gains_and_losses_stand_beside_its_calls_and_in_the_r
     assert (read[names["E_CLEAR"]]["changes"], read[names["E_CLEAR"]]["shorter_calls"]) == ([], 0)
     # The trisomy changes no call, and the record froze what the page showed.
     assert _ok(pgt, "detail")["snapshot"]["pgt_analysis"]["copy_number"] == copy_number
+
+
+def test_the_analysts_conclusion_stands_beside_the_calls_and_in_the_record(pgt) -> None:
+    names, analysis = pgt["names"], _ok(pgt, "analysis")
+    cleared = pgt["responses"]["cleared"]
+    assert cleared["status"] == 422, cleared["text"][:2000]
+    assert pgt["responses"]["outsider_conclusion"]["status"] == 404
+
+    # The answer to a save is the analysis with it.
+    assert _ok(pgt, "concluded") == analysis
+    conclusions = {embryo["sample"]: embryo["conclusion"] for embryo in analysis["combined"]}
+    concluded = conclusions.pop(names["E_RISK"])
+    assert conclusions == {names["E_CLEAR"]: None}
+    at = _at(analysis)
+    assert concluded["results"] == [
+        {
+            "position": 1,
+            "label": at["label"],
+            "call": "affected_or_at_risk",
+            "one_side": None,
+            "result": "affected_or_at_risk",
+        }
+    ]
+    assert (concluded["chromosomes"], concluded["note"], concluded["current"]) == ("abnormal", "Trisomy 21.", True)
+
+    # The record froze it (test_the_signed_record_holds_the_calls_the_family_page_shows), and the signer
+    # acknowledged the embryo nobody concluded on, CoGA's call beside it.
+    snapshot = _ok(pgt, "detail")["snapshot"]
+    [open_embryo] = [one for one in snapshot["unreviewed_findings"] if one["kind"] == "pgt_embryo"]
+    assert (open_embryo["key"], open_embryo["reasons"], open_embryo["status"], open_embryo["conclusion"]) == (
+        names["E_CLEAR"],
+        ["no_conclusion"],
+        "unaffected_non_carrier",
+        None,
+    )
+    assert snapshot["acknowledged_unreviewed_findings"] is True
+
+    # The same package imported again gives the embryo the same results: its conclusion stands.
+    assert pgt["imported_again"] == (True, None)
+    again = {embryo["sample"]: embryo["conclusion"] for embryo in _ok(pgt, "analysis_without_reading")["combined"]}
+    assert again[names["E_RISK"]] == concluded
 
 
 def test_the_pipelines_own_reading_stands_beside_the_calls_until_the_haplotypes_are_replaced(pgt) -> None:
@@ -481,6 +551,7 @@ def test_a_submission_waits_until_the_sign_out_with_the_gates_it_would_refuse_fo
     acknowledged = {
         "evidence_drift": snapshot["acknowledged_drift"],
         "sample_qc": snapshot["acknowledged_qc"],
+        "unreviewed_findings": snapshot["acknowledged_unreviewed_findings"],
     }
     assert {gate for gate, given in acknowledged.items() if given} == {concern["gate"] for concern in preview["concerns"]}
     assert _ok(pgt, "signed")["submissions"] == []

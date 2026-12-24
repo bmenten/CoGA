@@ -22,6 +22,7 @@ from ..schemas import (
     StructuralVariantSampleCountsOut,
     StructuralVariantSummaryOut,
 )
+from ..schemas.pgt_conclusion import PgtEmbryoConclusionUpdate
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_metadata_context import build_family_metadata_context
 from ..services.family_service import (
@@ -44,7 +45,7 @@ from ..services.finding_review_pg import (
 )
 from ..services.small_variant_callsets import MITO_CALLSET
 from ..services.mitochondrial_analysis import get_family_mitochondrial_analysis_response
-from ..services.pgt_analysis import served_pgt_analysis
+from ..services.pgt_analysis import conclude_pgt_embryo, served_pgt_analysis
 from ..services.paraphase_pg import get_family_paraphase_table_response
 from ..services.repeat_expansion_pg import (
     get_family_repeat_expansion_table_response,
@@ -110,6 +111,27 @@ async def get_family_pgt_analysis(
         project_id=project_id,
     )
     return await served_pgt_analysis(session, context)
+
+
+@router.put("/{family_id}/pgt-analysis/conclusion", response_model=ServedPgtAnalysisOut)
+async def put_family_pgt_embryo_conclusion(
+    family_id: str,
+    payload: PgtEmbryoConclusionUpdate,
+    project_id: str | None = None,
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> ServedPgtAnalysisOut:
+    """Save an analyst's conclusion of one PGT embryo, or remove it (``conclusion`` null), and answer the
+    analysis with it (REQ-PGT-017). It stands beside CoGA's calls, which it never changes. A reader is refused
+    (403) by the family context; a conclusion or a result that changed since it was loaded, 409; one that may
+    not follow from the call, or lacks the note it needs, 422."""
+    context = await build_family_metadata_context(
+        session,
+        family_identifier=family_id,
+        user=user,
+        project_id=project_id,
+    )
+    return await conclude_pgt_embryo(session, context, payload, user)
 
 
 @router.get("/{family_id}/haplotypes/batch", response_model=HaplotypeResponse)

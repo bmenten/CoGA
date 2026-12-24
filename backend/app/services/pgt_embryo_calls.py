@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
 from ..schemas.pgt import PgtOneSideTold
-from .pgt_disease_haplotype import DOMINANT_MODES, DiseaseModel
+from .pgt_disease_haplotype import DOMINANT_MODES, DiseaseModel, Mode
 from .pgt_haplotype_blocks import (
     SIDES,
     Homolog,
@@ -160,6 +160,12 @@ def call_sides(
     return tuple(side for side in SIDES if side in read)
 
 
+def needs_both_haplotypes(mode: Mode, sex: str | None) -> bool:
+    """Whether a member of this sex has the disorder only with a disease haplotype on both sides: a recessive one,
+    and an X-linked recessive one in all but a male. Elsewhere one is enough, so no member is a carrier."""
+    return mode == "recessive" or (mode == "x_linked_recessive" and normalize_sex(sex) != "male")
+
+
 def assess_member(
     *,
     model: DiseaseModel,
@@ -214,11 +220,7 @@ def assess_member(
     else:
         sides = [*(signature.origin for signature in model.signatures), *model.undecided_sides]
     carried_on = {signature.origin for signature in model.signatures if signature.signature in carried}
-    # A recessive disorder needs a disease haplotype on both sides, an X-linked one in a male on one.
-    both_needed = model.mode == "recessive" or (
-        model.mode == "x_linked_recessive" and normalize_sex(member.get("sex")) != "male"
-    )
-    if len(carried_on) >= (2 if both_needed else 1):
+    if len(carried_on) >= (2 if needs_both_haplotypes(model.mode, member.get("sex")) else 1):
         return Assessment("affected_or_at_risk")
     if not sides:  # The son of an egg donor without the disease: no block names his X.
         read = any(sample["has_blocks"] for sample in sample_list if sample["sample"] == member["sample_id"])

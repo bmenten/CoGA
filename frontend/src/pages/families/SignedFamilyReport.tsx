@@ -686,7 +686,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
             </section>
           ) : null}
 
-          <AnalysisSections record={record} version={version} />
+          <AnalysisSections record={record} version={version} signedBy={detail.signed_out_by} />
 
           <SignedChecks record={record} />
         </>

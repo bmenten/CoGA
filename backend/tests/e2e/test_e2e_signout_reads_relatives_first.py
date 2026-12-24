@@ -218,7 +218,7 @@ def test_the_one_record_signed_holds_the_analysis_with_the_relative_read(answers
 
 def test_the_check_of_a_signed_family_never_says_unread_embryo_calls_still_match(answers) -> None:
     check = answers["check_unread"]["json"]
-    assert (check["matches"], check["changed_sections"]) == (False, ["pgt_analysis"])
+    assert (check["matches"], check["changed_sections"]) == (False, ["unreviewed_findings", "pgt_analysis"])
 
 
 def test_phased_genotypes_uploaded_outside_a_package_have_her_read(answers) -> None:

@@ -154,6 +154,7 @@ def test_the_findings_whose_review_is_not_finished_are_named() -> None:
         key="13-32340300-G-T",
         reasons=["clinvar_pathogenic"],
         known_pathogenic=SNAPSHOT_BODY["known_pathogenic"]["variants"][:1],
+        conclusion=None,
     )
     [concern] = submissions.signout_concerns(_body(unreviewed_findings=[finding]))
     assert (concern.gate, concern.details, json_of(concern.findings)) == ("unreviewed_findings", [], [finding])

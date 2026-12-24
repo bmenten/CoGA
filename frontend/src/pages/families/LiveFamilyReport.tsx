@@ -462,7 +462,7 @@ const LiveFamilyReport: React.FC<{ familyId: string }> = ({ familyId }) => {
       ) : null}
 
       {/* The answer a sign-out freezes, with the calls of its own page. */}
-      {family && embryoResults.shown ? <EmbryoResultsCard family={family} /> : null}
+      {family && embryoResults.shown ? <EmbryoResultsCard family={family} readOnly /> : null}
 
       <ReportDrift failed={drift.isError} drift={drift.data} />
 

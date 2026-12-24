@@ -1,162 +1,29 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import InfoTip from '../../components/InfoTip';
 import QueryFailure from '../../components/QueryFailure';
 import { NO_GENOTYPE_NOTE, causalVariantLines, describeTestsRestedOn } from '../../lib/causalVariants';
-import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import {
   BLOCKS_OUTDATED_WARNING,
-  DONOR_SON_WARNING,
   RELATIVES_UNREAD_WARNING,
   combinedCallBasis,
   diseaseHaplotypeWithheldWarning,
   donorNotReadNote,
   embryoClassificationsAt,
-  indicationNotCalledReason,
-  markersOffBlockWarning,
-  mixedHomologsWarning,
-  noMarkersWarning,
-  qcGateWarnings,
-  qcVerdictWarning,
   segregationStateLabel,
-  sexUnknownWarning,
   unusedRelativesNote,
   type EmbryoClassification,
 } from '../../lib/embryoSegregation';
-import {
-  ONE_SIDE_LABELS,
-  contradictionWarning,
-  describeDiseaseHaplotypes,
-  oneSideNote,
-} from '../../lib/pgtRelativeReadings';
+import { contradictionWarning, describeDiseaseHaplotypes } from '../../lib/pgtRelativeReadings';
 import { usePgtAnalysis } from '../../lib/usePgtAnalysis';
 import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { PgtCombinedCallOut, PgtIndicationOut } from '../../lib/apiSchema.generated';
+import EmbryoCall from './EmbryoCall';
+import EmbryoConclusion from './EmbryoConclusion';
+import EmbryoConclusionDialog from './EmbryoConclusionDialog';
 import EmbryoCopyNumber, { CopyNumberLimits } from './EmbryoCopyNumber';
 import EmbryoReadsLinks from './EmbryoReadsLinks';
+import { NO_ABNORMALITY_SEEN_NOTE } from './pgtConclusionWording';
 import { describePipelineReading } from './signedPgtWording';
-
-/** An embryo's derived call at an indication's ROI and the warnings that come with it, as read. */
-const EmbryoCallChips: React.FC<{ embryoClass: EmbryoClassification; indication: PgtIndicationOut }> = ({
-  embryoClass,
-  indication,
-}) => {
-  const qcWarning = qcVerdictWarning(embryoClass);
-  const notCounted = embryoClass.qcVerdict?.status === 'not_counted';
-  // A chip of its own already says why the embryo is not called: a QC gate holds it back, or the
-  // disease haplotype is withheld.
-  const explained = qcGateWarnings(embryoClass).length > 0 || embryoClass.diseaseHaplotypeWithheld !== null;
-  return (
-    <>
-      <InfoTip
-        className={`segregation-badge segregation-badge--${embryoClass.state}`}
-        label="Derived from the haplotype analysis at the ROI — not entered by an analyst."
-      >
-        {segregationStateLabel(embryoClass.state)}
-      </InfoTip>
-      {/* Recessive, one parent's side told: what it tells of the embryo, which is not called. */}
-      {embryoClass.oneSide && (
-        <InfoTip className="embryo-one-side" staticChild label={oneSideNote(embryoClass.oneSide, indication)}>
-          {ONE_SIDE_LABELS[embryoClass.oneSide]}
-        </InfoTip>
-      )}
-      {/* The markers at the ROI mix both homologs of a parent the call reads: the embryo may
-          carry both (a trisomy), so it is not called. */}
-      {embryoClass.mixedHomologs.length > 0 && (
-        <InfoTip
-          className="segregation-warning"
-          label={mixedHomologsWarning(embryoClass.mixedHomologs, embryoClass.maxMarkerDiscordance)}
-        >
-          ⚠ both homologs
-        </InfoTip>
-      )}
-      {/* The markers near the ROI name another homolog of a parent the call reads than the
-          embryo's block there: the block may be read wrong, so it is not called. */}
-      {embryoClass.markersOffBlock.length > 0 && (
-        <InfoTip
-          className="segregation-warning"
-          label={markersOffBlockWarning(embryoClass.markersOffBlock, embryoClass.maxMarkerDiscordance)}
-        >
-          ⚠ markers off block
-        </InfoTip>
-      )}
-      {/* A side the call reads has no marker at all: nothing bears out the embryo's block there,
-          so it is not called. */}
-      {embryoClass.sidesWithoutMarkers.length > 0 && (
-        <InfoTip className="segregation-warning" label={noMarkersWarning(embryoClass.sidesWithoutMarkers)}>
-          ⚠ no markers
-        </InfoTip>
-      )}
-      {/* The markers of a member the disease haplotype is read from do not bear out its block at the
-          ROI: none is resolved, so no embryo is called at this indication. */}
-      {embryoClass.diseaseHaplotypeWithheld && (
-        <InfoTip className="segregation-warning" label={embryoClass.diseaseHaplotypeWithheld}>
-          ⚠ reference markers
-        </InfoTip>
-      )}
-      {/* The phasing QC at the ROI does not meet its thresholds, a warning beside the call, or was
-          not counted, and then no call is made (pgt_embryo_qc.py). */}
-      {qcWarning && (
-        <InfoTip className="segregation-warning" label={qcWarning}>
-          {notCounted ? '⚠ QC not counted' : '⚠ phasing QC'}
-        </InfoTip>
-      )}
-      {embryoClass.recombinationNearRoi && (
-        <InfoTip
-          className="segregation-warning"
-          label="A recombination falls inside or close to the ROI — the call across the locus is uncertain. Review the ROI markers."
-        >
-          ⚠ recombination
-        </InfoTip>
-      )}
-      {embryoClass.phaseCorrectionsNearRoi.length > 0 && (
-        <InfoTip
-          className="segregation-warning"
-          label={`${embryoClass.phaseCorrectionsNearRoi
-            .map(describePhaseCorrection)
-            .join(' ')} This is inside or close to the ROI: where the phase switched is known only to within the children's switches, so the call across the locus is less certain, and an embryo's own crossover there may not show. Review the ROI markers.`}
-        >
-          ⚠ phase corrected
-        </InfoTip>
-      )}
-      {/* X-linked recessive: the call depends on a sex that is not recorded, so it assumes
-          neither and the warning gives both calls. */}
-      {embryoClass.sexDependent && (
-        <InfoTip className="segregation-warning" label={sexUnknownWarning(embryoClass.sexDependent)}>
-          ⚠ sex unknown
-        </InfoTip>
-      )}
-      {/* A son of an egg donor stated not to be a carrier: no haplotype of his is read. */}
-      {embryoClass.restsOnDonor && (
-        <InfoTip className="segregation-warning" label={DONOR_SON_WARNING}>
-          ⚠ donor’s statement
-        </InfoTip>
-      )}
-      {embryoClass.noCallReason && !explained && (
-        <InfoTip className="segregation-warning" label={embryoClass.noCallReason}>
-          ⚠ uninformative
-        </InfoTip>
-      )}
-    </>
-  );
-};
-
-/** An embryo the indication did not call, and why. */
-const NotCalled: React.FC<{ indication: PgtIndicationOut }> = ({ indication }) => {
-  const reason = indicationNotCalledReason(indication);
-  return (
-    <InfoTip
-      className="segregation-not-called"
-      staticChild
-      label={
-        reason
-          ? `Not called: the indication has ${reason}.`
-          : 'Not called: no haplotype blocks were read at the region of interest.'
-      }
-    >
-      not called
-    </InfoTip>
-  );
-};
 
 /** An embryo's calls at every indication read together, the worst winning, and whose call it is. */
 const CombinedCall: React.FC<{ combined: PgtCombinedCallOut; indications: PgtIndicationOut[] }> = ({
@@ -201,12 +68,13 @@ const TestsRestedOn: React.FC<{ indication: PgtIndicationOut }> = ({ indication 
 /**
  * The embryos' results: a row per embryo, a column per indication with its call there, the
  * warnings that come with it and a link to its reads at each causal variant with a position, the calls
- * read together (Combined), the worst winning, and its gains and losses of more than 10 Mb, which no call
- * reads. Made by the backend, the answer a sign-out of the family freezes. Shown, read only, on the page
- * of a family with embryos and on its live report.
+ * read together (Combined), the worst winning, its gains and losses of more than 10 Mb, which no call
+ * reads, and what the analyst concluded of it. The answer a sign-out of the family freezes. Shown on the page
+ * of a family with embryos, where an analyst concludes, and read only on its live report.
  */
-const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) => {
-  const { analysis, isLoading, isError, refetch } = usePgtAnalysis(family);
+const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord; readOnly: boolean }> = ({ family, readOnly }) => {
+  const { analysis, isLoading, isError, refetch, replace } = usePgtAnalysis(family);
+  const [concluding, setConcluding] = useState<string | null>(null);
   // Each indication's calls, by its position and the embryo's sample id.
   const calls = useMemo(() => {
     const byIndication = new Map<number, Map<string, EmbryoClassification>>();
@@ -225,8 +93,8 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
             Embryo results
           </h2>
           <p className="dashboard-link-note">
-            Each embryo&apos;s call at each indication, its calls read together (the worst wins) and, apart from them,
-            its large gains and losses.
+            Each embryo&apos;s call at each indication, its calls read together (the worst wins), its large gains and
+            losses, and what the analyst concluded of it.
           </p>
         </div>
       </div>
@@ -295,36 +163,38 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                   Combined <span className="embryo-results-model">(indications only)</span>
                 </th>
                 <th scope="col">Copy number</th>
+                <th scope="col">
+                  Conclusion <span className="embryo-results-model">(analyst)</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {analysis.combined.map((combined) => (
                 <tr key={combined.sample}>
                   <th scope="row">{combined.sample}</th>
-                  {indications.map((indication) => {
-                    const embryoClass = calls.get(indication.position)?.get(combined.sample);
-                    return (
-                      <td key={indication.position}>
-                        <div className="family-member-status-chips">
-                          {embryoClass ? (
-                            <EmbryoCallChips embryoClass={embryoClass} indication={indication} />
-                          ) : (
-                            <NotCalled indication={indication} />
-                          )}
-                          <EmbryoReadsLinks
-                            familyId={family.family_id}
-                            sample={combined.sample}
-                            indication={indication}
-                          />
-                        </div>
-                      </td>
-                    );
-                  })}
+                  {indications.map((indication) => (
+                    <td key={indication.position}>
+                      <div className="family-member-status-chips">
+                        <EmbryoCall
+                          embryoClass={calls.get(indication.position)?.get(combined.sample)}
+                          indication={indication}
+                        />
+                        <EmbryoReadsLinks familyId={family.family_id} sample={combined.sample} indication={indication} />
+                      </div>
+                    </td>
+                  ))}
                   <td>
                     <CombinedCall combined={combined} indications={indications} />
                   </td>
                   <td>
                     <EmbryoCopyNumber family={family} sample={combined.sample} copyNumber={analysis.copy_number} />
+                  </td>
+                  <td>
+                    <EmbryoConclusion
+                      sample={combined.sample}
+                      conclusion={combined.conclusion}
+                      onConclude={readOnly ? null : () => setConcluding(combined.sample)}
+                    />
                   </td>
                 </tr>
               ))}
@@ -343,7 +213,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                       </td>
                     );
                   })}
-                  <td colSpan={2} />
+                  <td colSpan={3} />
                 </tr>
                 {indications.some((indication) => indication.carrier_tests_of.length) ? (
                   <tr>
@@ -353,7 +223,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                         {indication.carrier_tests_of.length ? <TestsRestedOn indication={indication} /> : 'the calls rest on none'}
                       </td>
                     ))}
-                    <td colSpan={2} />
+                    <td colSpan={3} />
                   </tr>
                 ) : null}
                 <tr>
@@ -365,7 +235,7 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
                       ))}
                     </td>
                   ))}
-                  <td colSpan={2}>{NO_GENOTYPE_NOTE}</td>
+                  <td colSpan={3}>{NO_GENOTYPE_NOTE}</td>
                 </tr>
               </tfoot>
             ) : null}
@@ -375,8 +245,21 @@ const EmbryoResultsCard: React.FC<{ family: ApiFamilyRecord }> = ({ family }) =>
       {analysis?.combined.length ? (
         <CopyNumberLimits copyNumber={analysis.copy_number} onRetry={() => void refetch()} />
       ) : null}
+      {analysis?.combined.some(({ conclusion }) => conclusion?.chromosomes === 'no_abnormality_seen') ? (
+        <p className="dashboard-link-note">{NO_ABNORMALITY_SEEN_NOTE}</p>
+      ) : null}
       {analysis?.pipeline_reading ? (
         <p className="dashboard-link-note">{describePipelineReading(analysis.pipeline_reading)}</p>
+      ) : null}
+      {analysis && concluding ? (
+        <EmbryoConclusionDialog
+          family={family}
+          sample={concluding}
+          analysis={analysis}
+          onSaved={replace}
+          onConflict={() => void refetch()}
+          onClose={() => setConcluding(null)}
+        />
       ) : null}
     </section>
   );

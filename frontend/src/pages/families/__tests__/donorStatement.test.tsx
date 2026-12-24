@@ -42,7 +42,7 @@ const renderCard = () =>
   render(
     <QueryClientProvider client={createTestQueryClient()}>
       <MemoryRouter>
-        <EmbryoResultsCard family={FAMILY} />
+        <EmbryoResultsCard family={FAMILY} readOnly />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -79,6 +79,7 @@ describe('what is said of a donor’s stated status', () => {
           { pgtAnalysis: { state: 'recorded', value: analysisWith(clear_donor) }, indicationsConfirmed: true } as SignedReport
         }
         version={2}
+        signedBy="lab-signer"
       />
     );
     const { container, rerender } = render(signed('egg'));

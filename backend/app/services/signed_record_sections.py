@@ -77,11 +77,11 @@ of its own:
   pregnancy, and whether that lies within the population the test is validated for
   (``analysis_pregnancy``), as its page shows it. Null in another analysis's record;
 * ``pgt_analysis`` — in a PGT family (one with an embryo) only: the PGT analysis at the ROI,
-  each embryo's call with what it rests on, and its gains and losses of more than 10 Mb with the
-  bounds they were called with, as the family page shows them (``pgt_analysis``, REQ-PGT-005,
-  REQ-PGT-015). Null for a family without an embryo, and for a monogenic NIPT family none of
-  whose embryos has haplotype blocks of its own: its fetus is an embryo member without data of
-  its own.
+  each embryo's call with what it rests on, its gains and losses of more than 10 Mb with the bounds
+  they were called with, and the analyst's conclusion on it, as the family page shows them
+  (``pgt_analysis``, REQ-PGT-005, REQ-PGT-015, REQ-PGT-017). Null for a family without an embryo,
+  and for a monogenic NIPT family none of whose embryos has haplotype blocks of its own: its fetus
+  is an embryo member without data of its own.
 * ``nipt`` — in a monogenic NIPT family only: its NIPT analysis as the NIPT page shows it, the
   reported variants' classification among it, and the inputs it ran with
   (``signed_record_nipt``). Null in another family's record.

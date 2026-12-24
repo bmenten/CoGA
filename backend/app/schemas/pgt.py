@@ -12,6 +12,7 @@ change to the signed-record format, which freezes at the release candidate.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
@@ -29,6 +30,21 @@ PgtQcMeasure = Literal["informative_sites", "mendel_rate", "paternal_markers", "
 PgtQcFlank = Literal["left", "right"]
 PgtUnusedRelativeReason = Literal["block_changes", "too_few_markers", "markers_off_block"]
 PgtOneSideTold = Literal["not_affected_carrier_unknown", "carrier_or_affected"]
+# What an analyst concludes of an embryo at one indication: a call's or a one-sided line's own code, that its
+# results give no diagnosis (``inconclusive``), or that it has none, as after a failed amplification.
+PgtConcludedResult = Literal[
+    "affected_or_at_risk",
+    "carrier",
+    "unaffected_non_carrier",
+    "not_affected_carrier_unknown",
+    "carrier_or_affected",
+    "inconclusive",
+    "no_result",
+]
+# What an analyst read of an embryo's chromosomes on its tracks. A mosaic's range is split at 50 % of the cells.
+PgtConcludedChromosomes = Literal[
+    "no_abnormality_seen", "abnormal", "not_assessable", "mosaic_low", "mosaic_high", "not_requested"
+]
 
 
 class PgtRegionOfInterestOut(BaseModel):
@@ -378,6 +394,32 @@ class PgtIndicationOut(BaseModel):
     markers_truncated: bool = False
 
 
+class PgtConcludedIndicationOut(BaseModel):
+    """What the analyst concluded of an embryo at one indication, beside what CoGA said of it then."""
+
+    position: int
+    label: str
+    # CoGA's call (None: not called) and, of an uninformative embryo, what one parent's side told.
+    call: Optional[PgtRiskState]
+    one_side: Optional[PgtOneSideTold]
+    result: PgtConcludedResult
+
+
+class PgtEmbryoConclusionOut(BaseModel):
+    """The analyst's conclusion of one embryo (``services/pgt_conclusion_pg.py``): its genetic result at each
+    indication and what they saw of its chromosomes. It stands beside CoGA's calls and changes none; whether
+    to transfer the embryo stays the clinical report's decision."""
+
+    # One per indication, in their order.
+    results: List[PgtConcludedIndicationOut]
+    chromosomes: PgtConcludedChromosomes
+    note: Optional[str]
+    # False: CoGA reads the embryo otherwise now than when it was concluded (``pgt_conclusion_rules``).
+    current: bool
+    updated_by: str
+    updated_at: datetime
+
+
 class PgtCombinedCallOut(BaseModel):
     """An embryo's calls at every indication read together, the worst winning: at risk at one
     of them, else uninformative (or not called) at one, else a carrier at one, else unaffected
@@ -392,6 +434,8 @@ class PgtCombinedCallOut(BaseModel):
     # The positions of the indications whose call it is: each one at risk, uninformative or not
     # called, or a carrier; every indication for unaffected.
     indications: List[int]
+    # The analyst's conclusion of the embryo; None: none was made.
+    conclusion: Optional[PgtEmbryoConclusionOut]
 
 
 class PgtPipelineHaplotypeOut(BaseModel):
@@ -493,10 +537,40 @@ class PgtAnalysisOut(BaseModel):
     rules: PgtRulesOut
 
 
+class PgtResultChoiceOut(BaseModel):
+    """A genetic result an analyst may conclude, and whether it needs a note that says why."""
+
+    result: PgtConcludedResult
+    needs_note: bool
+
+
+class PgtChromosomesChoiceOut(BaseModel):
+    """What an analyst may conclude of the chromosomes, and whether it needs a note."""
+
+    chromosomes: PgtConcludedChromosomes
+    needs_note: bool
+
+
+class PgtIndicationChoicesOut(BaseModel):
+    position: int
+    results: List[PgtResultChoiceOut]
+
+
+class PgtConclusionChoicesOut(BaseModel):
+    """What an analyst may conclude of one embryo as CoGA reads it now (``services/pgt_conclusion_rules.py``)."""
+
+    sample: str
+    # A digest of that reading: a save sends it, and is refused when CoGA reads the embryo otherwise by then.
+    reading: str
+    indications: List[PgtIndicationChoicesOut]
+    chromosomes: List[PgtChromosomesChoiceOut]
+
+
 class ServedPgtAnalysisOut(PgtAnalysisOut):
     """The PGT analysis as ``GET /families/{family_id}/pgt-analysis`` serves it, with the state of the
-    haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``). The signed
-    record does not hold these two: each indication's ``blocks_digest`` names the blocks it read."""
+    haplotype blocks it was read from (``haplotype_view_service.haplotype_blocks_state``) and what may be
+    concluded of each embryo. The signed record does not hold these: each indication's ``blocks_digest`` names
+    the blocks it read."""
 
     # As ``HaplotypeResponse.blocks_version``: the haplotype tracks show this answer on blocks of the
     # same version alone. None: the family has no assembly, so no blocks.
@@ -504,3 +578,5 @@ class ServedPgtAnalysisOut(PgtAnalysisOut):
     # A relative of unknown degree is not read on these blocks yet, so the calls may change: the pages
     # say so and ask again.
     relatives_unread: bool
+    # One per embryo, in the order of ``combined``.
+    conclusion_choices: List[PgtConclusionChoicesOut]

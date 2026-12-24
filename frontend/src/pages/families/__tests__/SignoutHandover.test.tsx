@@ -91,6 +91,7 @@ describe('SignoutHandover', () => {
       status: null,
       samples: [],
       known_pathogenic: [knownPathogenic()],
+      conclusion: null,
     };
     const unreviewed = { gate: 'unreviewed_findings' as const, message: '1 finding.', details: [], findings: [finding] };
     submissions = [{ ...SUBMITTED, concerns: [QC, unreviewed] }];

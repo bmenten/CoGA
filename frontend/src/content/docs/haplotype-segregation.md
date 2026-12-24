@@ -380,9 +380,9 @@ Use it to check CoGA's disease haplotype, and mind three things:
 For each embryo, CoGA compares the haplotypes it carries at each indication's ROI with that indication's disease
 haplotype(s). The calls appear in the **Embryo results** table on the family page: a row per embryo, a column per
 indication (its label and the model applied) with the embryo's call there as a badge, **Combined**, the embryo's calls
-read together (see [The combined call](#the-combined-call)), and its **Copy number** (see [Each embryo's copy
-number](#each-embryos-copy-number)). The live report shows the same table. The server works out each indication's
-calls from the stored haplotype blocks over its ROI and 1 Mb on each side, with that indication's model and statuses.
+read together (see [The combined call](#the-combined-call)), its **Copy number** (see [Each embryo's copy
+number](#each-embryos-copy-number)) and your own **Conclusion**. The live report shows the same table. The server works
+out the calls from the stored haplotype blocks over an ROI and 1 Mb on each side, with that indication's model and statuses.
 The haplotype tracks show the same answer: the disease haplotype(s) the server found at each indication's ROI, and
 each member's state there, an embryo's call or what the disease haplotype says of a parent or another relative. A
 track's border shows the worst of a member's states, as **Combined** reads an embryo's calls, and its name gives the
@@ -721,7 +721,8 @@ indication can still have a trisomy: read its copy number too.
 
 The **Copy number** column lists each embryo's gains and losses of more than 10 Mb, as CoGA called them
 from the embryo's QDNAseq and WisecondorX segments. No embryo call reads it, and CoGA gives no verdict on
-the chromosomes: **genome view** opens the embryo's tracks, on which you judge them.
+the chromosomes: **genome view** opens the embryo's tracks, on which you judge them for your conclusion
+(see *Conclude on each embryo* in the [user guide](/docs/user-guide/haplotype-segregation#conclude-on-each-embryo)).
 
 | The column reads | What it means |
 | --- | --- |
@@ -739,8 +740,7 @@ share from the bounds; noise in the data can move it. At the provisional bounds 
 mark it: look for a segment beside 0. The validation is to set these bounds. Triploidy or a balanced
 rearrangement cannot be recognised from these calls.
 
-Every such call is listed, whatever its tag and however many families carry it. **Sign out report**
-freezes the list with its limits, and the live report shows the **Embryo results** as this page does.
+Every such call is listed, whatever its tag and however many families carry it; a sign-out freezes the list.
 
 ### Phasing QC at the ROI
 

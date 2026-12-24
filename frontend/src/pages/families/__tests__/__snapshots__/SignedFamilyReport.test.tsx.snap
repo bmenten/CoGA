@@ -1854,6 +1854,131 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
       >
         PGT embryo results
       </h2>
+      <h4
+        class="report-subheading"
+      >
+        Conclusions
+      </h4>
+      <p
+        class="report-paragraph"
+      >
+        What the analyst concluded of each embryo. 
+        A conclusion stands beside CoGA’s calls and never changes them. The signed record holds both.
+         Version 
+        2
+         was signed out by
+         
+        <strong>
+          lab-signer
+        </strong>
+        .
+      </p>
+      <div
+        class="data-table-shell data-table-shell--fit overflow-x-auto"
+      >
+        <table
+          aria-label="Conclusion per embryo"
+          class="analysis-table embryo-results-table"
+        >
+          <thead>
+            <tr>
+              <th
+                scope="col"
+              >
+                Embryo
+              </th>
+              <th
+                scope="col"
+              >
+                Genetic result
+              </th>
+              <th
+                scope="col"
+              >
+                Chromosomes
+              </th>
+              <th
+                scope="col"
+              >
+                Note
+              </th>
+              <th
+                scope="col"
+              >
+                Concluded by
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th
+                scope="row"
+              >
+                E1
+              </th>
+              <td>
+                <div>
+                  GENE1
+                  : 
+                  <strong>
+                    Affected / at risk
+                  </strong>
+                </div>
+              </td>
+              <td>
+                Abnormal
+              </td>
+              <td>
+                Trisomy 21.
+              </td>
+              <td>
+                lab-analyst, 2026-10-02 09:30 UTC
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+              >
+                E2
+              </th>
+              <td
+                colspan="4"
+              >
+                No conclusion was recorded for this embryo.
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+              >
+                E3
+              </th>
+              <td>
+                <div>
+                  GENE1
+                  : 
+                  <strong>
+                    Unaffected
+                  </strong>
+                </div>
+              </td>
+              <td>
+                No abnormality seen
+              </td>
+              <td />
+              <td>
+                lab-signer, 2026-10-02 09:30 UTC
+                , who also signed
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p
+        class="report-paragraph"
+      >
+        “No abnormality seen”: the analyst saw no gain or loss of more than 10 Mb on the embryo’s tracks. It does not mean normal chromosomes, and a biopsy is not the whole embryo. CoGA had no copy-number calls of E3.
+      </p>
       <p
         class="report-paragraph"
       >

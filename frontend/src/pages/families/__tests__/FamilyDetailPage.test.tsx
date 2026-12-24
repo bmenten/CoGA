@@ -1175,6 +1175,7 @@ describe('FamilyDetailPage', () => {
         'GENE1 AD',
         'Combined (indications only)',
         'Copy number',
+        'Conclusion (analyst)',
       ]);
       const [, e1Combined] = within(await embryoRow('E1')).getAllByRole('cell');
       expect(within(e1Combined).getByText('Carrier')).toHaveClass('segregation-badge--carrier');

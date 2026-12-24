@@ -14,6 +14,7 @@ import type {
 import { segmentalLoss } from '../../../test/cniptFinding';
 import { knownPathogenic } from '../../../test/knownPathogenic';
 import { markedSearch } from '../../../test/markedSearch';
+import { pgtConclusion } from '../../../test/pgtAnalysis';
 import {
   SIGNED_PGT_ANALYSIS,
   SIGNED_PGT_INDICATION,
@@ -232,6 +233,19 @@ describe('signedVersionChanges', () => {
     );
   });
 
+  it('names what the analyst concluded otherwise of an embryo, never that its results moved since', () => {
+    const [e1, ...others] = SIGNED_PGT_ANALYSIS.combined;
+    const signedAs = (conclusion: typeof e1.conclusion) => ({
+      pgt_analysis: { ...SIGNED_PGT_ANALYSIS, combined: [{ ...e1, conclusion }, ...others] },
+    });
+    const conclusion = pgtConclusion();
+    expect(changes(signedAs(null), signedAs(conclusion)).sections).toBe('PGT embryo results (conclusions)');
+    expect(changes(signedAs(conclusion), signedAs({ ...conclusion, note: 'Read again.' })).sections).toBe(
+      'PGT embryo results (conclusions)',
+    );
+    expect(changes(signedAs(conclusion), signedAs({ ...conclusion, current: false })).sections).not.toContain('conclusions');
+  });
+
   it('leaves out who found a package folder’s change and when', () => {
     const [change] = COMPLETE_SNAPSHOT.package_source_changes;
     const found = { ...change, detected_at: '2026-12-01T10:00:00+00:00', found_at_sign_out: true };
@@ -294,7 +308,7 @@ describe('signedVersionChanges', () => {
           variants: [variant],
         },
         unreviewed_findings: [
-          { kind: 'small_variant', key: variant.variant_id, gene: null, reasons: ['clinvar_pathogenic'], status: null, samples: [], known_pathogenic: [variant] },
+          { kind: 'small_variant', key: variant.variant_id, gene: null, reasons: ['clinvar_pathogenic'], status: null, samples: [], known_pathogenic: [variant], conclusion: null },
         ],
       };
     };
