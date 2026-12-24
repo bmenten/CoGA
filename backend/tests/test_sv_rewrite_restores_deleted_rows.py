@@ -675,7 +675,7 @@ def mito_update(monkeypatch, tmp_path):
     patch_dataset_modules(monkeypatch, "count_family_small_variants", none_stored)
     patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
     patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", chrm_calls)
-    monkeypatch.setattr(family_package_datasets_mito, "_record_mtdna_sample_metadata", nothing)
+    monkeypatch.setattr(family_package_datasets_mito, "record_sample_mtdna_metadata", nothing)
     patch_dataset_modules(monkeypatch, "_update_sv_file_metadata", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
 

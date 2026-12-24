@@ -19,8 +19,10 @@ The family here is its own (a new id each run), so the golden trio is never touc
   file (its header alone). A chrM VCF without a variant record is a failed analysis (the
   owner's decision): the dataset fails before any call is replaced, and every
   sample's calls and chrM SVs stay as stored;
-* a third import in ``overwrite`` mode brings the new proband file alone: the proband's calls
-  are replaced and the mother's and the father's stay exactly as stored;
+* a third import in ``overwrite`` mode brings the new proband file alone, its annotation
+  counting haplogroups instead of naming them: the proband's calls are replaced, its haplogroup
+  goes with the calls it was read from, and the mother's and the father's calls and haplogroups
+  stay exactly as stored;
 * a new family's package with the mother's chrM VCF, the father's empty one and the mother's
   coverage BED: the mito dataset fails, with none of its calls stored, the coverage imports,
   and the family is flagged import-incomplete for ``mito``.
@@ -103,6 +105,8 @@ def _annotation(*rows: tuple[int, str, str, str]) -> str:
 _MOTHER_ANNOTATION = _annotation((73, "A", "G", "U5a1,H1"), (3243, "A", "G", "."), (16519, "T", "C", "U5a1"))
 _PROBAND_ANNOTATION = _annotation((73, "A", "G", "U5a1,H1"), (3243, "A", "G", "."), (9000, "C", "T", "U5a1"))
 _FATHER_ANNOTATION = _annotation((73, "A", "G", "U5a1,H1"), (263, "A", "G", "H1"))
+# mtDNA-Server's counts of the haplogroups that carry a variant, written with a decimal.
+_PROBAND_COUNTS_ANNOTATION = _annotation((73, "A", "G", "4247.0"), (10000, "G", "A", "471.0"))
 
 
 _SV_HEADER = (
@@ -281,6 +285,18 @@ async def _exercise(base: Path, family_id: str) -> dict:
             ).mappings().first()
         return dict(row) if row is not None else {}
 
+    async def mtdna_workspace() -> dict:
+        """What the family's mtDNA page reads from the API."""
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://e2e") as ac:
+            token = await _harness.login_admin_token(ac)
+            ac.headers["Authorization"] = f"Bearer {token}"
+            response = await ac.get(f"/api/families/{family_id}/mitochondrial-dna")
+        answer = {"status": response.status_code, "text": response.text}
+        if response.status_code == 200:
+            answer["json"] = response.json()
+        return answer
+
     out: dict = {"samples": {"father": father, "mother": mother, "proband": proband}}
 
     first = base / "first" / family_id
@@ -304,14 +320,7 @@ async def _exercise(base: Path, family_id: str) -> dict:
     await _merge_parts()
     out["rows_after_first_merge"] = await _mito_rows(family_uuid)
 
-    transport = ASGITransport(app=app, raise_app_exceptions=False)
-    async with AsyncClient(transport=transport, base_url="http://e2e") as ac:
-        token = await _harness.login_admin_token(ac)
-        ac.headers["Authorization"] = f"Bearer {token}"
-        response = await ac.get(f"/api/families/{family_id}/mitochondrial-dna")
-        out["mtdna"] = {"status": response.status_code, "text": response.text}
-        if response.status_code == 200:
-            out["mtdna"]["json"] = response.json()
+    out["mtdna"] = await mtdna_workspace()
 
     second = base / "second" / family_id
     _write_package(
@@ -323,12 +332,19 @@ async def _exercise(base: Path, family_id: str) -> dict:
     out["state_after_second"] = await family_state(family_id)
 
     third = base / "third" / family_id
-    _write_package(third, family_id, {proband: _PROBAND_V2}, sv_files={proband: _PROBAND_SV_V2})
+    _write_package(
+        third,
+        family_id,
+        {proband: _PROBAND_V2},
+        {proband: _PROBAND_COUNTS_ANNOTATION},
+        {proband: _PROBAND_SV_V2},
+    )
     out["third"] = await run_import(third, "overwrite")
     out["rows_after_third"] = await _mito_rows(family_uuid)
     out["sv_after_third"] = await _mito_sv_calls(family_uuid)
     await _merge_parts()
     out["rows_after_third_merge"] = await _mito_rows(family_uuid)
+    out["mtdna_after_third"] = await mtdna_workspace()
 
     # A new family: the mother's calls, the father's empty file, and the mother's coverage BED.
     other_id = f"{family_id}_NEW"
@@ -460,6 +476,15 @@ def test_reimport_replaces_only_the_imported_samples_calls(run) -> None:
     for rows in (run["rows_after_third"], run["rows_after_third_merge"]):
         assert _duplicate_keys(rows) == []
         assert _calls(rows) == expected
+
+
+def test_a_reimport_that_only_counts_haplogroups_leaves_the_sample_without_one(run) -> None:
+    mtdna = run["mtdna_after_third"]
+    assert mtdna["status"] == 200, mtdna["text"]
+    mother, proband, father = (run["samples"][role] for role in ("mother", "proband", "father"))
+    haplogroups = {sample["sample_id"]: sample["haplogroup"] for sample in mtdna["json"]["samples"]}
+    # Neither a count nor the haplogroup of the calls the import replaced.
+    assert haplogroups == {mother: "U5a1", proband: None, father: "H1"}
 
 
 def test_an_empty_chrm_vcf_flags_the_family_import_incomplete_for_mito(run) -> None:
