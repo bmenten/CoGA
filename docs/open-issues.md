@@ -52,6 +52,7 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
+| CLIN-95 | P2 | Bring the list of an embryo's gains and losses in line with the analyst's review of mosaicism: set the bounds of the segment calls, or the review's limit, from the TF-10 study | lab director, QA | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm the gene count CoGA suggests and that one of 4F–4H applies | QA, owner | |
 | CLIN-50 | P3 | Decide whether carrier screening reads Ensembl-only genes | owner | |
@@ -78,8 +79,8 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
   CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
-  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
-- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
+  CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
+- **Lab director:** REG-5, CLIN-10, CLIN-79, CLIN-80, CLIN-83, CLIN-85, CLIN-87, CLIN-88, CLIN-89, CLIN-90, CLIN-95, CLIN-18, CLIN-57, CLIN-61, CLIN-68, CLIN-70.
 
 ## P1
 
@@ -87,7 +88,6 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - QA confirms REQ-QC-005 ✅ and REQ-CARR-003 ✅ (the printed NIPT report names only the local panel version).
 - QA sets the status of REQ-PGT-008 as the owner worded it (tracks shown, no aneuploidy or mosaicism verdict); it reads ⚠.
-- The owner rewords REQ-PGT-007, REQ-PGT-009 and TF-05's "simultaneous aneuploidy" as REQ-PGT-008 was.
 - REQ-SEC-002 says every destructive change is admin-only, but a superuser deletes gene panels and variant tags (REQ-SEC-008): the owner rewords it.
 - REQ-TRACE-007: the owner answers its 🔲 (freeze frequencies, predictions, gene context too?); QA confirms the gap text.
 
@@ -209,6 +209,13 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - An embryo without a recorded sex (PED sex `0`) passes the sex check with the sex its data indicate (the owner's decision of 2026-11-18). The owner also wants a warning when its sex chromosomes look abnormal: monosomy X, XXY, or another anomaly.
 - The Sample QC reads an embryo's sex from the ngs-bits chrY/chrX read ratio (no chrX genotypes in an imputed callset). That ratio cannot tell X0 from XX or XXY from XY: it needs the X dosage against the autosomes.
 - Possible sources of X dosage: the per-contig coverage in the embryo's Qualimap `genome_results.txt` (not read yet), its ngs-bits chrX reads against Qualimap's mapped reads, or the copy-number segments on chrX and chrY (QDNAseq, WisecondorX). The structural-variant list already holds a QDNAseq chrX gain or loss read against the sex the embryo's chrY gives (REQ-DATA-017), and one of more than 10 Mb stands beside the embryo's results (REQ-PGT-015), but no warning is raised. The owner and the lab director choose one and its cut-offs. REQ-PGT-008 (no automatic aneuploidy detector) and TF-01 §3.3 then name this check.
+
+### CLIN-95 · Mosaicism in an embryo: the review and the list
+
+- The analyst's review of an embryo's aneuploidy covers mosaicism above 35 % (TF-01 §3.3). The list of gains and losses beside the embryo's result (REQ-PGT-015) holds the segments past the bounds of the segment calls, provisionally log2 ±0.35. By calculation that is a third copy from about 55 % of the cells on, and the loss of one of two copies from about 43 % on.
+- A mosaic between the two is not listed, and the coverage and segment tracks do not colour it at their standard ±0.35. The analyst sees it only as a segment beside 0, or as a shift on the APCAD track.
+- TF-10 §3.2 measures from which share of the cells a gain and a loss are called, how many calls are false, and what the analyst finds on the tracks.
+- With that result the lab director and QA choose: lower bounds, which list lower mosaics and more false calls (35 % of the cells lies at about log2 +0.23 and −0.28, by the same calculation); or a higher limit of the review in TF-01. The bounds are QC thresholds, set per profile with a reason, and apply to later imports.
 
 ### CLIN-80 · The NIPT cohort rule before diagnostic use
 

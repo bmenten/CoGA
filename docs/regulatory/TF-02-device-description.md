@@ -27,10 +27,10 @@
 
 See [TF-01 Intended Purpose Statement](TF-01-intended-purpose.md). CoGA is decision-support
 software for genomic variant interpretation across seven clinical applications (monogenic
-NIPT, expanded carrier screening, PGT, rare-disorder diagnostics from long-read and from
-short-read whole-genome sequencing, combined mtDNA + nuclear mitochondrial-disease testing
-from ONT long-read adaptive sampling, and conventional NIPT screening for fetal aneuploidy from
-the copy number of maternal plasma).
+NIPT, expanded carrier screening, PGT for a monogenic disorder, rare-disorder diagnostics from
+long-read and from short-read whole-genome sequencing, combined mtDNA + nuclear
+mitochondrial-disease testing from ONT long-read adaptive sampling, and conventional NIPT
+screening for fetal aneuploidy from the copy number of maternal plasma).
 
 ## 3. Device boundary
 
