@@ -22,6 +22,8 @@ from .data_scope import chromosome_aliases
 from .family_metadata_context import FamilyMetadataContext
 from .repeat_count_units import known_count_unit_difference
 from .repeat_expansion_classifier import _classified_call, summarize_repeat_status
+from .repeat_parental_alleles import Region, read_parental_alleles
+from .small_variant_inheritance_pairs import _family_pedigree
 from .stored_values import int_or_none as _as_int, list_or_empty
 from .unanswered_loci import CatalogueLocus, MemberCall, unanswered_loci
 
@@ -227,6 +229,7 @@ async def get_family_repeat_expansion_table_response(
         for row in context.sample_rows
     }
     grouped: dict[str, dict[str, Any]] = {}
+    regions: dict[tuple[str, str], Region] = {}
     for row in rows:
         warning_min = row.get("warning_min")
         pathogenic_min = row.get("pathogenic_min")
@@ -272,6 +275,7 @@ async def get_family_repeat_expansion_table_response(
         elif locus["status"] != "review":
             locus["review_reason"] = None
         sample_name = context.sample_uuid_to_name.get(row["sample_uuid"], row["sample_uuid"])
+        regions[key, sample_name] = (int(row.get("start", 0)), int(row.get("end", 0)))
         locus["calls"][sample_name] = RepeatExpansionSampleCallOut(
             sample=sample_name,
             role=meta.get("role"),
@@ -287,6 +291,7 @@ async def get_family_repeat_expansion_table_response(
         )
 
     ordered_rows = [RepeatExpansionRowOut(**row) for row in grouped.values()]
+    read_parental_alleles(ordered_rows, _family_pedigree(context), regions)
     ordered_rows.sort(key=lambda row: (row.chr, row.start, row.gene, row.locus_id))
     samples = [
         FamilyMemberOut.model_validate(

@@ -518,14 +518,15 @@ or Paraphase region that carries a classification or the Report tag freezes the 
 (`services/finding_review_pg.py`):
 
 - a repeat locus: its entry as the signed record's `repeat_expansions` section freezes it (each
-  member's call with what its alleles say at the locus's inheritance, alleles, near-boundary
-  warnings, the locus's thresholds and QA's counting-units record);
+  member's call with what its alleles say at the locus's inheritance and which parent a child's fit,
+  alleles, near-boundary warnings, the locus's thresholds and QA's counting-units record);
 - a Paraphase region: its entry in `paraphase`, without each result's load time.
 
 A save that sets or changes the classification, or adds the Report tag, freezes them again. A save
 of only tags or the note keeps them, so it cannot clear a change without a new judgement. A re-import
 with other counts or copy numbers, a new catalogue threshold, or a count correction at the locus
-each changes what a review froze. The repeat and Paraphase tables
+each changes what a review froze. So does a changed pedigree, but only at the repeat loci where a
+child's alleles then read differently against the parents. The repeat and Paraphase tables
 (`GET /families/{family_id}/repeat-expansions`, `/paraphase`) give each review's `drift`:
 `unchanged`; `changed`, with `changes` listing each difference as `path: before → after`, a
 member's call named by its sample (`calls[PROBAND].alleles[1].repeat_count: 34 → 38`); `not_found`
@@ -854,6 +855,32 @@ STRchive's file states no release.
     CoGA counts); or, on chrX, the sex is not recorded, or a man has two different alleles;
   - null: no pathogenic allele, or one at a locus that is dominant, dominant as well as recessive, or
     of no stated inheritance.
+- Per call of a child, whether its alleles fit the parents' (`parental_fit`), and per allele the
+  parents it may be from (`parents`) (REQ-DIAG-016, `services/repeat_parental_alleles.py`). A child
+  has one allele from each parent: one must fit the mother and the other the father. With one parent
+  to compare, one must fit that parent. It changes no status and asks nothing at sign-out.
+  - `parental_fit`: the parents compared (`compared_with`) and the `result`: `fits`, `does_not_fit`,
+    or `not_told`, when a call shows a single length and an allele may not have been read.
+  - `parents`: per parent, how the allele matches (`match`) and the count and length of the parent's
+    allele that says so. An empty list is an allele in no parent compared, never called de novo.
+    - `fits`: the same length within one repeat unit in bases (`TOLERANCE_UNITS`, provisional until
+      QA confirms it, CLIN-90), and both abnormal or neither: abnormal is in the grey zone or above,
+      or as long as a pathogenic allele. The length says nothing where the reference allele is that
+      long (FAME8_RAI1, CHNG3_MIR7-2);
+    - `changed`: both are abnormal and their lengths differ more; or they are within one unit and only
+      one of them is abnormal;
+    - `one_length`: the parent lacks it but shows a single length, so an allele may not have been read;
+    - `not_compared`: that parent has no call to compare, and the allele may be theirs.
+  - Of the ways to lay the two alleles at the two parents, the one that assumes least is read; when
+    more than one does, an allele may be from either parent.
+  - The pedigree is the one the small-variant filters read (`FamilyPedigree`): people, not samples. A
+    parent sampled twice is one parent with the alleles of both samples; each sample of a child is
+    read alone, as it checks that file.
+  - On chrX, outside the pseudo-autosomal regions, a son is compared with his mother alone, and a
+    father has one allele to pass on to a daughter.
+  - Null: no parent to compare; a locus outside the catalogue; a call without a length; on chrX a
+    child of unknown sex or a man with two different alleles. A parent whose file reads the locus over
+    another region is not compared there.
 - Per locus: QA's record of TRGT's counting units there, as `repeat_locus_count_units` held it
   (`count_units`: the correction `count_offset`, the `reason`, who (`updated_by`) and when
   (`updated_at`); for a locus without a record `count_offset: 0` and the rest null), with the
@@ -2027,6 +2054,15 @@ within 3 repeats of 55 (Premutation)*); a count QA's correction changed shows TR
 reason, by whom and when. Where a record holds a correction, one sentence says what the bracketed
 count is. After the calls, *Alleles* gives what each count rests on (*PROBAND 40: 120 bp (117–126),
 12 reads, purity 98 %, methylation 42 %*).
+
+**A child's repeat alleles and the parents.** The repeat page, the reported findings and every call of
+the signed record say it in the same words (`frontend/src/lib/repeatParents.ts`): which parent an
+allele from the grey zone on is from (*82: from the mother (82 in her)*, *300: changed from the
+mother’s 82*), what does not fit (*40: in neither parent*), and what cannot be told (*40: parent not
+told; the mother shows one length (9)*). Nothing is said where all alleles are normal and fit. The
+signed record also gives each allele's parent under *Alleles*, and says at how many loci each child's
+alleles fitted, with the loci that did not. What a remark leaves open is its hover on the page and a
+line of its own on the report, which prints.
 
 **Evidence.** Under *Evidence drift at sign-out* a signed version lists the SV/CNV classifications
 whose evidence had moved at sign-out with the small variants', and says when its record holds no

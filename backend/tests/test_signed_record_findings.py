@@ -82,6 +82,7 @@ def test_each_repeat_call_is_frozen_with_its_status_and_the_thresholds_behind_it
             "interruption_label": None,
             "status": "normal",
             "count_unit_warning": None,
+            "parents": None,
         },
         {
             "repeat_count": 40,
@@ -94,6 +95,7 @@ def test_each_repeat_call_is_frozen_with_its_status_and_the_thresholds_behind_it
             "interruption_label": None,
             "status": "pathogenic",
             "count_unit_warning": None,
+            "parents": None,
         },
     ]
     # No QA record for the locus: no correction.

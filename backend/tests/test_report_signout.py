@@ -4829,10 +4829,11 @@ def _repeat_section(count_units: dict, *, count: int = 53, warning: dict | None 
                         "genotype": "1/2",
                         "status": "intermediate",
                         "inheritance_reading": None,
+                        "parental_fit": None,
                         "note": None,
                         "alleles": [
-                            {"repeat_count": 30, "trgt_repeat_count": 30, "bp_length": 90, "length_range": None, "support_reads": 20, "purity": None, "methylation": None, "interruption_label": None, "status": "normal", "count_unit_warning": None},
-                            {"repeat_count": count, "trgt_repeat_count": count, "bp_length": count * 3, "length_range": None, "support_reads": 18, "purity": None, "methylation": None, "interruption_label": None, "status": "intermediate", "count_unit_warning": warning},
+                            {"repeat_count": 30, "trgt_repeat_count": 30, "bp_length": 90, "length_range": None, "support_reads": 20, "purity": None, "methylation": None, "interruption_label": None, "status": "normal", "count_unit_warning": None, "parents": None},
+                            {"repeat_count": count, "trgt_repeat_count": count, "bp_length": count * 3, "length_range": None, "support_reads": 18, "purity": None, "methylation": None, "interruption_label": None, "status": "intermediate", "count_unit_warning": warning, "parents": None},
                         ],
                     }
                 ],

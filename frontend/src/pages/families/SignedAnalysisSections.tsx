@@ -4,6 +4,7 @@ import type {
   SnapshotIntakeDelivery,
   SnapshotPackageSourceChange,
 } from '../../lib/apiSchema.generated';
+import { repeatParentNotes, repeatParentRemarks } from '../../lib/repeatParents';
 import { repeatReadingNotes } from '../../lib/repeatStatus';
 import { memberAddedOrRemoved } from '../../components/IntakeCorrectionsNotice';
 import {
@@ -38,7 +39,7 @@ import {
 } from './signedReferenceWording';
 import { isNiptRecord, type SignedReport } from './signedReportRecord';
 import { describeSignedQcMetric, qcStatusLabel } from './signedQcWording';
-import { describeCountCorrections, describeCountUnitMargin } from './signedRepeatWording';
+import { describeCountCorrections, describeCountUnitMargin, describeParentalFits } from './signedRepeatWording';
 import GeneCoverageSection from './SignedGeneCoverageSection';
 import SignedMitoSection from './SignedMitoSection';
 import { PgtAnalysisSection } from './SignedPgtSection';
@@ -253,9 +254,14 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
           {describeCountCorrections(repeats) ? (
             <p className="report-paragraph">{describeCountCorrections(repeats)}</p>
           ) : null}
-          {repeatReadingNotes(
-            repeats.loci.flatMap((locus) => locus.calls.map((call) => call.inheritance_reading)),
-          ).map((note) => (
+          {/* Only where a child was compared with a parent. */}
+          {describeParentalFits(repeats) ? <p className="report-paragraph">{describeParentalFits(repeats)}</p> : null}
+          {[
+            ...repeatReadingNotes(
+              repeats.loci.flatMap((locus) => locus.calls.map((call) => call.inheritance_reading)),
+            ),
+            ...repeatParentNotes(repeats.loci.flatMap((locus) => locus.calls.flatMap(repeatParentRemarks))),
+          ].map((note) => (
             <p key={note} className="report-paragraph">
               {note}
             </p>

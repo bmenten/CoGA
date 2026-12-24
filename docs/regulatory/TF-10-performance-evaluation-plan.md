@@ -369,6 +369,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     inheritance: one of two alleles at a recessive locus against both, a male's single chrX allele, a
     female's one of two, and each case CoGA leaves unresolved (an RFC1 allele expanded with a motif
     it does not count among them).
+  - The parent each repeat allele of a child fits (CLIN-90), on the laboratory's own trios: the
+    tolerance of one repeat unit, per motif length and allele length; the loci that do not fit in
+    true trios, and why; how many fit when a parent is exchanged for an unrelated person; and that
+    an expansion passed on is read from the parent who has it, at the same or another length.
   - The repeat loci and Paraphase regions named as without an answer, on a delivery of each type and
     of each Paraphase version in use: none that the file does answer, under another name than the
     catalogue's, and none left out.

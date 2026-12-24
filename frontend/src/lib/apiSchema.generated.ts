@@ -4878,6 +4878,17 @@ export interface ReferenceUploadResult {
   replaced: boolean;
 }
 
+/**
+ * A parent a child's allele may be from, and the parent's allele that says so: none of a parent
+ * who could not be compared.
+ */
+export interface RepeatAlleleParentOut {
+  role: "father" | "mother";
+  match: "fits" | "changed" | "one_length" | "not_compared";
+  repeat_count: number | null;
+  bp_length: number | null;
+}
+
 /** The nearest count on one side of a call's count that reads another status. */
 export interface RepeatCountBoundaryOut {
   repeat_count: number;
@@ -4909,6 +4920,7 @@ export interface RepeatExpansionAlleleOut {
   interruption_label: string | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   count_unit_warning: RepeatCountUnitWarningOut | null;
+  parents: RepeatAlleleParentOut[] | null;
 }
 
 export interface RepeatExpansionMotifCountOut {
@@ -4963,6 +4975,7 @@ export interface RepeatExpansionSampleCallOut {
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   review_reason: "outside_ranges" | "male_x_alleles" | null;
   inheritance_reading: "one_of_two" | "biallelic" | "hemizygous" | "heterozygous" | "unresolved" | null;
+  parental_fit: RepeatParentalFitOut | null;
   note: string | null;
 }
 
@@ -5068,6 +5081,16 @@ export interface RepeatMotifSpanOut {
   motif: string;
   start: number;
   end: number;
+}
+
+/**
+ * Whether a child's two alleles can be one of each parent's, by their lengths
+ * (repeat_parental_alleles). ``not_told``: they do not fit, but a call shows a single length, so
+ * an allele may not have been read.
+ */
+export interface RepeatParentalFitOut {
+  compared_with: ("father" | "mother")[];
+  result: "fits" | "does_not_fit" | "not_told";
 }
 
 /**
@@ -6924,6 +6947,7 @@ export interface SnapshotRepeatAllele {
   interruption_label: string | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   count_unit_warning: RepeatCountUnitWarningOut | null;
+  parents: RepeatAlleleParentOut[] | null;
 }
 
 export interface SnapshotRepeatCall {
@@ -6931,6 +6955,7 @@ export interface SnapshotRepeatCall {
   genotype: string | null;
   status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
   inheritance_reading: "one_of_two" | "biallelic" | "hemizygous" | "heterozygous" | "unresolved" | null;
+  parental_fit: RepeatParentalFitOut | null;
   note: string | null;
   alleles: SnapshotRepeatAllele[];
 }

@@ -259,6 +259,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/repeat_expansion_pg.py": 92.0,
     "backend/app/services/repeat_expansion_queries.py": 90.0,
     "backend/app/services/repeat_expansion_seeding.py": 94.0,
+    # (100.0 measured locally: the parent each repeat allele of a child fits, or that CoGA cannot tell)
+    "backend/app/services/repeat_parental_alleles.py": 97.0,
     # (100.0 measured locally: the report code the EPD report quotes)
     "backend/app/services/report_code.py": 97.0,
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0 measured locally)

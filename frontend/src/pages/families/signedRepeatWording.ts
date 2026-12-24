@@ -16,6 +16,7 @@ import {
   describeCountUnitWarning,
 } from '../../lib/repeatStatus';
 import { describeAlleleEvidence } from '../../lib/repeatAlleleEvidence';
+import { REPEAT_PARENTAL_FIT_NOTE, repeatParentWord, repeatParentalFits } from '../../lib/repeatParents';
 import { formatUtcMinute } from '../../lib/format';
 
 /** A locus's thresholds as the record froze them: "grey zone from 27, pathogenic from 36". */
@@ -92,14 +93,18 @@ export const describeCountUnits = (units: SnapshotCountUnits): string => {
 };
 
 /**
- * What each allele's count at a locus rested on: "PROBAND 18: 54 bp; 40: 120 bp (117–126), 12
- * reads, purity 98 %.". Null when TRGT gave none of it for any allele.
+ * What each allele's count at a locus rested on, and the parent a child's fits: "PROBAND 18: 54 bp,
+ * parent: father; 40: 120 bp (117–126), 12 reads, purity 98 %, parent: mother.". Null when there is
+ * none of it for any allele.
  */
 export const describeRepeatLocusEvidence = (locus: SnapshotRepeatLocus): string | null => {
   const calls = locus.calls.flatMap((call) => {
     const alleles = call.alleles.flatMap((allele) => {
-      const evidence = describeAlleleEvidence(allele);
-      return evidence ? [`${allele.repeat_count ?? '?'}: ${evidence}`] : [];
+      const evidence = [
+        describeAlleleEvidence(allele),
+        allele.parents ? `parent: ${repeatParentWord(allele, call.parental_fit)}` : '',
+      ].filter(Boolean);
+      return evidence.length ? [`${allele.repeat_count ?? '?'}: ${evidence.join(', ')}`] : [];
     });
     return alleles.length ? [`${call.sample} ${alleles.join('; ')}`] : [];
   });
@@ -118,3 +123,17 @@ export const describeCountCorrections = (repeats: SnapshotRepeatExpansions): str
   repeats.loci.some((locus) => locus.count_units.count_offset !== 0)
     ? 'Where QA had recorded a count correction for a locus, each count there is TRGT’s count with that correction, the count its status was classified from; TRGT’s own count follows in brackets.'
     : null;
+
+/**
+ * At how many loci each child's alleles fitted the parents', as the repeat page's header counts them:
+ * "The alleles of PROBAND fitted the parents’ at 76 of 78 loci. No fit: HTT. …"; null where no
+ * child was compared.
+ */
+export const describeParentalFits = (repeats: SnapshotRepeatExpansions): string | null => {
+  const loci = repeats.loci.map((locus) => ({ name: locus.gene ?? locus.locus_id, calls: locus.calls }));
+  const samples = [...new Set(loci.flatMap(({ calls }) => calls.map((call) => call.sample)))];
+  const children = repeatParentalFits(loci, samples).map(
+    ({ sample, fits, exceptions }) => `The alleles of ${sample} fitted the parents’ at ${fits}. ${exceptions}`,
+  );
+  return children.length ? [...children, REPEAT_PARENTAL_FIT_NOTE].join(' ') : null;
+};

@@ -272,7 +272,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     on: the allele's length and its range, the reads that span it, its purity and its methylation.
     Beside each count near a
     classification boundary, its *Near a boundary* warning. Beside a pathogenic call, what its alleles
-    say at the locus's inheritance (*One of two alleles (recessive disease)*). For each repeat locus,
+    say at the locus's inheritance (*One of two alleles (recessive disease)*). For a child with a
+    parent in the analysis, which parent each allele fits by its length. For each repeat locus,
     QA's count correction there, with the reason, by whom and when. With both, the repeat loci and the
     Paraphase regions of the catalogue that gave **no answer**, and in whom, so that nothing there reads
     as normal;
@@ -731,8 +732,10 @@ It shows what the record holds (section 4):
 - the gene panels applied, the repeat expansions, the Paraphase results and the reference-data
   releases. A pathogenic repeat call says what its alleles mean at the locus's inheritance, in the
   words and the colours of the repeat page, and the section says once what *One of two alleles
-  (recessive disease)* and *Second allele not resolved* leave open. A repeat count near a boundary is
-  marked beside its call (*⚠ Near a boundary: 53 is within
+  (recessive disease)* and *Second allele not resolved* leave open. A child's call says which parent an
+  expanded allele is from (*82: from the mother (82 in her)*) and what does not fit the parents (*40:
+  in neither parent*), and the section says at how many loci each child's alleles fitted. A repeat
+  count near a boundary is marked beside its call (*⚠ Near a boundary: 53 is within
   3 repeats of 55 (Premutation)*). A count QA's correction changed shows TRGT's own in brackets, *18
   (TRGT 19)*. Each locus says QA's count correction there (*TRGT’s count −1*, or none), with the
   reason, by whom and when, and *Alleles* gives what each count rests on (*PROBAND 40: 120 bp

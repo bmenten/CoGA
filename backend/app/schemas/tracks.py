@@ -9,6 +9,7 @@ from .families import (
     FamilyMemberOut,
 )
 from .reviews import FindingReviewOut
+from .sv_parents import ParentRole
 
 AlignmentFormat = Literal["bam", "cram"]
 
@@ -338,6 +339,32 @@ RepeatReviewReason = Literal["outside_ranges", "male_x_alleles"]
 RepeatInheritanceReading = Literal["one_of_two", "biallelic", "hemizygous", "heterozygous", "unresolved"]
 
 
+# How a parent explains a child's repeat allele (repeat_parental_alleles): the parent has it at the
+# same length, within the tolerance (``fits``); it changed length when it was passed on
+# (``changed``); the parent lacks it but shows a single length, so a second allele may not have been
+# read (``one_length``); the parent's alleles could not be compared (``not_compared``).
+RepeatAlleleMatch = Literal["fits", "changed", "one_length", "not_compared"]
+
+
+class RepeatAlleleParentOut(BaseModel):
+    """A parent a child's allele may be from, and the parent's allele that says so: none of a parent
+    who could not be compared."""
+
+    role: ParentRole
+    match: RepeatAlleleMatch
+    repeat_count: Optional[int]
+    bp_length: Optional[int]
+
+
+class RepeatParentalFitOut(BaseModel):
+    """Whether a child's two alleles can be one of each parent's, by their lengths
+    (repeat_parental_alleles). ``not_told``: they do not fit, but a call shows a single length, so
+    an allele may not have been read."""
+
+    compared_with: List[ParentRole]
+    result: Literal["fits", "does_not_fit", "not_told"]
+
+
 class RepeatExpansionMotifCountOut(BaseModel):
     motif: str
     count: int
@@ -393,6 +420,9 @@ class RepeatExpansionAlleleOut(BaseModel):
     status: RepeatStatus = "unknown"
     # Set when the count is within the margin of a classification boundary.
     count_unit_warning: Optional[RepeatCountUnitWarningOut] = None
+    # The parents a child's allele may be from; empty for one in no parent compared, None for an
+    # allele compared with none (the call's ``parental_fit`` is None, or it has no length).
+    parents: Optional[List[RepeatAlleleParentOut]] = None
 
 
 class RepeatExpansionSampleCallOut(BaseModel):
@@ -409,6 +439,9 @@ class RepeatExpansionSampleCallOut(BaseModel):
     # What the pathogenic alleles say at the locus's inheritance, beside the status; None
     # without one, and where one is enough (dominant) or the inheritance does not decide.
     inheritance_reading: Optional[RepeatInheritanceReading] = None
+    # Whether a child's alleles fit the parents'; None for a member without a recorded parent whose
+    # alleles can be compared, and at a locus outside the catalogue. It changes no status.
+    parental_fit: Optional[RepeatParentalFitOut] = None
     # Why the call needs a second look beyond its allele sizes (a male with two
     # different chrX alleles), or why no catalogue locus classifies it (its TRID names
     # several STRchive loci and its region does not pick one), or None.

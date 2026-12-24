@@ -252,6 +252,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
           genotype: '0/1',
           status: 'pathogenic',
           inheritance_reading: null,
+          parental_fit: null,
           note: null,
           alleles: [
             {
@@ -265,6 +266,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
               interruption_label: null,
               status: 'normal',
               count_unit_warning: null,
+              parents: null,
             },
             {
               repeat_count: 40,
@@ -277,6 +279,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
               interruption_label: null,
               status: 'pathogenic',
               count_unit_warning: null,
+              parents: null,
             },
           ],
         },
@@ -308,6 +311,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
           genotype: '1/2',
           status: 'intermediate',
           inheritance_reading: null,
+          parental_fit: null,
           note: null,
           alleles: [
             {
@@ -321,6 +325,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
               interruption_label: null,
               status: 'normal',
               count_unit_warning: null,
+              parents: null,
             },
             {
               repeat_count: 53,
@@ -337,6 +342,7 @@ export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
                 margin: 3,
                 boundaries: [{ repeat_count: 55, status: 'premutation' }],
               },
+              parents: null,
             },
           ],
         },

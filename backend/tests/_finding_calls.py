@@ -17,6 +17,7 @@ def repeat_call(sample: str, status: str, counts: list[int], warning: dict | Non
         "genotype": "0/1",
         "status": status,
         "inheritance_reading": None,
+        "parental_fit": None,
         "note": None,
         "alleles": [
             {
@@ -30,6 +31,7 @@ def repeat_call(sample: str, status: str, counts: list[int], warning: dict | Non
                 "interruption_label": None,
                 "status": status,
                 "count_unit_warning": warning if index == len(counts) - 1 else None,
+                "parents": None,
             }
             for index, count in enumerate(counts)
         ],

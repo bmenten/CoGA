@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import InfoTip from '../../components/InfoTip';
 import { alleleFraction, alleleLength } from '../../lib/repeatAlleleEvidence';
+import { repeatParentWord } from '../../lib/repeatParents';
 import { formatCorrectedCounts } from '../../lib/repeatStatus';
 import type { ApiFamilyMember, ApiRepeatExpansionAllele, ApiRepeatExpansionRow } from '../../lib/apiTypes';
 import { FindingMore } from './FindingCard';
@@ -83,6 +84,14 @@ const AlleleTable: React.FC<{ row: ApiRepeatExpansionRow; members: ApiFamilyMemb
             <th scope="col">Sample</th>
             <th scope="col">Repeats</th>
             <th scope="col">
+              <InfoTip
+                staticChild
+                label="The parent the allele fits, within one repeat unit in length. An expanded allele can fit at another length. Either: it fits both, or one of them is not compared. Not told: that parent shows one length, so an allele may not have been read. Empty: no parent to compare, or a call that cannot be compared."
+              >
+                Parent
+              </InfoTip>
+            </th>
+            <th scope="col">
               <InfoTip staticChild label="The allele's length in bases, with the range of lengths TRGT gives it.">
                 Length
               </InfoTip>
@@ -118,6 +127,7 @@ const AlleleTable: React.FC<{ row: ApiRepeatExpansionRow; members: ApiFamilyMemb
                   </th>
                 ) : null}
                 <td>{formatCorrectedCounts([allele.repeat_count], [allele.trgt_repeat_count]) ?? '—'}</td>
+                <td>{repeatParentWord(allele, call.parental_fit)}</td>
                 <td>{alleleLength(allele) ?? '—'}</td>
                 <td>{allele.support_reads ?? '—'}</td>
                 <td>{alleleFraction(allele.purity) ?? '—'}</td>
@@ -146,7 +156,7 @@ const AlleleTable: React.FC<{ row: ApiRepeatExpansionRow; members: ApiFamilyMemb
           ) : null}
         </ul>
       ) : null}
-      <p className="table-subtle">As TRGT gives them; none of these values changes the status.</p>
+      <p className="table-subtle">As TRGT gives them, but for the parent, which CoGA reads; none of these values changes the status.</p>
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React from 'react';
 import InfoTip from '../../components/InfoTip';
 import type { ApiRepeatInheritanceReading, ApiRepeatStatus } from '../../lib/apiTypes';
+import type { RepeatParentRemark } from '../../lib/repeatParents';
 import {
   REPEAT_READING_LABEL,
   REPEAT_READING_NOTE,
@@ -9,6 +10,7 @@ import {
   type RepeatCallReading,
 } from '../../lib/repeatStatus';
 import { StatusChip, type GenotypeTone } from './FamilyGenotypeGrid';
+import { RepeatParentRemarks } from './RepeatParents';
 
 /**
  * A repeat call's status in its colour, with what its alleles say at the locus's inheritance
@@ -48,14 +50,23 @@ export const RepeatReadingWords: React.FC<{ reading: ApiRepeatInheritanceReading
   );
 };
 
-/** A call's or a locus's status, with its reading's words beside it. */
-const RepeatCallStatus: React.FC<{ call: RepeatCallReading }> = ({ call }) => (
+/** A call's or a locus's status, with its reading's words beside it and, on a report, what is said of a child's alleles and the parents. */
+const RepeatCallStatus: React.FC<{ call: RepeatCallReading; remarks?: RepeatParentRemark[] }> = ({
+  call,
+  remarks = [],
+}) => (
   <>
     <RepeatStatusChip call={call} />
     {call.inheritance_reading ? (
       <>
         {' '}
         <RepeatReadingWords reading={call.inheritance_reading} />
+      </>
+    ) : null}
+    {remarks.length ? (
+      <>
+        {' · '}
+        <RepeatParentRemarks remarks={remarks} />
       </>
     ) : null}
   </>

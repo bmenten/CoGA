@@ -129,6 +129,8 @@ _REPEAT_LOCUS = {
             "genotype": "30/60",
             "status": "premutation",
             "inheritance_reading": None,
+            # Her own mother is in the family too.
+            "parental_fit": {"compared_with": ["mother"], "result": "fits"},
             "note": None,
             "alleles": [
                 {
@@ -142,6 +144,7 @@ _REPEAT_LOCUS = {
                     "interruption_label": None,
                     "status": "normal",
                     "count_unit_warning": None,
+                    "parents": [{"role": "father", "match": "not_compared", "repeat_count": None, "bp_length": None}],
                 },
                 {
                     "repeat_count": 60,
@@ -158,6 +161,7 @@ _REPEAT_LOCUS = {
                         "margin": 5,
                         "boundaries": [{"repeat_count": 55, "status": "intermediate"}],
                     },
+                    "parents": [{"role": "mother", "match": "fits", "repeat_count": 59, "bp_length": 177}],
                 },
             ],
         }

@@ -1778,13 +1778,13 @@ describe('the repeat and Paraphase reviews', () => {
       disease: 'Huntington disease',
       classificationLabel: 'Pathogenic',
       reviewedBy: 'analyst',
-      calls: [{ sample: 'PROBAND', call: '18 / 40', status: 'pathogenic', inheritanceReading: 'one_of_two' }],
+      calls: [{ sample: 'PROBAND', call: '18 / 40', status: 'pathogenic', inheritanceReading: 'one_of_two', parentRemarks: [] }],
     });
     expect(rccx).toMatchObject({ kind: 'paraphase', key: 'RCCX', gene: 'RCCX module', disease: null });
     expect(rccx.calls).toEqual([
-      { sample: 'PROBAND', call: 'Total CN 4 · alleles WT / Q319X', status: 'review', inheritanceReading: null },
-      { sample: 'MOTHER', call: 'alleles not given, phasing failed', status: 'review', inheritanceReading: null },
-      { sample: 'FATHER', call: 'Total CN 4', status: 'none', inheritanceReading: null },
+      { sample: 'PROBAND', call: 'Total CN 4 · alleles WT / Q319X', status: 'review', inheritanceReading: null, parentRemarks: [] },
+      { sample: 'MOTHER', call: 'alleles not given, phasing failed', status: 'review', inheritanceReading: null, parentRemarks: [] },
+      { sample: 'FATHER', call: 'Total CN 4', status: 'none', inheritanceReading: null, parentRemarks: [] },
     ]);
     expect(rccx.drift).toEqual({ status: 'changed', changes: ['PROBAND: Total CN 4 → 3'] });
     expect(smn).toMatchObject({ kind: 'paraphase', gene: null, calls: [], reported: false });

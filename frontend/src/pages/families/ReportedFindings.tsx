@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ApiParaphaseGeneResult, ApiRepeatExpansionRow, ApiRepeatStatus } from '../../lib/apiTypes';
+import { repeatParentNotes, repeatParentRemarks } from '../../lib/repeatParents';
 import { formatCorrectedCounts, repeatReadingNotes } from '../../lib/repeatStatus';
 import RepeatCallStatus from './RepeatCallStatus';
 import { COLLABORATION_QUICK_TAGS } from './smallVariantTags';
@@ -11,7 +12,8 @@ import { FINDING_DRIFT_LABEL, differsFromStatus, findingClassificationLabel, typ
  * The repeat loci and Paraphase regions marked Report (docs/repeat-paraphase-review-design.md,
  * B2, B7): on the live report from the pages' tables, on a signed version from its record. Each
  * names its gene and disease, every member's call with CoGA's status (a repeat's with what its
- * alleles say at the locus's inheritance, and what that leaves open), the analyst's
+ * alleles say at the locus's inheritance, a child's with the parent an expanded allele is from, and
+ * what each leaves open), the analyst's
  * classification and note, whether that classification agrees with none of the calls (H18),
  * and whether the calls changed since the review. The signed version lists every call
  * besides, under what the analysis looked at.
@@ -24,17 +26,18 @@ export interface ReportedFinding {
   classification: string | null;
   differs: boolean;
   calls: { sample: string; call: string | null; status: React.ReactNode }[];
-  /** What the readings beside the repeat calls leave open (repeatReadingNotes). */
+  /** What the words beside the repeat calls leave open (repeatReadingNotes, repeatParentNotes). */
   callNotes: string[];
   note: string | null;
   drift: { label: string; changes: string[] } | null;
 }
 
-/** The status of a call the record froze, as its page shows it: a repeat's in its colour, with what its alleles say at the locus's inheritance. */
+/** The status of a call the record froze, as its page shows it: a repeat's in its colour, with what its alleles say at the locus's inheritance and of the parents. */
 export const signedCallStatus = (kind: FindingKind, call: SignedFindingCall): React.ReactNode =>
   kind === 'repeat' ? (
     <RepeatCallStatus
       call={{ status: (call.status ?? 'unknown') as ApiRepeatStatus, inheritance_reading: call.inheritanceReading }}
+      remarks={call.parentRemarks}
     />
   ) : (
     paraphaseStatusWords(call.status)
@@ -69,9 +72,12 @@ export const reportedRepeatFinding = (row: ApiRepeatExpansionRow, sampleOrder: s
         call.alleles.map((allele) => allele.repeat_count),
         call.alleles.map((allele) => allele.trgt_repeat_count),
       ),
-      status: <RepeatCallStatus call={call} />,
+      status: <RepeatCallStatus call={call} remarks={repeatParentRemarks(call)} />,
     })),
-    callNotes: repeatReadingNotes(calls.map((call) => call.inheritance_reading)),
+    callNotes: [
+      ...repeatReadingNotes(calls.map((call) => call.inheritance_reading)),
+      ...repeatParentNotes(calls.flatMap(repeatParentRemarks)),
+    ],
     note: row.review?.note ?? null,
     drift: driftOf(row.review?.drift),
   };
@@ -127,7 +133,10 @@ export const signedReportedFinding = (review: SignedFindingReview): ReportedFind
           review.calls.map((call) => call.status),
         ),
         calls: review.calls.map((call) => ({ ...call, status: signedCallStatus(review.kind, call) })),
-        callNotes: repeatReadingNotes(review.calls.map((call) => call.inheritanceReading)),
+        callNotes: [
+          ...repeatReadingNotes(review.calls.map((call) => call.inheritanceReading)),
+          ...repeatParentNotes(review.calls.flatMap((call) => call.parentRemarks)),
+        ],
         note: review.note,
         drift: driftOf(review.drift),
       }

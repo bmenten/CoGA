@@ -25,9 +25,10 @@ It refers to exactly one signed version: the one it rests on.
   *Changed since review* where they apply. A pathogenic repeat call says what its alleles mean at the
   locus's inheritance, as on the repeat page; for *One of two alleles (recessive disease)* a line adds
   that the expansion alone does not explain the disease, and that a second hit on the other allele is
-  not looked for. Without any such finding, the section says so. Below them it names the repeat loci and
-  Paraphase regions **without an answer**, and in whom, as their pages do: such a locus is not a normal
-  result. A family without repeat calls or Paraphase results is said to have none.
+  not looked for. A child's call also says which parent an expanded allele is from, and what does not
+  fit the parents, as on the repeat page. Without any such finding, the section says so. Below them it
+  names the repeat loci and Paraphase regions **without an answer**, and in whom, as their pages do:
+  such a locus is not a normal result. A family without repeat calls or Paraphase results is said to have none.
 - A **provenance footer**, printed with the report: the CoGA version that produced the page, the
   in-house IVD statement and the manufacturer, and the versions behind the data: the pipeline tools,
   the *Reference assembly* (the genome the pipeline aligned to, where it names one), the gene loci,
@@ -255,6 +256,7 @@ was signed:
   multiple-pregnancy note when it has two or more fetuses;
 - the gene panels applied;
 - the repeat expansions (beside a pathogenic call, what its alleles say at the locus's inheritance;
+  beside a child's, which parent an expanded allele is from and what does not fit the parents;
   each count near a boundary marked beside its call, *⚠ Near a boundary*; a
   corrected count with TRGT's own in brackets, *18 (TRGT 19)*; each locus's correction as QA had
   recorded it; and what each count rests on, *Alleles*) and Paraphase results, each with the loci or
