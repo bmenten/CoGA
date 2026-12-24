@@ -37,7 +37,9 @@ Three sources, each named in `source` (how each is captured:
 - `vcf_header`: the VCF headers, read at import;
 - `manifest`: the pipeline's own record in a package;
 - `manual`: an admin's replacement through `PUT /families/{family_id}/annotation-manifest`, always
-  recorded as manual. Later imports leave a manual manifest alone.
+  recorded as manual. Later imports leave a manual manifest alone, and so does the restore of a
+  failed one, also for a replacement made while that import ran: written for the delivery being
+  imported, it stays with the data from before it until an admin replaces it again.
 
 The manifest is kept **per analysis**: one row per family and analysis (`analysis_type`, the key of
 the analysis's package record; `unspecified` for a package that named no analysis and for a

@@ -147,9 +147,17 @@ All in `merge_vcf_header_provenance`
   through `PUT /families/{family_id}/annotation-manifest` (`source='manual'`; the request names
   the analysis, `analysis_type`, which a family that holds several must), imports of that
   analysis leave it alone.
+- **A failed import's restore keeps it too.** When a failed import is put back, each analysis's
+  manifest goes back to what it was before the import, except a manual one, which stays as it is
+  (`put_back_imported_manifests`). So a replacement made while the import ran is kept, as the
+  clinical audit trail says it was made. The restore does not read what it states: one that an
+  admin wrote for the delivery being imported then stays with the data from before that import,
+  and later sign-outs freeze it, until an admin replaces it again.
 - **An import and a replacement take turns.** Both take the family's manifest lock before
-  reading its rows; an import holds it until it commits. So a replacement cannot land between an
-  import's read and write, and waits while an import of the same family runs.
+  reading its rows and hold it until they commit, so a replacement cannot land between an
+  import's read and write. An import commits after each dataset, so a replacement made while it
+  runs waits for the dataset being written at most, not for the import's end. A restore holds the
+  lock until the family is put back.
 - **It commits with the data.** The write runs in a savepoint inside the import's transaction:
   the provenance is stored exactly when its data is, and a provenance failure cannot roll back
   an import.
@@ -273,8 +281,8 @@ VEP's `assembly`), per input where they differ (`GRCh38_no_alt.fa (package), hg3
   the HPO release read from a real database, after a re-import of an older release and after an
   import without one.
 - [integration/test_annotation_manifest_integration.py](../backend/tests/integration/test_annotation_manifest_integration.py):
-  a replacement on the family's hash chain, and an import and a replacement taking turns, on
-  real Postgres.
+  a replacement on the family's hash chain, an import and a replacement taking turns, and a
+  failed import's restore that keeps a replacement made meanwhile, on real Postgres.
 - [test_sv_rewrite_keeps_every_call.py](../backend/tests/test_sv_rewrite_keeps_every_call.py):
   a per-sample SV upload records its caller and the releases its `##INFO` lines cite.
 - [AnnotationProvenanceSummary.test.tsx](../frontend/src/pages/families/__tests__/AnnotationProvenanceSummary.test.tsx):

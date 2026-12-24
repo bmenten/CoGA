@@ -105,6 +105,7 @@ async def _collect(base: Path) -> dict:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import family_package_import as package_import
     from backend.app.services import family_package_jobs
+    from backend.app.services.annotation_manifest_service import set_family_annotation_manifest
     from backend.app.services.clickhouse_variant_storage import (
         count_family_small_variants,
         ensure_clickhouse_variant_tables,
@@ -135,6 +136,23 @@ async def _collect(base: Path) -> dict:
                     {"f": fid},
                 )
             ).scalar_one_or_none()
+
+    async def stored_and_recorded_manifest(fu: str) -> list[list]:
+        """The family's annotation manifest, and the one the clinical audit trail says was last made."""
+        async with sm() as s:
+            stored = await s.execute(
+                text("SELECT source, modules FROM family_annotation_manifest WHERE family_id = CAST(:f AS uuid)"),
+                {"f": fu},
+            )
+            recorded = await s.execute(
+                text(
+                    "SELECT after ->> 'source', after -> 'modules' FROM clinical_audit_events "
+                    "WHERE family_id = CAST(:f AS uuid) AND action = 'annotation_manifest' "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"f": fu},
+            )
+            return [list(row) for row in (*stored.all(), *recorded.all())]
 
     async def run_import(root: Path, *, conflict_mode: str = "cancel", manifest_text: str | None = None):
         async with sm() as s:
@@ -270,7 +288,14 @@ async def _collect(base: Path) -> dict:
         await real_import_dataset(*args, **kwargs)
         raise RuntimeError("injected failure after dataset import")
 
-    family_package_import_datasets._import_dataset = _import_then_fail
+    async def _import_then_replace_the_manifest_and_fail(*args, **kwargs):
+        # An admin replaces the family's annotation manifest while the import runs.
+        await real_import_dataset(*args, **kwargs)
+        async with sm() as s:
+            await set_family_annotation_manifest(s, family_id=fid, user=admin, modules={"vep": {"version": "112"}})
+        raise RuntimeError("injected failure after dataset import")
+
+    family_package_import_datasets._import_dataset = _import_then_replace_the_manifest_and_fail
     try:
         res_restore = await run_import(root_v2, conflict_mode="overwrite")
     finally:
@@ -282,6 +307,7 @@ async def _collect(base: Path) -> dict:
         "count_before": count_before,
         "count_after": count_after,
         "flag": await import_incomplete_flag(fid),
+        "manifest": await stored_and_recorded_manifest(fu),
     }
 
     # --- restore itself fails -> fall back to the import_incomplete flag ---
@@ -560,6 +586,11 @@ def test_failed_overwrite_restores_pre_import_state(results):
     assert r["count_before"] == 1, r
     assert r["count_after"] == r["count_before"], r
     assert r["flag"] is None, r
+
+
+def test_a_restore_keeps_the_manifest_an_admin_replaced_during_the_import(results):
+    replaced = ["manual", {"vep": {"version": "112"}}]
+    assert results["restore"]["manifest"] == [replaced, replaced]
 
 
 def test_restore_failure_falls_back_to_incomplete_flag(results):

@@ -21,6 +21,8 @@ re-linked). Instead each loop-modified table's family-scoped rows are deleted an
 re-inserted verbatim (original ids/timestamps preserved) via
 `jsonb_populate_recordset`, `samples.metadata` is restored with an UPDATE, and so are the
 few `families.metadata` keys the importers write (the pipeline's run parameters and QC).
+The annotation manifests go back the same way, except one an administrator replaced, which
+stays (`put_back_imported_manifests`).
 Postgres is transactional, so the whole restore commits atomically.
 """
 
@@ -31,7 +33,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .annotation_manifest_service import lock_family_manifest
+from .annotation_manifest_service import put_back_imported_manifests
 from .family_lock_order import lock_family_row
 from .haplotype_block_storage import PIPELINE_READING_KEY
 from .hpo_service import (
@@ -54,7 +56,6 @@ _LOOP_MODIFIED_TABLES: tuple[str, ...] = (
     "sample_gene_depths",             # qc dataset (one row per sample and analysis)
     "sample_interval_track_sources",  # wisecondorx/qdnaseq/apcad/coverage/pcf/haplotype tracks
     "individual_hpo",                 # phenotypes dataset (additive upsert -> snapshot also fixes stale rows)
-    "family_annotation_manifest",     # VCF-header provenance and the package's reference (upsert)
 )
 
 
@@ -75,15 +76,30 @@ class FamilyPostgresSnapshot:
     """In-memory capture of a family's loop-modified Postgres rows.
 
     ``tables`` maps each table to a JSON-array text of its rows (kept as text so no
-    driver-specific jsonb (de)serialisation is involved); ``sample_metadata`` maps
-    each sample uuid to its ``metadata`` jsonb text; ``family_metadata`` is the jsonb
-    text of the loop-modified ``families.metadata`` keys the family had.
+    driver-specific jsonb (de)serialisation is involved), and ``manifests`` is that of its
+    annotation manifests; ``sample_metadata`` maps each sample uuid to its ``metadata`` jsonb
+    text; ``family_metadata`` is the jsonb text of the loop-modified ``families.metadata``
+    keys the family had.
     """
 
     family_uuid: str
     tables: dict[str, str] = field(default_factory=dict)
+    manifests: str = "[]"
     sample_metadata: dict[str, str] = field(default_factory=dict)
     family_metadata: str = "{}"
+
+
+async def _family_rows(session: AsyncSession, table: str, family_uuid: str) -> str:
+    """The JSON-array text of the family's rows in ``table`` (a fixed name, never user input)."""
+    return (
+        await session.execute(
+            text(
+                f"SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]'::jsonb)::text "
+                f"FROM {table} AS t WHERE family_id = CAST(:fid AS uuid)"
+            ),
+            {"fid": family_uuid},
+        )
+    ).scalar_one()
 
 
 async def snapshot_family_postgres_state(
@@ -93,15 +109,9 @@ async def snapshot_family_postgres_state(
     fid = str(family_uuid)
     snapshot = FamilyPostgresSnapshot(family_uuid=fid)
     for table in _LOOP_MODIFIED_TABLES:
-        snapshot.tables[table] = (
-            await session.execute(
-                text(
-                    f"SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]'::jsonb)::text "
-                    f"FROM {table} AS t WHERE family_id = CAST(:fid AS uuid)"
-                ),
-                {"fid": fid},
-            )
-        ).scalar_one()
+        snapshot.tables[table] = await _family_rows(session, table, fid)
+    # The versions the VCF headers name and the package's reference (upsert).
+    snapshot.manifests = await _family_rows(session, "family_annotation_manifest", fid)
     for sample_uuid, metadata in (
         await session.execute(
             text("SELECT id::text, metadata::text FROM samples WHERE family_id = CAST(:fid AS uuid)"),
@@ -134,9 +144,10 @@ async def restore_family_postgres_state(
 
     Runs as one transaction: each table's current family rows are deleted and the
     snapshotted rows re-inserted verbatim, then `samples.metadata` and the loop's
-    `families.metadata` keys are restored. What that changes of the family's phenotypes
-    (`individual_hpo`) is recorded on its clinical audit trail, in the same transaction, as
-    made by the failed import (``phenotype_import``) whose restore it is.
+    `families.metadata` keys are restored. An annotation manifest an administrator replaced
+    stays as it is (``put_back_imported_manifests``). What the restore changes of the family's
+    phenotypes (`individual_hpo`) is recorded on its clinical audit trail, in the same
+    transaction, as made by the failed import (``phenotype_import``) whose restore it is.
     Raises on any failure so the caller can roll back and fall back to the
     incomplete flag.
     """
@@ -144,8 +155,8 @@ async def restore_family_postgres_state(
     # The phenotypes the restore replaces, under the lock each change of them takes.
     phenotypes_before = await lock_family_phenotype_states(session, fid)
     await lock_family_row(session, fid)
-    # An administrator's replacement of the manifest waits until the manifests are back.
-    await lock_family_manifest(session, fid)
+    # An administrator's replacement of a manifest waits from here until the restore commits.
+    await put_back_imported_manifests(session, fid, snapshot.manifests)
     for table, rows_json in snapshot.tables.items():
         await session.execute(
             text(f"DELETE FROM {table} WHERE family_id = CAST(:fid AS uuid)"),
