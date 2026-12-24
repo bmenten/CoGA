@@ -256,8 +256,8 @@ async def lock_family_pedigree(session: AsyncSession, family_identifier: str) ->
     """Hold the family's pedigree lock until the transaction ends: one change of a family's
     pedigree at a time. A writer takes it before it reads the pedigree it changes, so the
     pedigree its audit event records as before is the one the change replaced; taken again
-    in the same transaction, it is granted at once. A writer that also holds the family's
-    variant-write locks takes those first."""
+    in the same transaction, it is granted at once. Where it comes among the family's other
+    locks: ``family_lock_order``."""
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"fsv:{family_identifier}"}
     )

@@ -126,6 +126,7 @@ async def _import_sv_needlr_dataset(job: DatasetImportJob) -> FamilyImportDatase
     )
     await _update_sv_file_metadata(
         session,
+        family_uuid=family_context.family_uuid,
         sample_contexts=sample_contexts,
         source="needlr",
         filename=filenames,
@@ -570,6 +571,7 @@ async def _import_cnv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
     )
     await _update_sv_file_metadata(
         session,
+        family_uuid=family_context.family_uuid,
         sample_contexts=sample_contexts,
         source=CNV_SOURCE,
         filename=", ".join(

@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .family_lock_order import lock_family_row
 from .family_metadata_context import SampleMetadataContext
 from .family_package_common import _jsonb_safe
 from .haplotype_block_storage import PIPELINE_READING_KEY
@@ -656,6 +657,7 @@ async def clear_analysis_import_records(session: AsyncSession, *, family_uuid: s
     does not carry are gone rather than shown as current, or read in the folder the new package
     record names, which is not the one they were recorded in."""
     params = {"family_uuid": family_uuid, "analysis": analysis}
+    await lock_family_row(session, family_uuid)
     await session.execute(
         text(
             """

@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .annotation_manifest_service import lock_family_manifest
+from .family_lock_order import lock_family_row
 from .haplotype_block_storage import PIPELINE_READING_KEY
 from .hpo_service import (
     PHENOTYPES_PUT_BACK,
@@ -141,6 +143,9 @@ async def restore_family_postgres_state(
     fid = snapshot.family_uuid
     # The phenotypes the restore replaces, under the lock each change of them takes.
     phenotypes_before = await lock_family_phenotype_states(session, fid)
+    await lock_family_row(session, fid)
+    # An administrator's replacement of the manifest waits until the manifests are back.
+    await lock_family_manifest(session, fid)
     for table, rows_json in snapshot.tables.items():
         await session.execute(
             text(f"DELETE FROM {table} WHERE family_id = CAST(:fid AS uuid)"),

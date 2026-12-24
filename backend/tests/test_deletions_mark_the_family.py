@@ -410,7 +410,7 @@ def stores(monkeypatch):
             "_family_assembly_contexts": contexts,
             "_resolve_family_uuid": family_uuid,
             "lock_family_variant_writes": lock,
-            "lock_family_pedigree": nothing,
+            "lock_family_for_deletion": nothing,
             "read_structure_snapshot": no_pedigree,
             "record_structure_change": nothing,
             "record_phenotypes_deleted_with_sample": nothing,
@@ -884,6 +884,7 @@ def replacement(monkeypatch, stores):
             "_existing_family_rows": stored,
             "family_clickhouse_assemblies": assemblies,
             "_ensure_user_can_replace_existing_families": lambda _user: None,
+            "lock_family_for_deletion": nothing,
             "record_phenotypes_deleted_with_family": nothing,
             "record_family_deleted": nothing,
             "_ensure_sample_ids_are_available": available,
@@ -1026,6 +1027,7 @@ def structure_change(monkeypatch, stores):
 
         for name, value in {
             "lock_family_pedigree": no_lock,
+            "lock_family_row": no_lock,
             "_update_member_row": write("update a member"),
             "_record_family_structure_version": write("record the structure version"),
         }.items():

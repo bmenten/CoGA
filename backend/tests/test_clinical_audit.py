@@ -438,6 +438,8 @@ class _AuditTrail:
             assert "DISTINCT FROM" not in sql
         if sql.startswith("SELECT created_at, row_hash FROM clinical_audit_events"):
             return _Rows(self.chain(params.get("family_identifier"))[-1:])
+        if sql.endswith("FOR KEY SHARE"):  # the family's row, shared before the chain's lock
+            return _Rows([])
         if sql.startswith("INSERT INTO clinical_audit_events"):
             row = dict(params)
             for key in ("before", "after", "metadata"):

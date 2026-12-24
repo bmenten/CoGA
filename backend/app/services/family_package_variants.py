@@ -18,6 +18,7 @@ from .clickhouse_variant_records import (
 from .clickhouse_variant_ids import SvEvent, build_structural_variant_id, event_discriminators
 from .data_scope import normalize_chromosome
 from .family_identifiers import visible
+from .family_lock_order import lock_family_row
 from .family_metadata_context import (
     SampleMetadataContext,
 )
@@ -547,17 +548,19 @@ def _iter_cnv_structural_records(
 async def _update_sv_file_metadata(
     session: AsyncSession,
     *,
+    family_uuid: str,
     sample_contexts: dict[str, SampleMetadataContext],
     source: str,
     filename: str | dict[str, str],
 ) -> None:
-    """Record ``source``'s SV file on each sample: one family file for every sample, or
-    ``{sample id: file name}`` for the samples of a per-sample dataset."""
+    """Record ``source``'s SV file on each of the family's samples: one family file for every
+    sample, or ``{sample id: file name}`` for the samples of a per-sample dataset."""
     filenames = (
         filename
         if isinstance(filename, dict)
         else {sample_id: filename for sample_id in sample_contexts}
     )
+    await lock_family_row(session, family_uuid)
     for sample_id, sample_filename in filenames.items():
         sample_context = sample_contexts.get(sample_id)
         if sample_context is None:

@@ -164,8 +164,8 @@ def test_a_stale_small_variant_save_writes_nothing(monkeypatch) -> None:
         )
     assert excinfo.value.status_code == 409
     assert writes == [] and session.commits == 0
-    # The per-variant lock is taken before the stored version is read.
-    assert "pg_advisory_xact_lock" in session.statements[0]
+    # The family's row is shared and the per-variant lock taken before the stored version is read.
+    assert "FOR KEY SHARE" in session.statements[0] and "pg_advisory_xact_lock" in session.statements[1]
 
 
 def test_a_current_small_variant_save_is_written(monkeypatch) -> None:
@@ -210,7 +210,7 @@ def test_a_stale_structural_variant_save_writes_nothing(monkeypatch) -> None:
     assert excinfo.value.status_code == 409
     assert excinfo.value.detail["code"] == "review_conflict"
     assert session.commits == 0
-    assert "pg_advisory_xact_lock" in session.statements[0]
+    assert "FOR KEY SHARE" in session.statements[0] and "pg_advisory_xact_lock" in session.statements[1]
     assert not any("UPDATE structural_variant_reviews" in s or "INSERT INTO structural_variant_reviews" in s for s in session.statements)
 
 

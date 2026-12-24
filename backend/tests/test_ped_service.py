@@ -116,9 +116,9 @@ class _RecordingSession:
             )
         if "FROM family_relationships" in sql:
             return _FakeMappingResult([])
-        # The structure version's and the audit event's chains: the family's lock,
+        # The structure version's and the audit event's chains: the family's row and lock,
         # an empty chain head, the next version number and the two inserts.
-        if "pg_advisory_xact_lock" in sql:
+        if "pg_advisory_xact_lock" in sql or "FOR KEY SHARE" in sql:
             return _FakeScalarResult(None)
         if "SELECT created_at, row_hash" in sql:
             return _FakeMappingResult([])

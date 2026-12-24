@@ -73,6 +73,9 @@ def events(monkeypatch) -> list[tuple[Any, ...]]:
     async def lock(_session, family_uuid, variant_types, **_kwargs) -> None:
         recorded.append(("lock", family_uuid))
 
+    async def lock_for_deletion(_session, *, family_uuid, **_kwargs) -> None:
+        recorded.append(("lock for deletion", family_uuid))
+
     async def assemblies(_session, _family_uuid):
         return {"GRCh38": ["project-1"]}
 
@@ -94,6 +97,7 @@ def events(monkeypatch) -> list[tuple[Any, ...]]:
     monkeypatch.setattr(ped_service, "_existing_family_rows", stored)
     monkeypatch.setattr(ped_service, "family_clickhouse_assemblies", assemblies)
     monkeypatch.setattr(ped_service, "lock_family_variant_writes", lock)
+    monkeypatch.setattr(ped_service, "lock_family_for_deletion", lock_for_deletion)
     monkeypatch.setattr(ped_service, "_create_family", create)
     # The shared ClickHouse family cleanup deletes, which the replacement runs.
     monkeypatch.setattr(clickhouse_family_cleanup, "delete_family_small_variants", delete("small variants"))
@@ -155,6 +159,7 @@ async def test_a_ped_upload_refused_after_the_replacement_leaves_the_familys_var
     # are not deleted.
     assert events == [
         ("lock", "uuid-old"),
+        ("lock for deletion", "uuid-old"),
         ("audit: phenotypes removed", "uuid-old", "replaced"),
         ("audit: family deleted", "uuid-old", "pedigree_replaced"),
         ("delete family", "uuid-old"),
@@ -175,6 +180,7 @@ async def test_a_ped_upload_that_replaces_a_family_deletes_its_variants_last(eve
     # Once the new family is written, before the commit; its tracks with them.
     assert events == [
         ("lock", "uuid-old"),
+        ("lock for deletion", "uuid-old"),
         ("audit: phenotypes removed", "uuid-old", "replaced"),
         ("audit: family deleted", "uuid-old", "pedigree_replaced"),
         ("delete family", "uuid-old"),
@@ -211,6 +217,7 @@ async def test_a_manual_family_refused_after_the_replacement_leaves_the_familys_
     assert refused.value.status_code == 409
     assert events == [
         ("lock", "uuid-old"),
+        ("lock for deletion", "uuid-old"),
         ("audit: phenotypes removed", "uuid-old", "replaced"),
         ("audit: family deleted", "uuid-old", "pedigree_replaced"),
         ("delete family", "uuid-old"),

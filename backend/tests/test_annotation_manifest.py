@@ -718,8 +718,10 @@ def test_replacing_the_manifest_records_the_prior_and_new_modules(monkeypatch, r
     assert any("INSERT INTO family_annotation_manifest" in s for s in event["_statements"])
     assert event["_commits"] == 0
     assert session.commits == 1
-    # Concurrent replacements are serialised, so each event's "before" is the true prior.
-    assert "pg_advisory_xact_lock" in session.statements[0]
+    # Concurrent replacements are serialised, so each event's "before" is the true prior; the
+    # family's row is shared first (family_lock_order).
+    assert "FROM families" in session.statements[0] and "FOR KEY SHARE" in session.statements[0]
+    assert "pg_advisory_xact_lock" in session.statements[1]
 
 
 def test_a_first_manifest_is_recorded_with_no_prior(monkeypatch) -> None:
@@ -892,7 +894,7 @@ def test_a_replacement_takes_the_same_manifest_lock(monkeypatch) -> None:
             session, family_id="FAM1", user=_manifest_user("admin"), modules={"vep": "112"}
         )
     )
-    assert recorded[0] == {"k": "fam-manifest:u1"}
+    assert recorded[:2] == [{"family_uuid": "u1"}, {"k": "fam-manifest:u1"}]
 
 
 def test_an_import_writes_the_row_of_its_own_analysis(monkeypatch) -> None:

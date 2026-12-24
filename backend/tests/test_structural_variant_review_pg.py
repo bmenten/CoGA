@@ -462,7 +462,8 @@ class _ReviewTable:
     async def execute(self, statement, params=None):
         sql = " ".join(str(statement).split())
         params = params or {}
-        self.statements.append(sql.split(" ")[0] + (" LOCK" if "pg_advisory_xact_lock" in sql else ""))
+        lock = " LOCK" if "pg_advisory_xact_lock" in sql else " SHARE" if sql.endswith("FOR KEY SHARE") else ""
+        self.statements.append(sql.split(" ")[0] + lock)
         if sql.startswith("SELECT id::text AS id"):
             return SingleRow(self.rows.get(params["variant_id"]))
         if sql.startswith("SELECT created_at, row_hash FROM clinical_audit_events"):
@@ -528,8 +529,9 @@ def test_a_new_review_stores_the_recomputed_classification() -> None:
     stored = table.rows["sv1"]
     assert (stored["cnv_point_total"], stored["cnv_class"]) == (1.0, "cnv_class_5")
     assert review.cnv_acmg is not None and review.cnv_acmg.classification == "Pathogenic - class 5"
-    # The save is serialised on an advisory lock taken before the current review is read.
-    assert table.statements[:2] == ["SELECT LOCK", "SELECT"]
+    # The save shares the family's row and is serialised on an advisory lock, both taken before
+    # the current review is read.
+    assert table.statements[:3] == ["SELECT SHARE", "SELECT LOCK", "SELECT"]
 
 
 def test_a_second_save_updates_the_review_in_place() -> None:
@@ -644,7 +646,7 @@ def test_an_empty_save_of_an_sv_without_a_review_writes_and_records_nothing() ->
 
     assert (review.variant_id, review.tags, review.note) == ("sv1", [], None)
     assert table.rows == {} and table.audit == []
-    assert table.statements == ["SELECT LOCK", "SELECT"]
+    assert table.statements == ["SELECT SHARE", "SELECT LOCK", "SELECT"]
 
 
 # --- a save keeps the CNV scoring unless it sends one ---------------------------------------

@@ -23,7 +23,8 @@ genome-overview lineage precompute rewrites the family's lineage track and tries
 next edit, the import itself at its end, or a PGT sign-out refused for want of it
 (``signout_indications.RelativesUnread``) runs it again. The locks are transaction-scoped
 (``pg_advisory_xact_lock``), as the other locks of this code base are: a commit, a rollback
-or a lost connection releases them. Readers take no lock, except the one reader whose reads
+or a lost connection releases them. A writer takes them before every other lock of the family's
+but the import lock (``family_lock_order``). Readers take no lock, except the one reader whose reads
 must all see one state of the family's variants: the report sign-out, which freezes them
 into a signed record. It shares the locks (:func:`try_share_family_variant_writes`), so no
 writer starts while it reads, and it refuses rather than waits when a writer holds them.

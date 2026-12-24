@@ -804,7 +804,7 @@ async def test_each_admin_delete_holds_its_familys_locks_from_its_first_read_unt
     async def no_change(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(admin_service, "lock_family_pedigree", no_change)
+    monkeypatch.setattr(admin_service, "lock_family_for_deletion", no_change)
     monkeypatch.setattr(admin_service, "read_structure_snapshot", no_pedigree)
     monkeypatch.setattr(admin_service, "record_structure_change", no_change)
     # A family's deletion records its last clinical audit event first.
@@ -929,7 +929,11 @@ async def test_a_ped_overwrite_locks_each_replaced_family_in_one_order_before_de
         f"lock {_key(STRUCTURAL_VARIANTS, 'uuid-a')}",
         f"lock {_key(SMALL_VARIANTS, 'uuid-b')}",
         f"lock {_key(STRUCTURAL_VARIANTS, 'uuid-b')}",
+        "lock hpo:uuid-b",
+        "lock fsv:FAM_B",
         "record the phenotypes",
+        "lock hpo:uuid-a",
+        "lock fsv:FAM_A",
         "record the phenotypes",
     ]
     assert replaced == [("GRCh38", "uuid-b"), ("GRCh38", "uuid-a")]
@@ -937,8 +941,8 @@ async def test_a_ped_overwrite_locks_each_replaced_family_in_one_order_before_de
     await ped_service._delete_replaced_family_data(replaced)
 
     # Under the locks the replacement took, which its transaction still holds.
-    assert postgres.trace("ped")[6:] == ["delete small variants", "delete SVs", "delete tracks"] * 2
-    assert len(session.held) == 4
+    assert postgres.trace("ped")[10:] == ["delete small variants", "delete SVs", "delete tracks"] * 2
+    assert len(session.held) == 8
 
 
 @pytest.mark.asyncio
@@ -1012,6 +1016,8 @@ async def test_an_import_shell_delete_takes_both_locks_before_deleting(monkeypat
     assert postgres.trace("import") == [
         f"lock {_key(SMALL_VARIANTS)}",
         f"lock {_key(STRUCTURAL_VARIANTS)}",
+        f"lock hpo:{_FAMILY}",
+        f"lock fsv:{_family_context().family_id}",
         "record_phenotypes_deleted_with_family",
         "delete_family_small_variants",
         "delete_family_structural_variants",

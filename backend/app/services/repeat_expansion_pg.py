@@ -16,6 +16,7 @@ from ..core.coga_logging import error_text
 from ..core.config import settings
 from .assembly_lengths import refuse_another_assembly
 from .data_scope import normalize_chromosome
+from .family_lock_order import lock_family_row
 from .family_metadata_context import SampleMetadataContext
 from .family_package_common import (
     VcfSampleColumnError,
@@ -942,6 +943,8 @@ async def ingest_family_trgt_text(
             status_code=400,
             detail=NO_TRGT_RECORDS + (f" for {', '.join(without_records)}" if without_records else ""),
         )
+    family_sample = next(iter(matched_samples.values()))
+    await lock_family_row(session, family_sample.family_uuid)
     # Only now, the file read whole: a refused file leaves every sample's calls as stored.
     for sample_context in matched_samples.values():
         await clear_sample_repeat_expansions(
@@ -958,18 +961,16 @@ async def ingest_family_trgt_text(
         )
     # Capture the TRGT caller version (and any tool versions in the header) into
     # the analysis's annotation manifest (best-effort; joins this transaction).
-    provenance_ctx = next(iter(matched_samples.values()), None)
-    if provenance_ctx is not None:
-        from .annotation_manifest_service import merge_vcf_header_provenance
+    from .annotation_manifest_service import merge_vcf_header_provenance
 
-        await merge_vcf_header_provenance(
-            session,
-            family_uuid=provenance_ctx.family_uuid,
-            assembly_id=provenance_ctx.assembly_id,
-            modules=extract_header_provenance(lines, modality="repeats").as_modules(),
-            analysis=analysis,
-            modality="repeats",
-        )
+    await merge_vcf_header_provenance(
+        session,
+        family_uuid=family_sample.family_uuid,
+        assembly_id=family_sample.assembly_id,
+        modules=extract_header_provenance(lines, modality="repeats").as_modules(),
+        analysis=analysis,
+        modality="repeats",
+    )
     await session.commit()
     return {
         "processed": processed,

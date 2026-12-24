@@ -66,6 +66,9 @@ class _Session:
         if "pg_advisory_xact_lock" in sql:
             self.steps.append(f"locked {params['k']}")
             return _Rows([])
+        if "FOR KEY SHARE" in sql:
+            self.steps.append("family shared")
+            return _Rows([])
         if "SELECT 1" in sql:
             self.steps.append("looked up")
             recorded = [
@@ -177,7 +180,15 @@ def test_the_first_search_with_a_panel_version_records_it(recorded) -> None:
         "small-variant search"
     )
     # Looked up, then again under the family's audit-chain lock, then recorded and committed.
-    assert session.steps == ["panel read", "looked up", "locked cae:FAM1", "looked up", "recorded", "commit"]
+    assert session.steps == [
+        "panel read",
+        "looked up",
+        "family shared",
+        "locked cae:FAM1",
+        "looked up",
+        "recorded",
+        "commit",
+    ]
 
 
 def test_a_panel_version_already_recorded_is_not_recorded_again(recorded) -> None:
@@ -233,7 +244,7 @@ def test_a_second_search_that_recorded_it_first_under_the_lock_records_nothing(r
 
     async def _execute(statement: Any, params: Any = None):
         sql = str(statement)
-        if "SELECT 1" in sql:
+        if "SELECT 1" in sql and "FOR KEY SHARE" not in sql:
             session.steps.append("looked up")
             return _Rows([{"?column?": 1}] if next(looks) else [])
         return await _Session.execute(session, statement, params)
@@ -241,7 +252,7 @@ def test_a_second_search_that_recorded_it_first_under_the_lock_records_nothing(r
     session.execute = _execute  # type: ignore[method-assign]
     _apply(session)
     assert recorded == []
-    assert session.steps == ["panel read", "looked up", "locked cae:FAM1", "looked up", "commit"]
+    assert session.steps == ["panel read", "looked up", "family shared", "locked cae:FAM1", "looked up", "commit"]
 
 
 @pytest.mark.parametrize("panel_id", [None, "", "not-a-uuid", "1; DROP TABLE gene_panels"])

@@ -487,7 +487,16 @@ def audit_actor(user: Any) -> str:
 async def lock_clinical_audit_chain(session: AsyncSession, family_identifier: str | None) -> None:
     """Hold the lock of a family's clinical audit chain (the orphan chain for no family) until
     the transaction ends. :func:`record_clinical_event` takes it for every event; a writer that
-    reads what its event records as before takes it ahead of that read."""
+    reads what its event records as before takes it ahead of that read.
+
+    The family's row is shared first, as the event's insert shares it (its foreign key), so that a
+    deletion of the family, which holds the row and then takes the chain, is waited for before the
+    chain is held (``family_lock_order``)."""
+    if family_identifier is not None:
+        await session.execute(
+            text("SELECT 1 FROM families WHERE family_id = :family_identifier FOR KEY SHARE"),
+            {"family_identifier": family_identifier},
+        )
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
         {"k": f"cae:{family_identifier or 'orphan'}"},

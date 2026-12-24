@@ -51,6 +51,7 @@ from .access_control import ANALYST, CHANGING_ROLES, READER, SUPERUSER_ROLES, Cu
 from .clinical_audit_service import audit_actor, record_clinical_event
 from .family_purpose import PURPOSE_LABELS
 from .family_assignment_mail import FamilyAssignment
+from .family_lock_order import lock_family_row
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _DEFAULT_STATUS_COLOR = "#5b6b79"
@@ -431,13 +432,6 @@ _CASE_PARTS = (
     ("reviewed_by", "Reviewed by", "id", "username", "nobody"),
 )
 
-# The family's row, held as the save's own UPDATE holds it: another save of the case waits for it,
-# and so does a deleted status or account emptying one of the three columns. Unlike FOR UPDATE, it
-# does not wait for the key-share lock that the insert of a row referencing the family takes: a
-# writer that holds the family's audit-chain lock and then inserts its event would otherwise wait
-# for this save, while this save waits for the chain.
-_LOCK_FAMILY_ROW = text("SELECT 1 FROM families WHERE id = CAST(:family_uuid AS uuid) FOR NO KEY UPDATE")
-
 
 def _case_state(family_row: Mapping[str, Any]) -> dict[str, dict[str, str] | None]:
     """The family's case as an audit event records it: the purpose and the status each by its
@@ -517,8 +511,9 @@ async def update_family_metadata_for_user(
         return await get_family_record(session, family_id, user)
 
     # One save of a family's case at a time: the row is held until the transaction ends, and the
-    # case read under it is the one this save is compared with and recorded against.
-    await session.execute(_LOCK_FAMILY_ROW, {"family_uuid": family_row["id"]})
+    # case read under it is the one this save is compared with and recorded against. A deleted
+    # status or account that empties one of the case's columns waits for it too.
+    await lock_family_row(session, family_row["id"])
     before = await get_accessible_family_mapping(session, family_id, user)
     if update.case_version != case_version(
         before["purpose"], before["status_key"], before["assigned_to_id"], before["reviewed_by_id"]

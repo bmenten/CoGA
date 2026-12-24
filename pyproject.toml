@@ -190,6 +190,7 @@ files = [
     "backend/app/services/family_package_validation.py",
     "backend/app/services/family_package_variant_checks.py",
     "backend/app/services/family_project_variants.py",
+    "backend/app/services/family_lock_order.py",
     "backend/app/services/family_structure_audit.py",
     "backend/app/services/family_structure_package_merge.py",
     "backend/app/services/family_structure_service.py",

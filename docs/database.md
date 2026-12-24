@@ -2186,6 +2186,56 @@ writes the mark before its own transaction locks that row (its record of what it
 the mark's write would wait for that lock. A deletion of the family's data writes its mark the
 same way, under its locks and before its transaction updates or deletes the family row.
 
+### The order of a family's locks
+
+A transaction that needs two locks another one also needs, and takes them the other way round, waits
+for it while it waits back: Postgres then ends one of the two as a deadlock's victim. So every writer
+of a family takes the Postgres locks it needs in one order, skips the ones it does not need, and
+holds each until its transaction ends
+([family_lock_order.py](../backend/app/services/family_lock_order.py)):
+
+| | Lock | Taken by |
+| --- | --- | --- |
+| 1 | the import lock (`family-import:<family ID>`) | a package import, on a connection of its own |
+| 2 | the variant-write locks, small variants before SVs | the writers in the table above; a sign-out shares them |
+| 3 | the sign-out chain (`rs:<family ID>`) | a sign-out |
+| 4 | the phenotype lock (`hpo:<family uuid>`) | a change of the family's HPO terms, a restore, a deletion |
+| 5 | the pedigree lock (`fsv:<family ID>`) | a change of the pedigree, a package's registration, a deletion; a sign-out shares it |
+| 6 | the `families` row | see below |
+| 7 | the family's `samples` rows, the annotation manifest lock (`fam-manifest:<family uuid>`), the lock of a variant's review | whoever writes them |
+| 8 | the clinical audit chain (`cae:<family ID>`) | every writer that records an event, with the event |
+
+The `families` row is taken in one of three strengths:
+
+- **Shared** (`share_family_row`, `FOR KEY SHARE`), as the insert of a row that references the family
+  takes it: it keeps out a deletion and no one else. A save that changes a row of the family's (a
+  review, a cNIPT assessment, the annotation manifest, a sign-out submission) takes it before that
+  row, and `lock_clinical_audit_chain` takes it before the chain, since the event's foreign key needs
+  it.
+- **Held** (`lock_family_row`, `FOR NO KEY UPDATE`), as an `UPDATE` of the row holds it: one writer
+  of the row at a time, while events and rows that reference the family are still written. A writer of
+  the row, or of more than one of the family's `samples` rows, takes it first: the save of a family's
+  case, a structure edit and a member's rename, a package's registration and what its datasets record
+  on the samples, a failed import's restore. A single-file upload takes it with its record of what it
+  brings, before the sample's row.
+- **For a deletion** (`lock_family_for_deletion`, `FOR UPDATE`), against every other writer: the
+  deletion of the family or of one of its samples takes the locks 4, 5 and 6 together, before its
+  first event. Its cascade reaches every row that references the family, after its events took the
+  audit chain.
+
+A write's mark (above) is written on a connection of its own and needs the `families` row free, so a
+transaction that writes one takes the row only after it. Postgres sees no deadlock between two
+connections of one writer. That is why a members' edit that renames a member and clears the family's
+data renames under the variant-write and pedigree locks alone: they keep out every writer that holds
+the row and waits for a sample's.
+
+A writer that reads what its event records as before (a request number, a gene panel asked for) takes
+the audit chain before its own row, which no one else writes.
+
+A new writer takes its locks in this order. `test_family_lock_order_integration.py` runs the pairs of
+writers against each other on a real Postgres: the first is stopped between two of its locks, the
+second runs until it waits, and both must end.
+
 ### A reading request gives its connection back while it waits
 
 A request's Postgres session is opened by its sign-in check and closed when the request ends

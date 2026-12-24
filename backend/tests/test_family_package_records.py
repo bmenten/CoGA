@@ -758,12 +758,15 @@ def test_an_import_clears_only_its_own_analysis_entries_with_the_analysis_bound(
     )
 
     (
+        (lock_sql, _lock_params),
         (family_sql, family_params),
         (kinship_sql, kinship_params),
         (samples_sql, samples_params),
         (tracks_sql, tracks_params),
         (depths_sql, depths_params),
     ) = session.statements
+    # The family's row is held first: the samples' rows below are written under it.
+    assert lock_sql.startswith("SELECT 1 FROM families") and lock_sql.endswith("FOR NO KEY UPDATE")
     # The run parameters of the analysis, on its family; each of its samples' QC and alignment,
     # and the signal tracks that name it.
     assert family_sql.startswith("UPDATE families SET metadata = metadata #- ARRAY['pipeline', CAST(:analysis AS text)]")

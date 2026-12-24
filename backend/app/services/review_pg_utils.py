@@ -27,6 +27,7 @@ from ..schemas import (
     SmallVariantReviewSummaryOut,
 )
 from . import acmg_points
+from .family_lock_order import share_family_row
 
 logger = logging.getLogger(__name__)
 
@@ -246,7 +247,10 @@ def _json_payload_or_none(value: Any) -> str | None:
 
 
 async def _lock_review(session: Any, *, scope: str, family_uuid: str, variant_id: str) -> None:
-    """Serialize concurrent saves of one variant's review until this transaction ends."""
+    """Serialize concurrent saves of one variant's review until this transaction ends. The save
+    changes the review and then records its event, so it shares the family's row before both
+    (``family_lock_order``)."""
+    await share_family_row(session, family_uuid)
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
         {"k": f"{scope}:{family_uuid}:{variant_id}"},

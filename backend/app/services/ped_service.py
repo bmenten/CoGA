@@ -17,6 +17,7 @@ from .family_identifiers import visible
 from .family_indication_editor import resolve_indication_roi
 from .family_indication_writer import set_family_indications
 from .family_indications import Indication, IndicationMember, indication_label
+from .family_lock_order import lock_family_for_deletion
 from .family_purpose import PATIENT
 from .family_structure_audit import (
     FAMILY_CREATED,
@@ -500,6 +501,7 @@ async def _replace_existing_families(
             (assembly_name, family_uuid)
             for assembly_name in await family_clickhouse_assemblies(session, family_uuid)
         )
+        await lock_family_for_deletion(session, family_uuid=family_uuid, family_identifier=family_id)
         # The phenotypes the replaced family goes with, then its deletion, its last clinical
         # audit event, in this transaction, before its row goes; the new family's pedigree
         # follows them on the same chain.

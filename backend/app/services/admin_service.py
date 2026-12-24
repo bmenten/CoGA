@@ -59,11 +59,11 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_package_jobs import active_import_job
 from .family_project_variants import family_clickhouse_assemblies
 from .family_package_flags import INTERVAL_TRACK_DATA, SMALL_VARIANT_DATA, STRUCTURAL_VARIANT_DATA
+from .family_lock_order import lock_family_for_deletion
 from .family_package_deletions import DataReach, FamilyDeletion, end_failed_deletions
 from .family_structure_audit import (
     ADMIN_DELETE,
     SAMPLE_DELETED,
-    lock_family_pedigree,
     read_structure_snapshot,
     record_family_deleted,
     record_structure_change,
@@ -871,6 +871,9 @@ async def _delete_sample_with_data(
 
     # Run all Postgres locks and uncommitted mutations before any irreversible ClickHouse write
     # so a Postgres lock or constraint error fails cleanly without modifying ClickHouse.
+    await lock_family_for_deletion(
+        session, family_uuid=sample_row["family_uuid"], family_identifier=sample_row["family_id"]
+    )
     bed_deleted = await delete_interval_track_sources(
         session,
         sample_uuid=sample_row["sample_uuid"],
@@ -886,8 +889,7 @@ async def _delete_sample_with_data(
         {"sample_uuid": sample_row["sample_uuid"]},
     )
     # The sample's phenotypes go with it (individual_hpo cascades from samples): recorded as
-    # removed, under the phenotype lock each change of them takes, before the pedigree lock,
-    # as a PED upload that replaces a family takes them.
+    # removed.
     await record_phenotypes_deleted_with_sample(
         session,
         family_uuid=sample_row["family_uuid"],
@@ -896,8 +898,6 @@ async def _delete_sample_with_data(
         origin=PhenotypeImport(user=user, via=ADMIN_DELETION),
         change=PHENOTYPES_DELETED_WITH_SAMPLE,
     )
-    # After the variant-write locks, as every writer that holds both takes them.
-    await lock_family_pedigree(session, sample_row["family_id"])
     pedigree_before = await read_structure_snapshot(session, sample_row["family_uuid"])
     await session.execute(
         text("DELETE FROM samples WHERE id = CAST(:sample_uuid AS uuid)"),
@@ -1051,6 +1051,7 @@ async def _delete_family_with_data(
             context.family_uuid,
             project_ids=context.project_ids,
         )
+    await lock_family_for_deletion(session, family_uuid=family_uuid, family_identifier=family_id)
     # The phenotypes that go with the family, then its deletion, the family's last clinical
     # audit event, before anything of it goes: a deletion that fails from here on
     # rolls them back with the rest of the transaction.
