@@ -1,8 +1,8 @@
 """The gene panels a family's searches apply, on its clinical audit trail (REQ-CARR-003).
 
-A search that applies a panel records it before it runs, the first time it applies that
-version of the panel (local version and the release of its source); a sign-out freezes the
-panels recorded, so the signed record says which panel version the analysis used.
+A search that applies a panel records it before it runs, the first time a search of its analysis
+applies that version of the panel (local version and the release of its source); a sign-out freezes
+the panels recorded for its analysis, so the signed record says which panel version it used.
 """
 
 from __future__ import annotations
@@ -19,11 +19,17 @@ import pytest
 from backend.app.schemas import VariantPage
 
 from backend.app.services import panel_use_audit as pua
-from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
+from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE, AnalysisNotNamed, AnalysisScope
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.tests._query_results import MappingRows as _Rows
 
 _PANEL_ID = "33333333-3333-3333-3333-333333333333"
+_SR, _LR = "short_read_wgs", "long_read_wgs"
+
+
+def _scope(analysis: str | None) -> AnalysisScope:
+    """The reading for ``analysis`` of a family sequenced short-read and long-read."""
+    return AnalysisScope(analysis=analysis, held=frozenset({_SR, _LR}))
 
 
 def _panel_row(**overrides: Any) -> dict[str, Any]:
@@ -65,7 +71,8 @@ class _Session:
             recorded = [
                 event
                 for event in self.events
-                if event["after"]["panel_id"] == params["panel_id"]
+                if event["metadata"]["analysis"] == params["analysis"]
+                and event["after"]["panel_id"] == params["panel_id"]
                 and str(event["after"]["version"]) == params["version"]
                 and (event["after"]["external_version"] or "") == params["external_version"]
             ]
@@ -76,11 +83,11 @@ class _Session:
         self.steps.append("commit")
 
 
-def _context() -> types.SimpleNamespace:
+def _context(scope: AnalysisScope = WHOLE_FAMILY_SCOPE) -> types.SimpleNamespace:
     return types.SimpleNamespace(
         family_uuid="11111111-1111-1111-1111-111111111111",
         family_id="FAM1",
-        scope=WHOLE_FAMILY_SCOPE,
+        scope=scope,
         assembly_name=None,
     )
 
@@ -102,12 +109,40 @@ def recorded(monkeypatch) -> list[dict[str, Any]]:
     return events
 
 
-def _apply(session: _Session, panel_id: str | None = _PANEL_ID, search: str = "small_variants") -> None:
+def _apply(
+    session: _Session,
+    panel_id: str | None = _PANEL_ID,
+    search: str = "small_variants",
+    scope: AnalysisScope = WHOLE_FAMILY_SCOPE,
+) -> None:
     asyncio.run(
         pua.record_family_panel_use(
-            session, context=_context(), panel_id=panel_id, user=_user(), search=search
+            session, context=_context(scope), panel_id=panel_id, user=_user(), search=search
         )
     )
+
+
+def _applied(rows: list[dict[str, Any]], scope: AnalysisScope = WHOLE_FAMILY_SCOPE) -> list[dict[str, Any]]:
+    """The panels the record of ``scope`` lists, of the family's ``panel_applied`` events ``rows``."""
+
+    class _AuditSession:
+        async def execute(self, statement: Any, params: Any = None) -> _Rows:
+            assert "action = :action" in str(statement)
+            assert params == {"family_uuid": _context().family_uuid, "action": "panel_applied"}
+            return _Rows(rows)
+
+    return asyncio.run(pua.applied_gene_panels(_AuditSession(), _context(scope)))
+
+
+def _use(day: int, analysis: str, **panel: Any) -> dict[str, Any]:
+    """A ``panel_applied`` event as the trail's read returns it: the panel, first applied on ``day``
+    of October 2026 by a search of ``analysis``."""
+    return {
+        "created_at": datetime(2026, 10, day, 9, 0, tzinfo=timezone.utc),
+        "actor": f"analyst-{day}",
+        "analysis": analysis,
+        "after": {**pua.panel_identity(_panel_row(**panel)), "search": "small_variants"},
+    }
 
 
 def test_the_first_search_with_a_panel_version_records_it(recorded) -> None:
@@ -135,6 +170,8 @@ def test_the_first_search_with_a_panel_version_records_it(recorded) -> None:
         "source_updated_at": "2026-09-01T08:00:00+00:00",
         "search": "small_variants",
     }
+    # The family holds no analysis.
+    assert event["metadata"] == {"analysis": ""}
     assert event["summary"] == (
         "Gene panel Epilepsy version 2 (PanelApp panel 402, version 3.1) first applied to the "
         "small-variant search"
@@ -151,6 +188,27 @@ def test_a_panel_version_already_recorded_is_not_recorded_again(recorded) -> Non
     assert len(recorded) == 1
     # Nothing written, nothing locked, for a version the trail already holds.
     assert session.steps[-2:] == ["panel read", "looked up"]
+
+
+def test_a_panel_version_is_recorded_once_per_analysis(recorded) -> None:
+    session = _Session(_panel_row())
+    for search in ("small_variants", "small_variants_export"):
+        for analysis in (_SR, _LR, None):
+            _apply(session, search=search, scope=_scope(analysis))
+    assert [event["metadata"] for event in recorded] == [{"analysis": _SR}, {"analysis": _LR}, {"analysis": ""}]
+    # The trail names the analysis of each.
+    assert [event["summary"].partition("first applied ")[2] for event in recorded] == [
+        "to the small-variant search of the short-read WGS",
+        "to the small-variant search of the long-read WGS",
+        "to the small-variant search",
+    ]
+
+
+def test_a_search_that_must_name_an_analysis_and_names_none_records_nothing(recorded) -> None:
+    session = _Session(_panel_row())
+    with pytest.raises(AnalysisNotNamed):
+        _apply(session, scope=AnalysisScope(unnamed_among=(_SR, _LR), held=frozenset({_SR, _LR})))
+    assert recorded == [] and session.steps == ["panel read"]
 
 
 def test_a_new_version_or_a_new_panelapp_release_is_recorded_again(recorded) -> None:
@@ -219,60 +277,59 @@ def test_the_mendeliome_names_its_monarch_release(recorded) -> None:
 
 
 def test_the_signed_record_lists_each_panel_version_once_with_its_first_use() -> None:
-    first = datetime(2026, 10, 10, 9, 0, tzinfo=timezone.utc)
-    later = datetime(2026, 10, 11, 9, 0, tzinfo=timezone.utc)
-    epilepsy = pua.panel_identity(_panel_row())
     rows = [
-        {"created_at": first, "actor": "analyst", "after": {**epilepsy, "search": "small_variants"}},
-        {
-            "created_at": later,
-            "actor": "second",
-            "after": {**epilepsy, "version": 3, "search": "structural_variants"},
-        },
-        {
-            "created_at": later,
-            "actor": "analyst",
-            "after": {
-                **pua.panel_identity(_panel_row(panel_id="44444444-4444-4444-4444-444444444444", name="Cardiomyopathy")),
-                "search": "small_variants",
-            },
-        },
-        {"created_at": later, "actor": "analyst", "after": {"name": "no panel id"}},
+        _use(10, _SR),
+        _use(11, _SR, version=3),
+        # A later PanelApp version of the same genes: a line of its own.
+        _use(11, _SR, version=3, external_version="3.2"),
+        _use(11, _SR, panel_id="44444444-4444-4444-4444-444444444444", name="Cardiomyopathy"),
+        {**_use(11, _SR), "after": {"name": "no panel id"}},
+        # Another analysis of the family applied version 2 later: still one line.
+        _use(12, _LR),
     ]
-
-    class _AuditSession:
-        async def execute(self, statement: Any, params: Any = None) -> _Rows:
-            assert "action = :action" in str(statement)
-            assert params == {"family_uuid": "u1", "action": "panel_applied"}
-            return _Rows(rows)
-
-    applied = asyncio.run(pua.applied_gene_panels(_AuditSession(), "u1"))
-    assert [(panel["name"], panel["version"]) for panel in applied] == [
-        ("Cardiomyopathy", 2),
-        ("Epilepsy", 2),
-        ("Epilepsy", 3),
+    applied = _applied(rows)
+    assert [(panel["name"], panel["version"], panel["external_version"]) for panel in applied] == [
+        ("Cardiomyopathy", 2, "3.1"),
+        ("Epilepsy", 2, "3.1"),
+        ("Epilepsy", 3, "3.1"),
+        ("Epilepsy", 3, "3.2"),
     ]
     epilepsy_v2 = applied[1]
-    assert epilepsy_v2["first_applied_at"] == first.isoformat()
-    assert epilepsy_v2["first_applied_by"] == "analyst"
-    assert epilepsy_v2["first_search"] == "small_variants"
+    assert epilepsy_v2["first_applied_at"] == "2026-10-10T09:00:00+00:00"
+    assert epilepsy_v2["first_applied_by"] == "analyst-10"
+    assert (epilepsy_v2["first_search"], epilepsy_v2["analysis"]) == ("small_variants", _SR)
     assert (epilepsy_v2["external_id"], epilepsy_v2["external_version"]) == ("402", "3.1")
 
 
-def test_an_event_whose_record_is_no_object_names_no_panel() -> None:
-    epilepsy = pua.panel_identity(_panel_row())
-    assert epilepsy["confidence_levels"] == ["2", "3"]
+def test_an_analysis_lists_its_own_panels_and_those_of_no_analysis_the_family_holds() -> None:
     rows = [
-        {"created_at": datetime(2026, 10, 10, tzinfo=timezone.utc), "actor": "analyst", "after": epilepsy},
-        {"created_at": datetime(2026, 10, 11, tzinfo=timezone.utc), "actor": "analyst", "after": ["not an object"]},
+        _use(1, "", name="Before any analysis"),
+        _use(2, _SR, name="Short read"),
+        _use(3, _LR, name="Long read"),
+        # An analysis the family no longer holds: its panel vanishes from no record.
+        _use(4, "monogenic_nipt:ZW1", name="No longer held"),
     ]
+    rows = [{**row, "after": {**row["after"], "panel_id": f"p{index}"}} for index, row in enumerate(rows)]
 
-    class _AuditSession:
-        async def execute(self, statement: Any, params: Any = None) -> _Rows:
-            return _Rows(rows)
+    def listed(analysis: str) -> list[tuple[str, str | None]]:
+        return [(panel["name"], panel["analysis"]) for panel in _applied(rows, _scope(analysis))]
 
-    [panel] = asyncio.run(pua.applied_gene_panels(_AuditSession(), "u1"))
+    shared = [("Before any analysis", None), ("No longer held", "monogenic_nipt:ZW1")]
+    assert listed(_SR) == [*shared, ("Short read", _SR)]
+    assert listed(_LR) == [shared[0], ("Long read", _LR), shared[1]]
+
+
+def test_a_later_use_of_a_panel_leaves_what_the_record_says_of_its_first() -> None:
+    shared, own = _use(1, ""), _use(2, _SR)
+    # So a sign-out check made after the later use still matches the record made before it.
+    assert _applied([shared, own], _scope(_SR)) == _applied([shared], _scope(_SR))
+    assert [panel["analysis"] for panel in _applied([own, _use(3, "")], _scope(_SR))] == [_SR]
+
+
+def test_an_event_whose_record_is_no_object_names_no_panel() -> None:
+    [panel] = _applied([_use(10, ""), {**_use(11, ""), "after": ["not an object"]}])
     assert (panel["name"], panel["version"], panel["external_version"]) == ("Epilepsy", 2, "3.1")
+    assert panel["confidence_levels"] == ["2", "3"]
 
 
 # --- The searches record the panel before they run -------------------------------------

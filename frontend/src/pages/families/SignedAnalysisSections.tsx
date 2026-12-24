@@ -30,7 +30,7 @@ import {
 } from './signedParaphaseWording';
 import {
   describeCnvKnowledgebase,
-  describeGenePanel,
+  describeAppliedGenePanel,
   describeGeneReferenceReleases,
   describeParaphaseCatalogue,
   describeRepeatCatalogue,
@@ -223,16 +223,18 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
         panels.length ? (
           <>
             <p className="report-paragraph">
-              The family’s searches applied {panels.length === 1 ? 'this gene-panel version' : 'these gene-panel versions'}:
+              The searches of this analysis applied {panels.length === 1 ? 'this gene-panel version' : 'these gene-panel versions'}:
             </p>
             <ul className="report-signed-list">
               {panels.map((panel) => (
-                <li key={`${panel.panel_id}-${panel.version}-${panel.external_version ?? ''}`}>{describeGenePanel(panel)}</li>
+                <li key={`${panel.panel_id}-${panel.version}-${panel.external_version ?? ''}`}>
+                  {describeAppliedGenePanel(panel, record.analysisType)}
+                </li>
               ))}
             </ul>
           </>
         ) : (
-          <p className="report-paragraph">No search of the family applied a gene panel.</p>
+          <p className="report-paragraph">No search of this analysis applied a gene panel.</p>
         )
       }
     </RecordSectionBlock>

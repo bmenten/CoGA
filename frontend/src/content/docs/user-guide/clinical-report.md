@@ -88,7 +88,7 @@ version also holds what the analysis looked at:
   the other samples of the same person;
 - the HPO terms of those members, and the family's indications;
 - each reported variant's description as you reviewed it, and who classified it last and when;
-- the gene panels the family's searches applied;
+- the gene panels this analysis's searches applied;
 - the reference-data releases;
 - the repeat-expansion and Paraphase results, with each repeat count near a boundary marked, TRGT's own
   count beside a count QA's correction changed, and each locus's correction; and the loci and regions

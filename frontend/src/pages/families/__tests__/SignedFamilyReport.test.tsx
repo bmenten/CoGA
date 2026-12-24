@@ -7,6 +7,7 @@ import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { markedSearch } from '../../../test/markedSearch';
 import { COMPLETE_SNAPSHOT } from './fixtures/completeSnapshot';
+import { SIGNED_GENE_PANELS } from '../../../test/signedAnalysisFixture';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: { get: apiMock.get } }));
@@ -104,6 +105,38 @@ describe('SignedFamilyReport', () => {
       'Signed although: Classified but not on the report: GENE2 c.20C>T (Pathogenic - class 5).',
     );
     expect(reason).toBe('Reason for this outcome GENE2 does not explain the phenotype.');
+  });
+
+  it('lists the panels this analysis applied, and says which came from a search of no one analysis', async () => {
+    const [panel] = SIGNED_GENE_PANELS.applied;
+    const applied = [
+      { ...panel, name: 'Own', analysis: 'short_read_wgs' },
+      { ...panel, panel_id: 'shared', name: 'Shared', analysis: null },
+    ];
+    const base = apiMock.get.getMockImplementation()!;
+    apiMock.get.mockImplementation((url: string) =>
+      url === '/families/F1/report/sign-outs/2'
+        ? Promise.resolve({
+            data: {
+              ...SIGNED_ENTRY,
+              snapshot: { ...COMPLETE_SNAPSHOT, analysis_type: 'short_read_wgs', gene_panels: { applied } },
+              not_captured: [],
+            },
+          })
+        : base(url),
+    );
+    renderFamilyRoute(
+      '/families/:familyId/report',
+      '/families/F1/report',
+      <SignedFamilyReport familyId="F1" version={2} />,
+      createTestQueryClient(),
+    );
+    const heading = await screen.findByRole('heading', { name: 'Gene panels applied' });
+    const lines = within(heading.parentElement!).getAllByRole('listitem').map((line) => line.textContent);
+    expect(lines).toEqual([
+      expect.stringMatching(/^Own, version 2.*by analyst$/),
+      expect.stringMatching(/^Shared, version 2.*by analyst \(in a search not tied to one analysis\)$/),
+    ]);
   });
 
   it.each([

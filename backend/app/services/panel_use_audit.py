@@ -9,11 +9,16 @@ be switched off, so it cannot anchor a signed record.
 A family search that applies a panel therefore records it on the family's clinical audit
 trail (``panel_applied``), before the search runs: the panel's id, name and local version
 and the release of its source (PanelApp's version of the panel, or the Monarch release of
-the Mendeliome) as they are at that moment. Each panel version is recorded once per family,
-the first time a search applies it: a panel edited or imported again since (each version is
-archived) is recorded again when a search next applies it. The events are hash-chained
-with the family's other clinical events, and a sign-out freezes them
-(``report_signout_service``, section ``gene_panels``).
+the Mendeliome) as they are at that moment, and the family's analysis the search reads
+(``analysis_scope``). Each panel version is recorded once per analysis, the first time a search of
+it applies it: a panel edited or imported again since (each version is archived) is recorded again
+when a search next applies it. The events are hash-chained with the family's other clinical
+events, and a sign-out freezes them (``report_signout_service``, section ``gene_panels``).
+
+An analysis's record and its gene coverage hold the panels its own searches applied, never those of
+the family's other analyses. A search of no analysis the family holds (the family held none, or the
+search read data none of its analyses claims) stands in each, as a shared review does
+(``analysis_reviews``), and the record says so.
 
 A search the event cannot be recorded for fails with it: a panel the record would not name
 is not applied.
@@ -28,8 +33,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid
 from .access_control import CurrentUser
+from .analysis_scope import review_belongs
 from .clinical_audit_service import audit_actor, lock_clinical_audit_chain, record_clinical_event
 from .family_metadata_context import FamilyMetadataContext
+from .family_package_records import analysis_label
 from .stored_values import iso_or_text, text_or_none
 
 PANEL_APPLIED_ACTION = "panel_applied"
@@ -79,6 +86,7 @@ _RECORDED_SQL = text(
     FROM clinical_audit_events
     WHERE family_id = CAST(:family_uuid AS uuid)
       AND action = :action
+      AND metadata ->> 'analysis' = :analysis
       AND after ->> 'panel_id' = :panel_id
       AND after ->> 'version' = :version
       AND COALESCE(after ->> 'external_version', '') = :external_version
@@ -88,7 +96,7 @@ _RECORDED_SQL = text(
 
 _APPLIED_SQL = text(
     """
-    SELECT created_at, actor, after
+    SELECT created_at, actor, after, metadata ->> 'analysis' AS analysis
     FROM clinical_audit_events
     WHERE family_id = CAST(:family_uuid AS uuid)
       AND action = :action
@@ -170,17 +178,22 @@ async def record_family_panel_use(
     user: CurrentUser,
     search: str,
 ) -> None:
-    """Record that a search of the family applies ``panel_id``, the first time it applies
-    this version of the panel, and commit. Call it before the search runs.
+    """Record that a search of the analysis ``context.scope`` names applies ``panel_id``, the
+    first time a search of that analysis applies this version of the panel, and commit. Call it
+    before the search runs.
 
-    A value that names no panel records nothing: the search itself refuses it.
+    A value that names no panel records nothing: the search itself refuses it. A search that must
+    name one of the family's analyses and names none is refused here (``AnalysisNotNamed``), so
+    nothing is recorded that no search applied.
     """
     panel = await stored_panel(session, panel_id)
     if panel is None:
         return
+    analysis = context.scope.require_named().review_analysis
     lookup = {
         "family_uuid": context.family_uuid,
         "action": PANEL_APPLIED_ACTION,
+        "analysis": analysis,
         "panel_id": panel["panel_id"],
         "version": str(panel["version"]),
         "external_version": panel["external_version"] or "",
@@ -194,6 +207,7 @@ async def record_family_panel_use(
         await session.commit()
         return
     label = PANEL_SEARCHES.get(search, search)
+    of_analysis = f" of the {analysis_label(analysis) or analysis}" if analysis else ""
     await record_clinical_event(
         session,
         family_uuid=context.family_uuid,
@@ -202,31 +216,38 @@ async def record_family_panel_use(
         actor=audit_actor(user),
         actor_id=getattr(user, "id", None),
         action=PANEL_APPLIED_ACTION,
-        summary=f"{describe_panel(panel)} first applied to {label}",
+        summary=f"{describe_panel(panel)} first applied to {label}{of_analysis}",
         before=None,
         after={**panel, "search": search},
+        metadata={"analysis": analysis},
     )
     await session.commit()
 
 
-async def applied_gene_panels(session: AsyncSession, family_uuid: str) -> list[dict[str, Any]]:
-    """Each panel version the family's searches applied, with when and by whom it was first
-    applied, as its clinical audit trail records them: once, at its first use
-    (``record_family_panel_use``). Sorted, for a stable content hash."""
+async def applied_gene_panels(session: AsyncSession, context: FamilyMetadataContext) -> list[dict[str, Any]]:
+    """Each panel version the searches of the analysis ``context.scope`` names applied, with when
+    and by whom it was first applied, as the family's clinical audit trail records it
+    (``record_family_panel_use``): from that analysis's events and those of no analysis the family
+    holds (``review_belongs``; every event for the whole family), a version once, at its first use,
+    with the ``analysis`` that use was of (None for a search of no one analysis), so a later use
+    never changes an entry a record holds. Sorted, for a stable content hash."""
     rows = (
         await session.execute(
-            _APPLIED_SQL, {"family_uuid": family_uuid, "action": PANEL_APPLIED_ACTION}
+            _APPLIED_SQL, {"family_uuid": context.family_uuid, "action": PANEL_APPLIED_ACTION}
         )
     ).mappings().all()
-    applied: list[dict[str, Any]] = []
+    scope = context.scope
+    applied: dict[tuple[str, int, str], dict[str, Any]] = {}
     for row in rows:
         after = _record(row.get("after"))
         panel_id = text_or_none(after.get("panel_id"))
-        if panel_id is None:
+        if panel_id is None or not review_belongs(scope.analysis, scope.held, row["analysis"]):
             continue
         version = int(after.get("version") or 0)
+        external_version = text_or_none(after.get("external_version"))
         levels = after.get("confidence_levels")
-        applied.append(
+        applied.setdefault(
+            (panel_id, version, external_version or ""),
             {
                 "panel_id": panel_id,
                 "name": text_or_none(after.get("name")),
@@ -234,7 +255,7 @@ async def applied_gene_panels(session: AsyncSession, family_uuid: str) -> list[d
                 "source": text_or_none(after.get("source")),
                 "gene_count": int(after.get("gene_count") or 0),
                 "external_id": text_or_none(after.get("external_id")),
-                "external_version": text_or_none(after.get("external_version")),
+                "external_version": external_version,
                 "external_version_created": text_or_none(after.get("external_version_created")),
                 "confidence_levels": (
                     sorted(str(level) for level in levels) if isinstance(levels, list) else None
@@ -243,14 +264,15 @@ async def applied_gene_panels(session: AsyncSession, family_uuid: str) -> list[d
                 "first_applied_at": iso_or_text(row.get("created_at")),
                 "first_applied_by": text_or_none(row.get("actor")),
                 "first_search": text_or_none(after.get("search")),
-            }
+                "analysis": row["analysis"] or None,
+            },
         )
-    applied.sort(
+    return sorted(
+        applied.values(),
         key=lambda panel: (
             str(panel["name"] or "").lower(),
             panel["panel_id"],
             panel["version"],
             panel["external_version"] or "",
-        )
+        ),
     )
-    return applied

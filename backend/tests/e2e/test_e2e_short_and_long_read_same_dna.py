@@ -33,7 +33,10 @@ Then:
   long-read analysis only, is in the long-read record and not in the short-read one, and its list
   row carries the review in the long-read analysis only; then reviewed in both with another
   classification in each, each record holds its own; each review change's audit event names its
-  analysis.
+  analysis;
+* a gene panel a search of one analysis applies is in that analysis's record and gene coverage only,
+  and applying another panel in the long-read analysis after both sign-outs leaves the short-read
+  record's check matching; a search that names neither analysis records none.
 
 A second family is sequenced short-read as a trio and then long-read for the proband alone, the
 long-read package's PED listing the parents (the owner's decision of 2026-11-20: the de novo /
@@ -251,6 +254,26 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
                 "de_novo_dominant": sorted(row["id"] for row in dominant.json().get("variants", [])),
             }
         review = f"{api}/small-variants/{{variant}}/review"
+        # A panel applied in each analysis, the short-read one's first by a search that names neither.
+        created = {
+            name: (await ac.post("/api/panels", json={"name": f"{name} {family_id}", "genes": [f"{name}GENE"]})).json()
+            for name in ("SHORT", "LONG", "LATER")
+        }
+        panels = {name: response["panel"]["id"] for name, response in created.items()}
+
+        async def apply(name: str, **analysis: str) -> int:
+            params = {"panel_id": panels[name], **analysis}
+            return (await ac.get(f"{api}/small-variants", params=params)).status_code
+
+        out["panel_searches"] = [
+            await apply("SHORT"),
+            await apply("SHORT", analysis="short_read_wgs"),
+            await apply("LONG", analysis="long_read_wgs"),
+        ]
+        out["gene_coverage_panels"] = {
+            analysis: (await ac.get(f"{api}/gene-coverage", params={"analysis": analysis})).json().get("panels")
+            for analysis in ("short_read_wgs", "long_read_wgs")
+        }
         # A review is one analysis's: a save that names none, of a family of two, is refused.
         unnamed = await ac.put(review.format(variant=BOTH), json={"tags": ["report"]})
         out["unnamed"] = {"status": unnamed.status_code, "json": unnamed.json()}
@@ -280,6 +303,11 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
         )
         out["both_short_read"] = {"status": short.status_code, "json": short.json()}
         out["second"] = await _sign_out_both(ac, api)
+        out["later_panel"] = await apply("LATER", analysis="long_read_wgs")
+        out["checks"] = {
+            analysis: (await ac.get(f"{api}/report/sign-out-check", params={"analysis_type": analysis})).json()
+            for analysis in ("short_read_wgs", "long_read_wgs")
+        }
         trail = await ac.get(f"{api}/clinical-audit", params={"limit": 200})
         out["trail"] = [
             (event["variant_id"], event["action"], event.get("analysis")) for event in trail.json().get("events", [])
@@ -493,6 +521,31 @@ def test_each_review_change_is_audited_under_its_analysis(run) -> None:
             (BOTH, "tags", "short_read_wgs"),
         ]
     )
+
+
+def test_a_panel_one_analysis_applied_is_in_that_analysiss_record_and_gene_coverage_only(run) -> None:
+    # The search that named neither analysis was refused, and recorded no panel.
+    assert run["panel_searches"] == [422, 200, 200]
+    for analysis, name, record in (
+        ("short_read_wgs", "SHORT", run["first"]["short_read_wgs"]),
+        ("long_read_wgs", "LONG", run["first"]["long_read_wgs"]),
+    ):
+        [panel] = record["snapshot"]["gene_panels"]["applied"]
+        assert (panel["name"].split()[0], panel["analysis"]) == (name, analysis)
+        assert record["snapshot"]["gene_coverage"]["gene_count"] == 1
+        assert run["gene_coverage_panels"][analysis] == [f"{panel['name']} version 1"]
+    assert [analysis for _variant, action, analysis in run["trail"] if action == "panel_applied"] == [
+        "long_read_wgs",
+        "long_read_wgs",
+        "short_read_wgs",
+    ]
+
+
+def test_a_panel_applied_after_sign_out_changes_its_own_analysiss_check_only(run) -> None:
+    assert run["later_panel"] == 200
+    short_read, long_read = run["checks"]["short_read_wgs"], run["checks"]["long_read_wgs"]
+    assert short_read["matches"] is True, short_read
+    assert sorted(long_read["changed_sections"]) == ["gene_coverage", "gene_panels"], long_read
 
 
 def test_the_proband_keeps_an_alignment_of_each_analysis(run) -> None:

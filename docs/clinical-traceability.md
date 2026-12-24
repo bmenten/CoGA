@@ -177,7 +177,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `search_marked`, `marked_search_removed` | a search marked for an analysis, with its filters, what it read and what it returned (and the mark it replaces, when the same search was marked before), and a marked search removed (*Marked searches*, below) |
 | `family_deleted` | a family's deletion |
 | `annotation_manifest` | an admin's manifest replacement, with the old and the new manifest |
-| `panel_applied` | a gene-panel version's first use (*Gene panels applied*, below) |
+| `panel_applied` | the first use of a gene-panel version by a search of an analysis (`metadata.analysis`; *Gene panels applied*, below) |
 | `diagnostic_panel_set` | every change of an analysis's diagnostic gene panel, with the panel, its version and its gene list's digest before and after, and the analysis (`metadata.analysis`) |
 | `sign_out` | a sign-out (*Sign-out*) |
 | `nipt_artifact_added`, `nipt_artifact_updated`, `nipt_artifact_removed`, `nipt_artifacts_auto_seeded`, `nipt_artifacts_imported` | every NIPT artifact-list change, on its own chain (`system:nipt-artifacts`); an import of the NIPT-M pipeline's recurrent table names the file and every allele it listed |
@@ -304,15 +304,28 @@ data: 3 samples (F1, M1, P1), 1204 small variants, 3 structural variants, 5 vari
 
 ### Gene panels applied
 
-REQ-CARR-003, `services/panel_use_audit.py`. The first time a search of the family's data applies a
-panel version, it writes a `panel_applied` event before it runs. Such searches are the small-variant
-and SV lists and their CSV exports, the NIPT variant list, the NIPT coverage and the *Gene coverage* page. The event holds the
-panel's id, name, local version and gene count, and its source's release: for a PanelApp panel,
-PanelApp's panel id, its version of the panel, the date PanelApp gives that version, the confidence
-levels imported and when CoGA imported it; for the Mendeliome, the Monarch release.
+REQ-CARR-003, `services/panel_use_audit.py`. The first time a search of an analysis applies a panel
+version, it writes a `panel_applied` event before it runs. Such searches are the small-variant,
+SV and NIPT variant lists and their CSV exports, the NIPT report's diagnostic candidates, the NIPT
+coverage and a panel chosen on the *Gene coverage* page. The event holds the panel's id, name, local
+version and gene count, and its source's release: for a PanelApp panel, PanelApp's panel id, its
+version of the panel, the date PanelApp gives that version, the confidence levels imported and when
+CoGA imported it; for the Mendeliome, the Monarch release.
 
-- One event per panel version and family. A version already recorded writes nothing; the check runs
-  again under the family's audit-chain lock, so two searches at once record it once.
+- `metadata.analysis` names the analysis whose data the search reads (`services/analysis_scope.py`):
+  the one its request states, else the family's only analysis with variants of the kind searched,
+  else its only analysis. A search that must name one of several analyses and names none is refused
+  (`422`) and records nothing. It is '' for a search of no one analysis: the family holds none, or it
+  holds several and none of them has variants of that kind.
+- One event per panel version and analysis. A version already recorded for the analysis writes
+  nothing; the check runs again under the family's audit-chain lock, so two searches at once record
+  it once.
+- An analysis's record (`gene_panels`, `gene_coverage`) and its *Gene coverage* page read the events
+  of its own searches and those of no analysis the family holds, as they read the reviews
+  (*Reviews per analysis*): never a panel only another analysis's search applied. A version is listed
+  once, at its first use, with the analysis that use was of, so a later search never changes an entry.
+- An event of no one analysis counts as a change of every analysis handed over for sign-out before it,
+  one of an analysis as a change of that analysis only (*Handing an analysis over for sign-out*).
 - A panel edited or imported again (each such version is archived in `gene_panel_versions`), or a
   PanelApp version imported over the same genes, is recorded again at the next search that applies
   it.
@@ -855,10 +868,12 @@ compares the marks, so a search marked or removed after the sign-out reads as a 
 whether the family changed since a marking: that is of the whole family, and an import for another
 analysis changes it.
 
-**`gene_panels`** (REQ-CARR-003). Each gene-panel version the family's searches applied, as its
-`panel_applied` event recorded it (above): name, id, local version, gene count, source and the
-source's release (PanelApp's version of the panel, or the Mendeliome's Monarch release), when CoGA
-imported that release, and when and by whom it was first applied.
+**`gene_panels`** (REQ-CARR-003). Each gene-panel version the analysis's searches applied, as its
+`panel_applied` event recorded it (*Gene panels applied*, above): name, id, local version, gene
+count, source and the source's release (PanelApp's version of the panel, or the Mendeliome's Monarch
+release), when CoGA imported that release, and when, by whom and in a search of which analysis it was
+first applied (`analysis`, null for a search of no one analysis). The signed view says so of a panel
+whose first search was not the record's analysis's (*in a search not tied to one analysis*).
 
 **`reference_data`**, beside the manifest's modules:
 
@@ -1324,7 +1339,8 @@ A sign-out of analysis X freezes and checks:
 | `marked_searches` | the searches marked for X, and those marked while the family held no analysis. Each says whether the whole family's variants or pedigree changed since, which the sign-out check does not compare |
 | `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
-| `gene_coverage` | the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
+| `gene_panels` | the panel versions X's own searches applied, and those of a search of no analysis the family holds (*Gene panels applied*) |
+| `gene_coverage` | over the genes of those panels, the depths per gene X's own import recorded, and those of a package that named no analysis, against the limits of X's profile |
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `mitochondrial` | the chrM calls, the depth and the chrM structural variants of X's sources, of X's members, judged by the limits of X's profile |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
@@ -1333,7 +1349,7 @@ A sign-out of analysis X freezes and checks:
 | `package_intake`, `package_source_changes` (gate 7) | X's own package record, and that of a package that named no analysis |
 | `import_incomplete`, `import_unfinished` (gate 6) | the marks of X's imports and of no analysis: the flag's failures of X or of none, with the time, job and imported datasets of the latest of them, and the entries of X or of none; the entry of a failed overwrite whose restore did not finish (`whole_family`), whichever analysis's import it was, as the restore rewrote the whole family's rows |
 | `modules` | X's annotation manifest (*Annotation manifest*, above) |
-| `gene_panels`, `reference_data` | whole (`reference_data` for the genes the record describes) |
+| `reference_data` | whole, for the genes the record describes |
 
 The gates read this snapshot, so each gate is the analysis's own: a drifted classification, a QC
 concern or a failed dataset of another analysis does not stop it. The sign-out check of X compares
@@ -2354,7 +2370,7 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   HPO. The releases of the gene reference, PanelApp and the clinical CNVs are frozen beside it
   (`reference_data`, `gene_panels`), not in it, so `GET …/annotation-manifest` and the live
   report's footer do not show them; `reference_data` names CoGA's ClinVar release too.
-- A panel version is recorded the first time a search of the family applies it, not at each search;
+- A panel version is recorded the first time a search of an analysis applies it, not at each search;
   one applied in the variant explorer, which searches across families, for no family.
 - A repeat-expansion call's and a Paraphase result's status is frozen as CoGA classifies it at
   sign-out, from the catalogue loaded then. The repeat page and the genome tracks classify a call

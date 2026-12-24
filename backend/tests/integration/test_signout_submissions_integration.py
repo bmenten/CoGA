@@ -140,9 +140,13 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
             await _event("phenotype", None)
             described = (await _of_family()).changed_at
             assert described > classified
+            # A gene panel a search of no one analysis applied is in each analysis's record.
+            await _event("panel_applied", "")
+            applied = (await _of_family()).changed_at
+            assert applied > described and (await _of_family(PGT)).changed_at == applied
             # The signed record states the family's purpose: another one is a change.
             await _event("family_case_set", None, before=patient, after=eqa)
-            assert (await _of_family()).changed_at > described
+            assert (await _of_family()).changed_at > applied
 
             await _send_back("Confirm the variant first.")
             returned = await _of_family()

@@ -11,6 +11,7 @@ import type {
   SnapshotParaphaseCatalogue,
   SnapshotRepeatCatalogue,
 } from '../../lib/apiSchema.generated';
+import { analysisLabel } from '../../lib/familyAnalyses';
 import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 
 /**
@@ -61,6 +62,17 @@ export const describeGenePanel = (
     ? `; first applied ${formatUtcMinute(panel.first_applied_at)}${panel.first_applied_by ? ` by ${panel.first_applied_by}` : ''}`
     : '';
   return `${head}${source}${first}`;
+};
+
+/**
+ * A panel version as the record of `analysis` (its key, null for a family that holds none) lists it:
+ * a first use in a search that was not that analysis's says whose it was.
+ */
+export const describeAppliedGenePanel = (panel: SnapshotAppliedGenePanel, analysis: string | null): string => {
+  const described = describeGenePanel(panel);
+  if (panel.analysis === analysis) return described;
+  if (panel.analysis === null) return `${described} (in a search not tied to one analysis)`;
+  return `${described} (in a search of the ${analysisLabel(panel.analysis) ?? panel.analysis})`;
 };
 
 const catalogueWords = (count: number, noun: string, sources: string[], digest: string): string =>

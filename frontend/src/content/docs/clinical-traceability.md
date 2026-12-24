@@ -231,14 +231,16 @@ Example entries:
 - *Annotation manifest replaced (was vcf_header, now manual): VEP 110 → 112*
 - *Phenotype changed for S1: HP:0001250 Seizure: status present → absent*
 - *Phenotypes imported for S1 by a package import of FAM1 (manifest kept in CoGA (sha256 …)): added HP:0001250 Seizure (present)*
-- *Gene panel Epilepsy version 2 (PanelApp panel 402, version 3.1) first applied to the small-variant search*
+- *Gene panel Epilepsy version 2 (PanelApp panel 402, version 3.1) first applied to the small-variant search of the short-read WGS*
 - *Report signed out (v2, report code 7KQM2X-2-4PHT) — 3 reported variant(s)*
 
-A search of the family that applies a gene panel writes the panel to the trail the first time it
-applies that version: its name, local version and, for a PanelApp panel, PanelApp's version of it. Such
-searches are the small-variant and structural-variant lists and their exports, the NIPT variants and
-coverage. Applying the same version again writes nothing; a new version is written again. A panel
-applied in the variant explorer is not written for any family.
+A search that applies a gene panel writes the panel to the trail the first time a search of that
+analysis applies that version: its name, local version and, for a PanelApp panel, PanelApp's version of
+it, and the analysis searched, when the search was of one. Such searches are the small-variant,
+structural-variant and NIPT variant lists and their exports, the diagnostic candidates of the NIPT
+report, the NIPT coverage and a panel chosen on the *Gene coverage* page. Applying the same
+version again writes nothing; a new version is written again. A panel applied in the variant explorer is
+not written for any family.
 
 Each entry is written together with the change itself, and entries can never be changed or deleted.
 This is the record of clinical actions; the record of who opened what (**Admin → Audit logs**) is
@@ -291,7 +293,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
     genes and each sample's genotype and copy number, its ISCN code and the known CNV regions it
     matches, and for a WisecondorX or QDNAseq call each sample's log2 ratio against the level it was
     read at and the bounds that made the call, each with its profile (an admin's or provisional);
-  - the **gene panels** the family's searches applied (each version, with PanelApp's version of a
+  - the **gene panels** the analysis's searches applied (each version, with PanelApp's version of a
     PanelApp panel);
   - the **reference-data releases**: the gene reference for the reported genes, the clinical CNV
     knowledgebase and the ClinVar release CoGA loaded, the one ClinVar of the small variants;
@@ -381,7 +383,10 @@ that analysis's data only:
   is not in the long-read analysis's signed version unless it is reviewed there too, and a variant
   reviewed in both holds its own review in each. A review made while the family held no analysis
   counts in each analysis that has no review of its own of the variant;
-- its members, its coverage tracks and its gene coverage;
+- its members and its coverage tracks;
+- the gene panels its own searches applied, and its gene coverage over their genes. A panel applied by a
+  search that was not tied to one analysis, such as one made before the family held any, is in each
+  analysis's record, which says so;
 - the repeat expansions and the Paraphase results, with their reviews and the *Findings without a
   review* check, when the calls are the analysis's or no other analysis's. Otherwise the signed version
   holds none of them and says so of its analysis (*The short-read WGS had no repeat-expansion
@@ -399,7 +404,7 @@ that analysis's data only:
 Data that no analysis claims as its own (an upload, an analyst's addition, a package that named no
 analysis) count in every analysis's sign-out, and so does what such a write failed to bring or did
 not finish. An overwrite whose putting back did not finish counts in every analysis's sign-out: it
-rewrote the whole family's data. The gene panels are frozen whole. Importing another analysis
+rewrote the whole family's data. Importing another analysis
 afterwards leaves the check of an analysis already signed out matching: its versions, its data and
 its repeat and Paraphase sections stay its own.
 Each sign-out check reads the analysis's own data, so a drifted classification, a Sample QC concern
