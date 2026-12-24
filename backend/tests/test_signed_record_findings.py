@@ -32,7 +32,7 @@ from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests import _paraphase_layouts
 from backend.tests._query_results import FragmentSession as _Session
 from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
-from backend.tests._signed_record_fixture import NOTHING_REPORTED, json_of
+from backend.tests._signed_record_fixture import NOTHING_REPORTED, freeze_sections_read_elsewhere, json_of
 
 
 def _context() -> types.SimpleNamespace:
@@ -309,6 +309,7 @@ def test_every_record_holds_the_repeat_and_paraphase_sections_with_the_analysis_
     async def _paraphase(session, *, context):
         return _paraphase_table()
 
+    freeze_sections_read_elsewhere(monkeypatch)
     monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _table)
     monkeypatch.setattr(srf, "get_family_paraphase_table_response", _paraphase)
 

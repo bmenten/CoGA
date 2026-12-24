@@ -17,7 +17,7 @@ const WAITING: SignoutQueueItemOut = {
   analysis_type: 'pgt',
   submitted_by: 'analyst',
   submitted_at: '2026-12-20T09:00:00Z',
-  concerns: [{ gate: 'sample_qc', message: 'Sample QC failed.', details: [] }],
+  concerns: [{ gate: 'sample_qc', message: 'Sample QC failed.', details: [], findings: [] }],
   changed_at: '2026-12-21T08:00:00Z',
   returned_by: null,
   returned_at: null,

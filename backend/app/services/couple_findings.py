@@ -51,8 +51,7 @@ from .paraphase_pg import load_paraphase_medical_regions
 from .repeat_count_units import COUNT_UNIT_MARGIN
 from .review_pg_utils import review_class_label
 from .sex_chromosomes import hemizygous_chromosome, sex_chromosome
-from .signed_record_unreported import _small_name
-from .signed_record_variants import structural_variant_name
+from .signed_record_variants import small_record_name, structural_variant_name
 from .small_variant_gene_keys import GeneMatchKeys, _gene_match_keys
 from .small_variant_inheritance_pairs import carried_variant
 from .sv_gene_location import Locus, fetch_gene_places, fetch_sv_gene_locations
@@ -197,7 +196,7 @@ async def small_variant_findings(
         findings[record.variant_id] = CoupleFinding(
             kind="small_variant",
             key=record.variant_id,
-            name=_small_name(record),
+            name=small_record_name(record),
             weight=weight,
             basis=basis,
             gene_names=keys,

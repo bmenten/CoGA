@@ -8,13 +8,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SignoutHandover from '../SignoutHandover';
 import { useReportSignouts } from '../reportSignoutQueries';
 import type { SignoutSubmissionOut } from '../../../lib/apiSchema.generated';
+import { knownPathogenic } from '../../../test/knownPathogenic';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { NOTHING_SIGNED_OUT } from '../../../test/reportSignouts';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
-const QC = { gate: 'sample_qc' as const, message: 'Sample QC failed.', details: ['PROBAND: recorded female, genotypes male'] };
+const QC = { gate: 'sample_qc' as const, message: 'Sample QC failed.', details: ['PROBAND: recorded female, genotypes male'], findings: [] };
 const SUBMITTED: SignoutSubmissionOut = {
   analysis_type: 'pgt',
   submitted_by: 'analyst',
@@ -79,6 +80,23 @@ describe('SignoutHandover', () => {
     expect(await section()).toHaveTextContent('Submitted by analyst on 2026-12-22 09:00 UTC.');
     // An analyst is not offered the return.
     expect(screen.queryByRole('button', { name: 'Send back' })).not.toBeInTheDocument();
+  });
+
+  it('names the findings whose review is not finished, each a link to it', async () => {
+    const finding = {
+      kind: 'small_variant' as const,
+      key: '1-100-A-G',
+      gene: 'SYNG1',
+      reasons: ['clinvar_pathogenic' as const],
+      status: null,
+      samples: [],
+      known_pathogenic: [knownPathogenic()],
+    };
+    const unreviewed = { gate: 'unreviewed_findings' as const, message: '1 finding.', details: [], findings: [finding] };
+    submissions = [{ ...SUBMITTED, concerns: [QC, unreviewed] }];
+    show();
+    const listed = within(await section()).getByRole('list', { name: 'Unfinished reviews', hidden: true });
+    expect(within(listed).getByRole('link', { hidden: true })).toHaveTextContent('SYNG1 1-100-A-G (small variant): PROBAND 0/1');
   });
 
   it('says when there is nothing to acknowledge', async () => {

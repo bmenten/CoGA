@@ -4981,6 +4981,270 @@
       "title": "SnapshotKnownCnvRegion",
       "type": "object"
     },
+    "SnapshotKnownPathogenic": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "checked",
+            "no_small_variants",
+            "no_clinvar_release"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "without_calls": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Without Calls",
+          "type": "array"
+        },
+        "clinvar_release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clinvar Release"
+        },
+        "min_stars": {
+          "title": "Min Stars",
+          "type": "integer"
+        },
+        "every_gene": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_marked_search",
+                "panel_not_held",
+                "marks_not_read"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Every Gene"
+        },
+        "panels_not_held": {
+          "items": {
+            "$ref": "#/$defs/SnapshotGenePanel"
+          },
+          "title": "Panels Not Held",
+          "type": "array"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/SnapshotKnownPathogenicVariant"
+          },
+          "title": "Variants",
+          "type": "array"
+        },
+        "left_out": {
+          "$ref": "#/$defs/SnapshotKnownPathogenicLeftOut"
+        },
+        "secondary_finding_not_known": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Secondary Finding Not Known",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "without_calls",
+        "clinvar_release",
+        "min_stars",
+        "every_gene",
+        "panels_not_held",
+        "variants",
+        "left_out",
+        "secondary_finding_not_known"
+      ],
+      "title": "SnapshotKnownPathogenic",
+      "type": "object"
+    },
+    "SnapshotKnownPathogenicCarrier": {
+      "additionalProperties": false,
+      "description": "A member's call of the allele, as the caller made it.",
+      "properties": {
+        "sample": {
+          "title": "Sample",
+          "type": "string"
+        },
+        "genotype": {
+          "title": "Genotype",
+          "type": "string"
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth"
+        },
+        "fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fraction"
+        },
+        "failed_filters": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Filters",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sample",
+        "genotype",
+        "depth",
+        "fraction",
+        "failed_filters"
+      ],
+      "title": "SnapshotKnownPathogenicCarrier",
+      "type": "object"
+    },
+    "SnapshotKnownPathogenicClinvar": {
+      "additionalProperties": false,
+      "properties": {
+        "classification": {
+          "title": "Classification",
+          "type": "string"
+        },
+        "stars": {
+          "title": "Stars",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "classification",
+        "stars"
+      ],
+      "title": "SnapshotKnownPathogenicClinvar",
+      "type": "object"
+    },
+    "SnapshotKnownPathogenicLeftOut": {
+      "additionalProperties": false,
+      "description": "How many variants nobody reviewed are not named, each counted for the first reason that holds.",
+      "properties": {
+        "fewer_stars": {
+          "title": "Fewer Stars",
+          "type": "integer"
+        },
+        "outside_searches": {
+          "title": "Outside Searches",
+          "type": "integer"
+        },
+        "recessive_carriers": {
+          "title": "Recessive Carriers",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fewer_stars",
+        "outside_searches",
+        "recessive_carriers"
+      ],
+      "title": "SnapshotKnownPathogenicLeftOut",
+      "type": "object"
+    },
+    "SnapshotKnownPathogenicVariant": {
+      "additionalProperties": false,
+      "description": "An allele ClinVar classifies (likely) pathogenic, and who carries it: the affected members, or\nevery member where none is affected.",
+      "properties": {
+        "variant_id": {
+          "title": "Variant Id",
+          "type": "string"
+        },
+        "gene": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gene"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "genes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Genes",
+          "type": "array"
+        },
+        "carriers": {
+          "items": {
+            "$ref": "#/$defs/SnapshotKnownPathogenicCarrier"
+          },
+          "title": "Carriers",
+          "type": "array"
+        },
+        "clinvar": {
+          "$ref": "#/$defs/SnapshotKnownPathogenicClinvar"
+        },
+        "second_hit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotSecondHit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secondary_finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotSecondaryFinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewed": {
+          "title": "Reviewed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "variant_id",
+        "gene",
+        "name",
+        "genes",
+        "carriers",
+        "clinvar",
+        "second_hit",
+        "secondary_finding",
+        "reviewed"
+      ],
+      "title": "SnapshotKnownPathogenicVariant",
+      "type": "object"
+    },
     "SnapshotMarkedSearch": {
       "additionalProperties": false,
       "description": "A search marked for the analysis, by whom and when, and whether the family's variants or its\npedigree changed between then and the reading. The counts stay those of the marking.",
@@ -11052,6 +11316,73 @@
       "title": "SnapshotSearchTerm",
       "type": "object"
     },
+    "SnapshotSecondHit": {
+      "additionalProperties": false,
+      "description": "What may hit the gene's other copy, each named: small variants and SVs.",
+      "properties": {
+        "variants": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Variants",
+          "type": "array"
+        },
+        "structural_variants_read": {
+          "title": "Structural Variants Read",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "variants",
+        "structural_variants_read"
+      ],
+      "title": "SnapshotSecondHit",
+      "type": "object"
+    },
+    "SnapshotSecondaryFinding": {
+      "additionalProperties": false,
+      "description": "The gene's place on the ACMG list of secondary findings, with which variants the list asks to\nreport, in its own words. ``possible``: false where it asks for two and the variant is one.",
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "list_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "List Version"
+        },
+        "variants_to_report": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variants To Report"
+        },
+        "possible": {
+          "title": "Possible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "gene",
+        "list_version",
+        "variants_to_report",
+        "possible"
+      ],
+      "title": "SnapshotSecondaryFinding",
+      "type": "object"
+    },
     "SnapshotSequencingQc": {
       "additionalProperties": false,
       "description": "Per analysis that recorded the family's QC; ``unavailable`` names why the cut-offs\ncould not be resolved, with no analysis frozen.",
@@ -12396,7 +12727,7 @@
     },
     "SnapshotUnreviewedFinding": {
       "additionalProperties": false,
-      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict.",
+      "description": "A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a\nrepeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind\ncould not be read, or the check for ClinVar pathogenic variants could not be made: ``status``\nsays why). An abnormal repeat or Paraphase call without a review names the members it\nis of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal\nplasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,\nper allele of its record.",
       "properties": {
         "kind": {
           "enum": [
@@ -12435,6 +12766,8 @@
         "reasons": {
           "items": {
             "enum": [
+              "clinvar_pathogenic",
+              "clinvar_not_checked",
               "no_review",
               "unreadable",
               "result_changed",
@@ -12464,6 +12797,13 @@
           },
           "title": "Samples",
           "type": "array"
+        },
+        "known_pathogenic": {
+          "items": {
+            "$ref": "#/$defs/SnapshotKnownPathogenicVariant"
+          },
+          "title": "Known Pathogenic",
+          "type": "array"
         }
       },
       "required": [
@@ -12472,7 +12812,8 @@
         "gene",
         "reasons",
         "status",
-        "samples"
+        "samples",
+        "known_pathogenic"
       ],
       "title": "SnapshotUnreviewedFinding",
       "type": "object"
@@ -12929,6 +13270,20 @@
       ],
       "title": "Marked Searches"
     },
+    "known_pathogenic": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/SnapshotKnownPathogenic"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Known Pathogenic"
+    },
     "gene_panels": {
       "anyOf": [
         {
@@ -13225,6 +13580,7 @@
     "variant_descriptions",
     "unreported_pathogenic",
     "marked_searches",
+    "known_pathogenic",
     "gene_panels",
     "reference_data",
     "repeat_expansions",

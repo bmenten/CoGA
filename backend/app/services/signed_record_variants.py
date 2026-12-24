@@ -21,7 +21,7 @@ genotypes by sample.
 
 from __future__ import annotations
 
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,10 +42,13 @@ from .clickhouse_family_variants import (
     get_family_structural_variants_page,
 )
 from .clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
+from .clickhouse_variant_records import SmallVariantRecord, _annotation_gene, _annotation_text
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .hash_chain import jsonb_float
 from .stored_values import text_or_none as _text
+from .variant_annotation_parser import ALT_ALLELE_KEY
+from .variant_query_common import _select_primary_annotation
 
 # The review tag that puts a variant on the report.
 REPORT_TAG = "report"
@@ -57,6 +60,25 @@ def small_variant_name(variant_id: str, gene: str | None, hgvsc: str | None, hgv
     """What a line that names a small variant calls it: its gene and HGVS, with its ID where the
     annotation has no HGVS."""
     return " ".join(part for part in (gene, *((hgvsc, hgvsp) if hgvsc or hgvsp else (variant_id,))) if part)
+
+
+def small_record_annotation(record: SmallVariantRecord, alt: str | None = None) -> dict[str, Any]:
+    """The transcript a stored variant's card shows; with ``alt``, one ALT of a record of several, that
+    ALT's."""
+    return _select_primary_annotation(
+        [entry for entry in record.annotations if alt is None or entry.get(ALT_ALLELE_KEY) in (None, alt)]
+    )
+
+
+def small_record_name(record: SmallVariantRecord, alt: str | None = None) -> str:
+    """``small_variant_name`` of a stored variant, by ``small_record_annotation``."""
+    annotation = small_record_annotation(record, alt)
+    return small_variant_name(
+        record.variant_id,
+        _annotation_gene(annotation),
+        _annotation_text(annotation, "hgvsc"),
+        _annotation_text(annotation, "hgvsp"),
+    )
 
 
 def structural_variant_name(sv_type: str, chrom: str, start: int, end: int, genes: Sequence[str]) -> str:

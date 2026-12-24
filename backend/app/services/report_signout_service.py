@@ -285,10 +285,11 @@ async def _report_snapshot(
         else []
     )
     # What the analysis looked at: the members it read, each reported variant's description,
-    # the class 4 and 5 variants that are not reported, the searches marked for it, the gene-panel
-    # versions its searches applied, the reference-data releases, the family's repeat expansions and
-    # Paraphase results, what each coverage track holds, what a carrier screen's couple carries
-    # together, a PGT family's embryo calls and a monogenic NIPT family's NIPT results
+    # the class 4 and 5 variants that are not reported, the searches marked for it, the ClinVar
+    # pathogenic variants a rare-disease analysis holds, the gene-panel versions its searches applied,
+    # the reference-data releases, the family's repeat expansions and Paraphase results, what each
+    # coverage track holds, what a carrier screen's couple carries together, a PGT family's embryo
+    # calls and a monogenic NIPT family's NIPT results
     # (signed_record_sections, one key each).
     sections = await build_record_sections(
         session,
@@ -297,6 +298,8 @@ async def _report_snapshot(
         structural_ids=[entry.variant_id for entry in reported_structural],
         pathogenic_small=pathogenic_reviews(reviews.small),
         pathogenic_structural=pathogenic_reviews(reviews.structural),
+        small_reviews=reviews.small,
+        structural_reviews=reviews.structural,
         carrier_screen=is_carrier_screen(analysis, qc_report.application),
         shared_nipt=shared_nipt,
         scope=scope,
@@ -361,6 +364,7 @@ async def _report_snapshot(
         variant_descriptions=sections.variant_descriptions,
         unreported_pathogenic=sections.unreported_pathogenic,
         marked_searches=sections.marked_searches,
+        known_pathogenic=sections.known_pathogenic,
         gene_panels=sections.gene_panels,
         reference_data=sections.reference_data,
         repeat_expansions=sections.repeat_expansions,
@@ -497,8 +501,8 @@ async def sign_out_report(
     indications_confirmation = confirm_pgt_indications(body.pgt_analysis, indications_confirmation_fingerprint)
 
     # Evaluate all five acknowledgable sign-out gates in canonical order: evidence drift,
-    # sample-integrity QC, incomplete import, post-import package folder changes, and unreviewed
-    # repeat/Paraphase findings.
+    # sample-integrity QC, incomplete import, post-import package folder changes, and findings whose
+    # review is not finished.
     gate_ctx = build_signout_gate_context(
         body,
         acknowledge_drift=acknowledge_drift,

@@ -48,18 +48,21 @@ async def read_small_variant_rows(
     params: dict[str, Any],
     *,
     flag_columns: Sequence[str] = (),
+    every_callset: bool = False,
     limit: int | None,
     offset: int,
     sort: ListSort[SmallVariantSortColumn] | None = None,
 ) -> list[tuple[Any, ...]]:
     """The rows of the keys ``where_clauses`` keep, one per key in position order (descending
     for a descending ``sort``): each its ``STORED_COLUMNS``, then ``flag_columns`` (aggregates
-    over the key's matching rows, ``… AS name``); with ``limit``, the page from ``offset``."""
+    over the key's matching rows, ``… AS name``); with ``limit``, the page from ``offset``. Without
+    a ``limit``, ``every_callset`` gives one per key and callset."""
     condition = " AND ".join(where_clauses)
     order_by = small_variant_order_by(sort)
     flag_select = "".join(f",\n                {column}" for column in flag_columns)
     if limit is None:
         flag_names = "".join(f", {column.rsplit(' AS ', 1)[1]}" for column in flag_columns)
+        by_callset = ", e.source" if every_callset else ""
         return await execute(
             f"""
             SELECT untuple(picked){flag_names}
@@ -70,7 +73,7 @@ async def read_small_variant_rows(
                     e.key AS key{flag_select}
                 FROM {entries_table} AS e
                 WHERE {condition}
-                GROUP BY e.key
+                GROUP BY e.key{by_callset}
             )
             ORDER BY {order_by}
             """,

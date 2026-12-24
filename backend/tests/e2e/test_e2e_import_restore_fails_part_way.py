@@ -98,11 +98,18 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, capture, ensure_postgres_schema, gate_refusal
+from backend.tests.e2e._harness import (
+    CLINVAR_NOT_LOADED,
+    DRIFT_AND_QC_ACKNOWLEDGED,
+    capture,
+    ensure_postgres_schema,
+    gate_refusal,
+)
 from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
+_SIGN_OUT = {**DRIFT_AND_QC_ACKNOWLEDGED, **CLINVAR_NOT_LOADED}
 _VARIANTS = 6
 _OVERWRITE_VARIANTS = 4
 # The third family's SV calls, uploaded as a manual TSV (ID, CHROM, POS, END, REF, ALT,
@@ -302,7 +309,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             async def sign_out(scenario: str, step: dict[str, Any]) -> None:
                 step["signout"] = capture(
                     await _harness.sign_out(
-                        ac, f"/api/families/{families[scenario]}/report/sign-out", DRIFT_AND_QC_ACKNOWLEDGED
+                        ac, f"/api/families/{families[scenario]}/report/sign-out", _SIGN_OUT
                     )
                 )
 

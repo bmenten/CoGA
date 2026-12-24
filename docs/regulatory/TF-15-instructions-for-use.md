@@ -97,9 +97,18 @@ an ISO 15189-accredited laboratory.
   screened couple at risk, that nobody reviewed; a conventional NIPT's target that is not low risk and
   nobody assessed; a finding still tagged *Review* or sent for validation without an outcome; or a
   reported one whose validation did not confirm it.
+- In a rare-disease analysis the sign-out also lists each small variant ClinVar calls pathogenic or likely
+  pathogenic, with two stars or more, that nobody reviewed, in the genes of the marked searches and on
+  the mtDNA. Open each one and classify it, tag it (*Excluded* when it plays no part) or add a note. Read
+  what the dialog says it does not name: one copy in a recessive gene, variants with fewer than two stars,
+  and those outside the marked searches. A *possible secondary finding* lies in a gene of the ACMG SF
+  list; what is reported of it is the laboratory's policy. The list does not hold SVs, repeats,
+  Paraphase results, or variants ClinVar does not know or the callset does not hold. *Could not be checked*
+  and *Not checked* do not mean that there are none.
 - Mark the searches the analysis rests on (**Mark this search for the analysis**, on the small-variant
-  and the SV page) and read them on the report before you sign out. CoGA marks nothing by itself and
-  does not ask for a marked search. A marked search says what was searched and how many variants that
+  and the SV page) and read them on the report before you sign out: the genes of the small-variant ones are
+  those in which the sign-out names a ClinVar pathogenic variant nobody reviewed. CoGA marks nothing by
+  itself and does not ask for a marked search. A marked search says what was searched and how many variants that
   returned, not that they were looked at. When it says that the family's variants or pedigree changed
   after it was marked, open it, look again and mark it again.
 - Choose the outcome of the analysis yourself: CoGA proposes none. It is the analytical outcome; the

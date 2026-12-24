@@ -687,7 +687,8 @@ const SIGNED_SNAPSHOT = {
           near_boundary: false
         }
       ],
-      status: null
+      status: null,
+      known_pathogenic: []
     },
     {
       key: "HD_HTT",
@@ -701,7 +702,17 @@ const SIGNED_SNAPSHOT = {
           status: "pathogenic",
           near_boundary: false
         }
-      ]
+      ],
+      known_pathogenic: []
+    },
+    {
+      key: null,
+      gene: null,
+      kind: "small_variant",
+      reasons: ["clinvar_not_checked"],
+      status: "no_clinvar_release",
+      samples: [],
+      known_pathogenic: []
     }
   ],
   finding_review_drift: {
@@ -711,6 +722,17 @@ const SIGNED_SNAPSHOT = {
   },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
+  known_pathogenic: {
+    status: "no_clinvar_release",
+    without_calls: [],
+    clinvar_release: null,
+    min_stars: 2,
+    every_gene: "no_marked_search",
+    panels_not_held: [],
+    variants: [],
+    left_out: { fewer_stars: 0, outside_searches: 0, recessive_carriers: 0 },
+    secondary_finding_not_known: []
+  },
   variant_descriptions: {
     small: [
       {
@@ -1796,7 +1818,8 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
           near_boundary: false
         }
       ],
-      status: null
+      status: null,
+      known_pathogenic: []
     },
     {
       key: "HD_HTT",
@@ -1810,7 +1833,17 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
           status: "pathogenic",
           near_boundary: false
         }
-      ]
+      ],
+      known_pathogenic: []
+    },
+    {
+      key: null,
+      gene: null,
+      kind: "small_variant",
+      reasons: ["clinvar_not_checked"],
+      status: "no_clinvar_release",
+      samples: [],
+      known_pathogenic: []
     }
   ],
   finding_review_drift: {
@@ -1820,6 +1853,17 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
   },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
+  known_pathogenic: {
+    status: "no_clinvar_release",
+    without_calls: [],
+    clinvar_release: null,
+    min_stars: 2,
+    every_gene: "no_marked_search",
+    panels_not_held: [],
+    variants: [],
+    left_out: { fewer_stars: 0, outside_searches: 0, recessive_carriers: 0 },
+    secondary_finding_not_known: []
+  },
   variant_descriptions: {
     small: [
       {

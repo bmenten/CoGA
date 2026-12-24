@@ -17,6 +17,7 @@ from typing import Dict, List, Literal, Optional
 from pydantic import JsonValue
 
 from .signed_record_base import Number, SnapshotModel
+from .signed_record_known_pathogenic import SnapshotKnownPathogenicVariant
 from .tracks import (
     RepeatAlleleParentOut,
     RepeatCountUnitWarningOut,
@@ -30,7 +31,14 @@ FindingKind = Literal["repeat", "paraphase"]
 # The findings a sign-out lists as not finished, and why (``services/unfinished_reviews.py``).
 UnfinishedKind = Literal["small_variant", "structural_variant", "repeat", "paraphase", "nipt_candidate", "cnipt_target"]
 UnfinishedReason = Literal[
-    "no_review", "unreadable", "result_changed", "to_review", "awaiting_validation", "validation_not_confirmed"
+    "clinvar_pathogenic",
+    "clinvar_not_checked",
+    "no_review",
+    "unreadable",
+    "result_changed",
+    "to_review",
+    "awaiting_validation",
+    "validation_not_confirmed",
 ]
 
 
@@ -255,9 +263,11 @@ class SnapshotUnreviewedSample(SnapshotModel):
 class SnapshotUnreviewedFinding(SnapshotModel):
     """A finding whose review is not finished (gate 8), and why: ``key`` is a variant ID, a
     repeat locus, a Paraphase region or a conventional NIPT's target (none: the calls of its kind
-    could not be read). An abnormal repeat or Paraphase call without a review names the members it
+    could not be read, or the check for ClinVar pathogenic variants could not be made: ``status``
+    says why). An abnormal repeat or Paraphase call without a review names the members it
     is of, and a repeat its locus's ``status``; a conventional NIPT's target names its maternal
-    plasma with the target's verdict."""
+    plasma with the target's verdict; a ClinVar pathogenic variant holds what the check found of it,
+    per allele of its record."""
 
     kind: UnfinishedKind
     key: Optional[str]
@@ -265,3 +275,4 @@ class SnapshotUnreviewedFinding(SnapshotModel):
     reasons: List[UnfinishedReason]
     status: Optional[str]
     samples: List[SnapshotUnreviewedSample]
+    known_pathogenic: List[SnapshotKnownPathogenicVariant]

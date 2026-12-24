@@ -17,6 +17,11 @@ of its own:
 * ``marked_searches`` — each search of the variant pages an analyst marked for the analysis: its
   filters, what it read and how many variants it returned when it was marked, and whether the
   family's variants or its pedigree changed since (``marked_searches``, REQ-TRACE-032);
+* ``known_pathogenic`` — in a rare-disease analysis only: the check for small variants ClinVar calls
+  (likely) pathogenic, in the genes of the marked searches: the release and the stars it asked, each
+  one carried with who carries it and whether it was reviewed, and how many were left out and why
+  (``signed_record_known_pathogenic``, REQ-TRACE-016). Null in the record of a carrier screen, a NIPT
+  and a PGT;
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
   of its source: the searches of the analysis the record is of, and those of no analysis the
   family holds, each named so (REQ-CARR-003; ``panel_use_audit``);
@@ -79,15 +84,15 @@ Adding a section (as the PGT and NIPT results were added):
 
 1. write its model in ``schemas/signed_record.py`` and its builder here (or in a module of its
    own beside this one, as ``signed_record_variants``, ``signed_record_unreported``,
-   ``signed_record_findings``, ``signed_record_mito``, ``signed_record_nipt`` and
-   ``signed_record_cnipt``), ``async (session, inputs) -> <its model>``, deterministic (lists
+   ``signed_record_known_pathogenic``, ``signed_record_findings``, ``signed_record_mito``,
+   ``signed_record_nipt`` and ``signed_record_cnipt``), ``async (session, inputs) -> <its model>``, deterministic (lists
    sorted, no clock, no random order), reading what the analysis showed the analyst;
 2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
    ``ReportSnapshotBody``. It is then hashed with the record, compared whole by the sign-out
    check (``REPORT_CONTENT_SECTIONS`` includes every key here) and named in ``not_captured`` when
    it could not be read. A section of one application (``carrier_couple``, ``pgt_analysis``,
-   ``nipt``, ``cnipt``) is added only for a family of it: the check compares it where the record or
-   the family's current data holds it, and skips it where neither does;
+   ``nipt``, ``cnipt``, ``known_pathogenic``) is added only for a family of it: the check compares it
+   where the record or the family's current data holds it, and skips it where neither does;
 3. read it in ``frontend/src/pages/families/signedReportRecord.ts`` (``recordSection``
    gives the unavailable / recorded states, and absent for another application's section)
    and render it in
@@ -133,6 +138,7 @@ from ..schemas.signed_record import (
     Unavailable,
 )
 from ..schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions
+from ..schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from ..schemas.signed_record_mito import SnapshotMitochondrial
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from ..schemas.signed_record_searches import SnapshotMarkedSearches
@@ -140,6 +146,7 @@ from .clinvar_releases import current_clinvar_release
 from .couple_screen import couple_screen_record
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
+from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
 from .gene_coverage import gene_coverage_record
@@ -148,6 +155,7 @@ from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
+from .signed_record_known_pathogenic import known_pathogenic_variants
 from .signed_record_mito import mitochondrial_results
 from .signed_record_question import clinical_question
 from .signed_record_findings import (
@@ -183,8 +191,9 @@ class RecordSection:
     key: str
     label: str
     unavailable: str
-    # The application whose families alone hold the section ("couple", "pgt", "nipt", "cnipt"); None:
-    # every family. In the record of a family of another application the section is null.
+    # The application whose families alone hold the section ("couple", "pgt", "nipt", "cnipt",
+    # "rare_disease"); None: every family. In the record of a family of another application the
+    # section is null.
     application: str | None = None
 
 
@@ -209,6 +218,13 @@ UNREPORTED_PATHOGENIC = RecordSection(
 # Every family's: one without a marked search says so.
 MARKED_SEARCHES = RecordSection(
     "marked_searches", "Marked searches", "The searches marked for the analysis could not be read."
+)
+# In a rare-disease analysis only, the mitochondrial test among them.
+KNOWN_PATHOGENIC = RecordSection(
+    "known_pathogenic",
+    "ClinVar pathogenic variants",
+    "The check for ClinVar pathogenic variants could not be made.",
+    application="rare_disease",
 )
 GENE_PANELS = RecordSection(
     "gene_panels", "Gene panels applied", "The gene panels the analysis applied could not be read."
@@ -277,6 +293,7 @@ RECORD_SECTIONS: tuple[RecordSection, ...] = (
     VARIANT_DESCRIPTIONS,
     UNREPORTED_PATHOGENIC,
     MARKED_SEARCHES,
+    KNOWN_PATHOGENIC,
     GENE_PANELS,
     REFERENCE_DATA,
     REPEAT_EXPANSIONS,
@@ -641,6 +658,7 @@ class RecordSections:
     variant_descriptions: SnapshotVariantDescriptions | Unavailable
     unreported_pathogenic: SnapshotUnreportedPathogenic | Unavailable
     marked_searches: SnapshotMarkedSearches | Unavailable
+    known_pathogenic: SnapshotKnownPathogenic | Unavailable | None
     gene_panels: SnapshotGenePanels | Unavailable
     reference_data: SnapshotReferenceData
     repeat_expansions: SnapshotRepeatExpansions | Unavailable
@@ -663,6 +681,8 @@ async def build_record_sections(
     structural_ids: Sequence[str],
     pathogenic_small: Mapping[str, str],
     pathogenic_structural: Mapping[str, str],
+    small_reviews: Sequence[dict[str, Any]],
+    structural_reviews: Sequence[dict[str, Any]],
     carrier_screen: bool,
     shared_nipt: SharedNiptAnalysis | None = None,
     scope: SignoutScope = WHOLE_FAMILY,
@@ -677,7 +697,8 @@ async def build_record_sections(
     compound-het pair's (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV;
     ``pathogenic_small`` and ``pathogenic_structural`` hold the class of each variant and SV whose
     review shows class 4 or 5, reported or not (``signout_reviews.pathogenic_reviews``), read as a
-    couple's in a ``carrier_screen``.
+    couple's in a ``carrier_screen``. ``small_reviews`` and ``structural_reviews`` are every review of
+    the analysis (``SignoutReviews``), which the check for ClinVar pathogenic variants reads.
 
     A sign-out of one of the family's analyses (``scope``, ``signout_scope``) holds that analysis's
     data only: the repeat and Paraphase sections with their calls when they are the analysis's
@@ -702,6 +723,12 @@ async def build_record_sections(
         and (not nipt or await embryo_has_haplotype_blocks(session, context))
     )
     cnipt = holds_ccnv_output(context) and scope.holds_application(CNIPT_SECTION_ANALYSES)
+    rare_disease = not carrier_screen and (
+        analysis_type_of(scope.analysis) not in {*PREGNANCY_ANALYSIS_TYPES, "pgt"}
+        if scope.analysis
+        else not (nipt or pgt or cnipt)
+    )
+    marked = await _guarded(session, MARKED_SEARCHES.unavailable, lambda: marked_searches_record(session, context))
     return RecordSections(
         members=await _guarded(session, MEMBERS.unavailable, lambda: analysis_members(context)),
         clinical_question=await _guarded(
@@ -720,8 +747,21 @@ async def build_record_sections(
                 carrier_screen=carrier_screen,
             ),
         ),
-        marked_searches=await _guarded(
-            session, MARKED_SEARCHES.unavailable, lambda: marked_searches_record(session, context)
+        marked_searches=marked,
+        known_pathogenic=(
+            await _guarded(
+                session,
+                KNOWN_PATHOGENIC.unavailable,
+                lambda: known_pathogenic_variants(
+                    session,
+                    context,
+                    searches=marked,
+                    small_reviews=small_reviews,
+                    structural_reviews=structural_reviews,
+                ),
+            )
+            if rare_disease
+            else None
         ),
         gene_panels=await _guarded(session, GENE_PANELS.unavailable, lambda: _gene_panels(session, context)),
         reference_data=await reference_data(session, context, described_genes(descriptions)),
@@ -805,7 +845,8 @@ async def pgt_embryo_results(session: AsyncSession, context: FamilyMetadataConte
 
 
 def record_section_gaps(snapshot: ReportSnapshotBody) -> list[dict[str, str]]:
-    """The sections of ``snapshot`` frozen as unavailable, with the sentence frozen for each."""
+    """The sections of ``snapshot`` frozen as unavailable, with the sentence frozen for each, and the
+    parts of a section that could not be read."""
     gaps: list[dict[str, str]] = []
     for section in RECORD_SECTIONS:
         value = getattr(snapshot, section.key)
@@ -819,4 +860,16 @@ def record_section_gaps(snapshot: ReportSnapshotBody) -> list[dict[str, str]]:
                     gaps.append(
                         {"section": f"{section.key}.{part}", "item": label, "reason": part_value.unavailable}
                     )
+    known = snapshot.known_pathogenic
+    if isinstance(known, SnapshotKnownPathogenic) and any(
+        variant.second_hit is not None and not variant.second_hit.structural_variants_read
+        for variant in known.variants
+    ):
+        gaps.append(
+            {
+                "section": f"{KNOWN_PATHOGENIC.key}.second_hit",
+                "item": "Structural variants as a second hit",
+                "reason": "The SVs could not be read; the ClinVar pathogenic variants they concern stay named.",
+            }
+        )
     return gaps

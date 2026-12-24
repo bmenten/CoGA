@@ -54,7 +54,7 @@ from backend.tests._signout_check_fakes import check_against
 from backend.tests._signed_record_fixture import (
     NOTHING_REPORTED,
     built,
-    freeze_no_gene_coverage_or_mtdna,
+    freeze_sections_read_elsewhere,
     json_of,
     quiet_body,
 )
@@ -67,10 +67,11 @@ LOADED = datetime(2026, 10, 20, 8, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture(autouse=True)
-def _no_gene_coverage_or_mtdna(monkeypatch: pytest.MonkeyPatch) -> None:
+def _sections_read_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
     """The gene coverage's own reads are in e2e/test_e2e_gene_coverage.py, the mitochondrial
-    section's in test_signed_record_mito.py."""
-    freeze_no_gene_coverage_or_mtdna(monkeypatch)
+    section's in test_signed_record_mito.py, and those of the check for ClinVar pathogenic variants
+    in test_signed_record_known_pathogenic.py."""
+    freeze_sections_read_elsewhere(monkeypatch)
 
 
 def _uuid(sample_id: str) -> str:

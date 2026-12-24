@@ -22,20 +22,14 @@ from typing import Literal
 from ..schemas.signed_record import SnapshotUnreportedPathogenic, SnapshotUnreportedVariant
 from .clickhouse_family_small_reads import _fetch_small_variant_rows
 from .clickhouse_family_sv_search import _fetch_structural_variant_rows
-from .clickhouse_variant_records import (
-    SmallVariantRecord,
-    StructuralVariantRecord,
-    _annotation_gene,
-    _annotation_text,
-)
+from .clickhouse_variant_records import SmallVariantRecord, StructuralVariantRecord
 from .data_scope import is_mitochondrial_chromosome
 from .family_analysis_types import analysis_type_of
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
-from .signed_record_variants import small_variant_name, structural_variant_name
+from .signed_record_variants import small_record_name, structural_variant_name
 from .small_variant_gene_keys import GeneMatchKeys, _gene_match_keys
 from .small_variant_inheritance_pairs import _carrier_partners, at_risk_for_the_couple, carried_variant
-from .variant_query_common import _select_primary_annotation
 
 _Kind = Literal["small_variant", "structural_variant"]
 _Variant = tuple[_Kind, str]
@@ -45,16 +39,6 @@ def is_carrier_screen(analysis: str | None, application: str) -> bool:
     """Whether a sign-out of ``analysis`` closes a couple's carrier screen; for a family that holds
     no analysis, whether its Sample QC read a couple (``sample_integrity_qc.resolve_application``)."""
     return analysis_type_of(analysis) == "expanded_carrier_screening" if analysis else application == "couple"
-
-
-def _small_name(record: SmallVariantRecord) -> str:
-    annotation = _select_primary_annotation(record.annotations)
-    return small_variant_name(
-        record.variant_id,
-        _annotation_gene(annotation),
-        _annotation_text(annotation, "hgvsc"),
-        _annotation_text(annotation, "hgvsp"),
-    )
 
 
 def _structural_name(record: StructuralVariantRecord) -> str:
@@ -126,7 +110,7 @@ async def unreported_pathogenic(
         _one_partner_only(context, small_records, structural_records) if carrier_screen else set()
     )
     names: dict[_Variant, str] = {
-        **{("small_variant", record.variant_id): _small_name(record) for record in small_records},
+        **{("small_variant", record.variant_id): small_record_name(record) for record in small_records},
         **{("structural_variant", record.variant_id): _structural_name(record) for record in structural_records},
     }
     return SnapshotUnreportedPathogenic(

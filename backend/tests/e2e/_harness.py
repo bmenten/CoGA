@@ -48,6 +48,12 @@ DRIFT_AND_QC_ACKNOWLEDGED = {
     "acknowledge_qc": True,
     "qc_acknowledgement_reason": GATE_ACK,
 }
+# The e2e database holds no ClinVar release: a rare-disease family with small variants signs out once
+# its signer acknowledges that they could not be checked for ClinVar's pathogenic ones (REQ-TRACE-016).
+CLINVAR_NOT_LOADED = {
+    "acknowledge_unreviewed_findings": True,
+    "unreviewed_findings_acknowledgement_reason": "e2e: no ClinVar release is loaded",
+}
 
 
 def run_async(make_coro: Callable[[], Awaitable[Any]]) -> Any:

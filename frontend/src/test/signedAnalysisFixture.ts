@@ -656,6 +656,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'variant_descriptions'
   | 'unreported_pathogenic'
   | 'marked_searches'
+  | 'known_pathogenic'
   | 'gene_panels'
   | 'reference_data'
   | 'repeat_expansions'
@@ -672,6 +673,7 @@ export const SIGNED_ANALYSIS: Pick<
   variant_descriptions: SIGNED_VARIANT_DESCRIPTIONS,
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
+  known_pathogenic: null,
   gene_panels: SIGNED_GENE_PANELS,
   reference_data: SIGNED_REFERENCE_DATA,
   repeat_expansions: SIGNED_REPEAT_EXPANSIONS,

@@ -13,8 +13,10 @@ served only while none of its inputs changed: a change, also one made while the 
 built, makes the check build it again. The package folders are the exception: the check walks
 them itself at every view (``package_folder_sign_out``), and their section is never kept.
 
-A carrier screen's record is never kept: its couple is also read on how many other families have a variant,
-which has no version.
+How many other families have a variant or an SV has no version. A carrier screen's record is never kept,
+because its couple is read on it. In a rare-disease record it decides only whether one recessive copy
+ClinVar calls pathogenic is named or counted, by its possible second hit
+(``signed_record_known_pathogenic``): a kept record holds that as it was when the record was built.
 
 Only the check keeps records: a sign-out, and the signed record it freezes, are built whole each
 time (``report_signout_service.sign_out_report``).
@@ -114,6 +116,13 @@ _KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section
 # How many records a worker process keeps: one is a fingerprint per section, a few kilobytes.
 MAX_KEPT_CHECKS = 128
 
+# What the check for ClinVar pathogenic variants read beside the family's own: the release, which the
+# reference data already compares, and what it, the gene reference and the other families say of a
+# variant. The variants it names, who carries them and whether they were reviewed are compared.
+_KNOWN_PATHOGENIC_REFERENCE = frozenset(
+    {"clinvar_release", "clinvar", "left_out", "second_hit", "secondary_finding", "secondary_finding_not_known"}
+)
+
 # What the check leaves out of a section, at any depth: the keys that say how or when a value was read,
 # not what it is. The list of what changed between two signed versions leaves out the same
 # (``NOT_COMPARED`` in ``signedRecordComparison.ts``).
@@ -130,6 +139,8 @@ _NOT_COMPARED: dict[str, frozenset[str]] = {
     # How many other families in CoGA have an SV of the couple: each import can move it, and no limit
     # reads it.
     "carrier_couple": frozenset({"other_families"}),
+    "known_pathogenic": _KNOWN_PATHOGENIC_REFERENCE,
+    "unreviewed_findings": _KNOWN_PATHOGENIC_REFERENCE,
 }
 
 

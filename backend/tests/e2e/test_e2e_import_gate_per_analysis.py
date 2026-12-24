@@ -36,6 +36,7 @@ import pytest
 import yaml
 
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests.e2e._harness import CLINVAR_NOT_LOADED
 
 pytestmark = pytest.mark.integration
 
@@ -48,6 +49,7 @@ _HEADERS = {
 # loader imports no variant and the dataset fails.
 _POSITIONS = {"short_read_wgs": ["1000", "2000"], "long_read_wgs": ["NOT_A_NUMBER", "NOT_A_NUMBER"]}
 SIGN_OUT = {
+    **CLINVAR_NOT_LOADED,
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: no reported variant holds an ACMG classification",
     "acknowledge_qc": True,

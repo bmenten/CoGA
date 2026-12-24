@@ -4,6 +4,7 @@
 
 import type { SnapshotUnreviewedFinding } from '../../lib/apiSchema.generated';
 import { cniptTargetLabel } from './cniptResult';
+import { describeKnownPathogenic } from './knownPathogenicWording';
 
 export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
   small_variant: 'small variant',
@@ -16,6 +17,8 @@ export const FINDING_NOUN: Record<SnapshotUnreviewedFinding['kind'], string> = {
 
 /** Why the review of a finding is not finished (`unfinished_reviews.py`), in the words of its line. */
 const UNFINISHED_WORDS: Record<SnapshotUnreviewedFinding['reasons'][number], string> = {
+  clinvar_pathogenic: 'not reviewed',
+  clinvar_not_checked: 'not checked for ClinVar pathogenic variants',
   no_review: 'not reviewed',
   unreadable: 'the calls could not be read',
   result_changed: 'its assessment was made of an earlier result',
@@ -41,11 +44,20 @@ const unreviewedName = ({ kind, gene }: SnapshotUnreviewedFinding, key: string):
 
 /**
  * A finding whose review was not finished, in words: "HTT (repeat locus): PROBAND pathogenic; not
- * reviewed"; a kind whose calls could not be read (no key) says so.
+ * reviewed"; a ClinVar pathogenic variant with what the check found of it, by allele where it holds
+ * several; a kind whose calls could not be read (no key) says so.
  */
 export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): string => {
   const noun = FINDING_NOUN[finding.kind];
+  if (finding.reasons.includes('clinvar_not_checked')) {
+    return `The small variants could not be checked for ClinVar pathogenic ones${
+      finding.status === 'no_clinvar_release' ? ': CoGA holds no ClinVar release for this assembly' : ''
+    }`;
+  }
   if (finding.key === null) return `The ${noun} calls could not be read`;
+  const known = finding.known_pathogenic.map((variant, _index, all) =>
+    all.length > 1 ? `${variant.name}: ${describeKnownPathogenic(variant)}` : describeKnownPathogenic(variant),
+  );
   const calls = finding.samples
     .map(
       (sample) =>
@@ -54,5 +66,5 @@ export const describeUnreviewedFinding = (finding: SnapshotUnreviewedFinding): s
         }`,
     )
     .join(', ');
-  return `${unreviewedName(finding, finding.key)} (${noun}): ${[calls, ...finding.reasons.map((reason) => UNFINISHED_WORDS[reason])].filter(Boolean).join('; ')}`;
+  return `${unreviewedName(finding, finding.key)} (${noun}): ${[calls, ...known, ...finding.reasons.map((reason) => UNFINISHED_WORDS[reason])].filter(Boolean).join('; ')}`;
 };

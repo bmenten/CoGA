@@ -32,7 +32,15 @@ from backend.app.services import outgoing_mail, report_signout_service, signout_
 from backend.app.services import signout_submissions as submissions
 from backend.app.services.signout_submission_mail import SignoutNotice, notify_signout_handover
 from backend.tests._query_results import FragmentSession
-from backend.tests._signed_record_fixture import built, quiet_body, sample_qc, sex_check
+from backend.tests._signed_record_fixture import (
+    SNAPSHOT_BODY,
+    built,
+    json_of,
+    quiet_body,
+    sample_qc,
+    sex_check,
+    unreviewed_finding,
+)
 from backend.tests._smtp_fakes import FakeSmtp
 
 FAMILY_UUID = "00000000-0000-4000-8000-0000000000f1"
@@ -137,6 +145,18 @@ def test_the_concerns_are_those_the_sign_out_would_refuse_for() -> None:
     refused = [gate for gate in submissions.build_signout_gate_context(body).gate_inputs if gate.gated]
     assert concern.message == refused[0].refusal_detail["message"]
     assert len(concern.details) == 1 and "PROBAND" in concern.details[0]
+    assert concern.findings == []
+
+
+def test_the_findings_whose_review_is_not_finished_are_named() -> None:
+    finding = unreviewed_finding(
+        kind="small_variant",
+        key="13-32340300-G-T",
+        reasons=["clinvar_pathogenic"],
+        known_pathogenic=SNAPSHOT_BODY["known_pathogenic"]["variants"][:1],
+    )
+    [concern] = submissions.signout_concerns(_body(unreviewed_findings=[finding]))
+    assert (concern.gate, concern.details, json_of(concern.findings)) == ("unreviewed_findings", [], [finding])
 
 
 @pytest.mark.parametrize("asked", ["preview", "submit"])
@@ -283,4 +303,4 @@ def test_the_mail_says_where_the_report_is_without_an_address(monkeypatch: pytes
 
 def test_a_concern_of_an_unknown_gate_is_refused() -> None:
     with pytest.raises(ValueError):
-        SignoutConcernOut(gate="other", message="x", details=[])  # type: ignore[arg-type]
+        SignoutConcernOut(gate="other", message="x", details=[], findings=[])  # type: ignore[arg-type]

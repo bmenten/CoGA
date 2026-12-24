@@ -18,14 +18,15 @@ number the writer froze (``Number``: an integer stays an integer through the rou
 a section that could not be read is the fixed sentence frozen in its place
 (:class:`Unavailable`). No field has a default: a value the writer always writes is required. A
 section only one application's families hold (``carrier_couple``, ``pgt_analysis``, ``nipt``,
-``cnipt``) is null in every other record. The carrier couple and the PGT section are the live page's
-own models (``schemas/couple_screen.py``, ``schemas/pgt.py``); the ACMG and CNV scorings and a
-ClinVar value are the review's own models, frozen as the review saved them.
+``cnipt``, ``known_pathogenic``) is null in every other record. The carrier couple and the PGT
+section are the live page's own models (``schemas/couple_screen.py``, ``schemas/pgt.py``); the ACMG
+and CNV scorings and a ClinVar value are the review's own models, frozen as the review saved them.
 
 The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
 the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
-``signed_record_nipt``, the marked searches in ``signed_record_searches``; what all of them are built
-on in ``signed_record_base``.
+``signed_record_nipt``, the marked searches in ``signed_record_searches``, the check for ClinVar
+pathogenic variants in ``signed_record_known_pathogenic``; what all of them are built on in
+``signed_record_base``.
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ from .signed_record_findings import (
     SnapshotRepeatReview,
     SnapshotUnreviewedFinding,
 )
+from .signed_record_known_pathogenic import SnapshotKnownPathogenic
 from .signed_record_mito import SnapshotMitochondrial
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .signed_record_qc import SnapshotSampleQc, SnapshotSequencingQc
@@ -680,6 +682,8 @@ class ReportSnapshotBody(SnapshotModel):
     variant_descriptions: Union[Unavailable, SnapshotVariantDescriptions]
     unreported_pathogenic: Union[Unavailable, SnapshotUnreportedPathogenic]
     marked_searches: Union[Unavailable, SnapshotMarkedSearches]
+    # A rare-disease analysis's; null in every other record.
+    known_pathogenic: Union[Unavailable, SnapshotKnownPathogenic, None]
     gene_panels: Union[Unavailable, SnapshotGenePanels]
     reference_data: SnapshotReferenceData
     repeat_expansions: Union[Unavailable, SnapshotRepeatExpansions]

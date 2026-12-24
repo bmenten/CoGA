@@ -155,7 +155,17 @@ stops for eight things:
    - in carrier screening, a small variant under *At risk* on the **Carrier couple** page that nobody
      reviewed;
    - a conventional NIPT's target that is high risk, inconclusive or without a result, not assessed
-     yet or assessed on an earlier result.
+     yet or assessed on an earlier result;
+   - in a rare-disease analysis, a small variant ClinVar calls pathogenic or likely pathogenic, with two
+     stars or more, that nobody reviewed. It names those in the genes of the marked searches, on the
+     mtDNA, and in every gene when no search is marked. A tag, a note or a classification finishes
+     one: tag it **Excluded** when it plays no part.
+
+   For the ClinVar pathogenic variants the dialog says which ClinVar release and which genes were read,
+   and how many variants it does not name: with one copy in a recessive gene and no possible second hit,
+   with fewer than two stars, or outside the marked searches. *Possible secondary finding* means that
+   the gene is on the ACMG SF list. *The small variants could not be checked for ClinVar pathogenic ones*
+   does not mean that there are none.
 
    A grey-zone repeat call alone does not stop sign-out, nor does a **Review** or **Send for
    validation** tag on a finding you excluded.

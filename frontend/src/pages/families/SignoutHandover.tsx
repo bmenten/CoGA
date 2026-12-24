@@ -14,9 +14,14 @@ import { formatUtcMinute } from '../../lib/format';
 import { SIGNOUT_QUEUE_KEY } from '../../lib/signoutQueue';
 import ModalDialog from '../../components/ModalDialog';
 import { analysisTypeQuery, apiErrorMessage } from './reportSignoutQueries';
+import UnfinishedReviewList from './UnfinishedReviewList';
 
-/** What a sign-out has its signer acknowledge, each with the checks its sentence does not name. */
-const ConcernList: React.FC<{ concerns: readonly SignoutConcernOut[] }> = ({ concerns }) => (
+/** What a sign-out has its signer acknowledge, each with the checks and findings its sentence does not name. */
+const ConcernList: React.FC<{
+  familyId: string;
+  analysis: string | null;
+  concerns: readonly SignoutConcernOut[];
+}> = ({ familyId, analysis, concerns }) => (
   <ul className="report-signed-list" aria-label="To acknowledge at sign-out">
     {concerns.map((concern) => (
       <li key={concern.gate}>
@@ -27,6 +32,9 @@ const ConcernList: React.FC<{ concerns: readonly SignoutConcernOut[] }> = ({ con
               <li key={detail}>{detail}</li>
             ))}
           </ul>
+        ) : null}
+        {concern.findings.length ? (
+          <UnfinishedReviewList familyId={familyId} analysis={analysis} findings={concern.findings} />
         ) : null}
       </li>
     ))}
@@ -91,7 +99,9 @@ const SubmitDialog: React.FC<DialogProps> = ({ familyId, analysis, onClose }) =>
             : 'The sign-out’s checks find nothing to acknowledge.'}
         </p>
       ) : null}
-      {preview.data?.concerns.length ? <ConcernList concerns={preview.data.concerns} /> : null}
+      {preview.data?.concerns.length ? (
+        <ConcernList familyId={familyId} analysis={analysis} concerns={preview.data.concerns} />
+      ) : null}
       {failure ? (
         <p className="report-signed-warning" role="alert">
           {apiErrorMessage(failure, 'The analysis could not be submitted')}
@@ -172,7 +182,11 @@ const ReturnDialog: React.FC<DialogProps> = ({ familyId, analysis, onClose }) =>
   );
 };
 
-const SubmissionState: React.FC<{ submission: SignoutSubmissionOut }> = ({ submission }) => (
+const SubmissionState: React.FC<{ familyId: string; analysis: string | null; submission: SignoutSubmissionOut }> = ({
+  familyId,
+  analysis,
+  submission,
+}) => (
   <>
     <p className="report-signout-line">
       {submission.returned_at
@@ -188,7 +202,7 @@ const SubmissionState: React.FC<{ submission: SignoutSubmissionOut }> = ({ submi
     {submission.concerns.length ? (
       <details>
         <summary>To acknowledge at sign-out, as submitted ({submission.concerns.length})</summary>
-        <ConcernList concerns={submission.concerns} />
+        <ConcernList familyId={familyId} analysis={analysis} concerns={submission.concerns} />
       </details>
     ) : null}
   </>
@@ -216,7 +230,7 @@ const SignoutHandover: React.FC<{
       aria-label="Sign-out hand-over"
     >
       {submission ? (
-        <SubmissionState submission={submission} />
+        <SubmissionState familyId={familyId} analysis={analysis} submission={submission} />
       ) : (
         <p className="report-signout-status">
           Ready for the supervisor? Submitting puts the analysis in the sign-out queue, with what the sign-out will ask

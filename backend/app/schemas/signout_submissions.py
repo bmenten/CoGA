@@ -9,6 +9,7 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
+from .signed_record_findings import SnapshotUnreviewedFinding
 
 SignoutGate = Literal[
     "evidence_drift", "sample_qc", "import_incomplete", "package_source_change", "unreviewed_findings"
@@ -20,8 +21,10 @@ class SignoutConcernOut(BaseModel):
 
     gate: SignoutGate
     message: str
-    # Each check or finding behind it that the message does not name.
+    # The checks behind the Sample QC's; empty for every other gate.
     details: List[str]
+    # The findings whose review is not finished, for their gate; empty for every other.
+    findings: List[SnapshotUnreviewedFinding]
 
 
 class SignoutPreviewOut(BaseModel):

@@ -65,6 +65,7 @@ import yaml
 
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests._signout_dialogs import SIGNED_AGAIN
+from backend.tests.e2e._harness import CLINVAR_NOT_LOADED
 
 pytestmark = pytest.mark.integration
 
@@ -83,6 +84,7 @@ _RECORDS = {
 LONG_READ_ONLY = "1-3000-G-A"
 BOTH = "1-1000-A-G"
 SIGN_OUT = {
+    **CLINVAR_NOT_LOADED,
     "amendment": SIGNED_AGAIN,
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: the reported variant holds no ACMG classification",

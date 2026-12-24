@@ -36,7 +36,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.tests.e2e._harness import capture, ensure_postgres_schema
+from backend.tests.e2e._harness import CLINVAR_NOT_LOADED, capture, ensure_postgres_schema
 from backend.tests.e2e._trio_uploads import DEL_30000, SNIFFLES_HEADER
 from backend.tests.e2e._vep_family import deepvariant_vep_header, single_sample_vcf, upload_family
 
@@ -45,6 +45,7 @@ pytestmark = pytest.mark.integration
 _HEADER = deepvariant_vep_header("Allele|Consequence|IMPACT|SYMBOL|Gene|Feature_type|Feature|CANONICAL|gnomADe_AF")
 _GENES = {"21-14000101-C-T": "SYNM1", "21-14000201-C-T": "SYNM1", "21-14000301-C-T": "SYNM2"}
 _SIGN_OUT_BODY = {
+    **CLINVAR_NOT_LOADED,
     "acknowledge_qc": True,
     "qc_acknowledgement_reason": "e2e: the synthetic family has no genotypes to check",
 }

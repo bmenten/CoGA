@@ -444,6 +444,11 @@ pull request updates this list only when it adds clinical behaviour that no area
     with those outside the panels counted and the carriers of one recessive variant apart; and
     the variants in genes the Mendeliome gained since, at the cut-offs of the *Phenotype
     priority* preset and fitting the gene's inheritance.
+  - The ClinVar (likely) pathogenic small variants nobody reviewed that hold a rare-disease sign-out
+    (the owner's decisions of 2026-12-23, REQ-TRACE-016): two stars or more, in an affected member, in
+    the genes of the marked searches or on the mtDNA; one copy in a recessive gene without a possible
+    second hit, the one-star variants and those outside the marked searches counted. Before the
+    validation, count the variants it names per analysis on the laboratory's own data.
 - **Application logic**
   - Monogenic NIPT:
     - **The model:** one fetal fraction; paternally allowed fetal states; the R NIPT-M v0.7.3

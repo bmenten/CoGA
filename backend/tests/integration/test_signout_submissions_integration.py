@@ -52,7 +52,7 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
 
     run = uuid4().hex[:8]
     families: dict[str, str] = {}
-    concern = SignoutConcernOut(gate="sample_qc", message="Sample QC failed", details=["PROBAND: wrong sex"])
+    concern = SignoutConcernOut(gate="sample_qc", message="Sample QC failed", details=["PROBAND: wrong sex"], findings=[])
     concerns: list[SignoutConcernOut] = [concern]
 
     async def _context(session: Any, *, family_identifier: str, **_kwargs: Any) -> Any:

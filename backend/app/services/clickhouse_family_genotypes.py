@@ -280,35 +280,19 @@ def _below_genotype_quality(gq: float | None) -> bool:
     return gq is not None and gq < MIN_GENOTYPE_QUALITY
 
 
-async def family_members_without_calls(
-    context: FamilyMetadataContext, *, source: str | None
-) -> list[MemberWithoutCallsOut]:
-    """The members of the analysis the family's small-variant list reads (``context.scope``)
-    whose sample holds no call in the callsets it reads: the callset ``source`` names, else the
-    analysis's directly called callsets, as the list reads them. A proband-only long-read
-    callset whose package lists the parents (the owner's decision of 2026-11-20: the list says
-    so, and the inheritance filter keeps reading their missing calls as no ALT allele).
+async def family_called_samples(context: FamilyMetadataContext, *, source: str | None) -> frozenset[str] | None:
+    """The samples, by their stored IDs, that hold a call in the callsets the family's small-variant list
+    reads: the callset ``source`` names, else the analysis's directly called callsets. None when those
+    hold no row of the family.
 
-    The members are the family's active members but those only another analysis's package lists
-    (``AnalysisScope.left_out_members``), whose calls the list does not read. A member holds a
-    call when it has a called genotype (``0/0``, ``0/1``, ``1/1``, a haploid call) at one of a
-    fixed sample of the read rows (``MEMBERS_WITHOUT_CALLS_SITES``), the rows with the smallest
+    A sample holds a call when it has a called genotype (``0/0``, ``0/1``, ``1/1``, a haploid call) at one
+    of a fixed sample of the read rows (``MEMBERS_WITHOUT_CALLS_SITES``), the rows with the smallest
     storage keys, as sample-integrity QC samples them (``fetch_genotype_site_sample``): a key is
     a digest unrelated to the position, so the sample spreads over the genome, and identical data
-    gives the identical answer. A no-call (``./.``) is no call: an inheritance filter reads it as
-    no ALT allele too. Empty when the read callsets hold no row of the family, as the list then
-    holds no variant. Each member says how an inheritance filter reads it
-    (``MemberWithoutCallsOut.inheritance_reading``): the filter reads people (``FamilyPeople``),
-    so a sample of a person another of whose samples holds calls is read through that one. The
-    samples with calls are kept per family data version (``small_variant_called_samples``)."""
-    left_out = context.scope.left_out_members
-    members = [
-        row
-        for row in context.sample_rows
-        if str(row.get("sample_id") or "").strip() and str(row.get("sample_id")).strip() not in left_out
-    ]
-    if not context.assembly_name or not members:
-        return []
+    gives the identical answer. A no-call (``./.``) is no call. The answer is kept per family data version
+    (``small_variant_called_samples``)."""
+    if not context.assembly_name:
+        return None
     filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
     where_clauses, params = _small_query_filter_parts(context, filters, exclude_imputed=True)
     called = clickhouse_genotype_condition(
@@ -325,9 +309,32 @@ async def family_members_without_calls(
     answer = await kept_called_samples(
         query, params, data_version=partial(_family_small_variant_data_version, context), read=read
     )
-    if not answer.sites:
+    return frozenset(_stored_sample_id(sample_id) for sample_id in answer.samples) if answer.sites else None
+
+
+async def family_members_without_calls(
+    context: FamilyMetadataContext, *, source: str | None
+) -> list[MemberWithoutCallsOut]:
+    """The members of the analysis the family's small-variant list reads (``context.scope``)
+    whose sample holds no call in the callsets it reads (``family_called_samples``). A proband-only
+    long-read callset whose package lists the parents (the owner's decision of 2026-11-20: the list says
+    so, and the inheritance filter keeps reading their missing calls, a no-call too, as no ALT allele).
+
+    The members are the family's active members but those only another analysis's package lists
+    (``AnalysisScope.left_out_members``), whose calls the list does not read. Empty when the read
+    callsets hold no row of the family, as the list then holds no variant. Each member says how an
+    inheritance filter reads it (``MemberWithoutCallsOut.inheritance_reading``): the filter reads people
+    (``FamilyPeople``), so a sample of a person another of whose samples holds calls is read through that
+    one."""
+    left_out = context.scope.left_out_members
+    members = [
+        row
+        for row in context.sample_rows
+        if str(row.get("sample_id") or "").strip() and str(row.get("sample_id")).strip() not in left_out
+    ]
+    with_calls = await family_called_samples(context, source=source) if members else None
+    if with_calls is None:
         return []
-    with_calls = {_stored_sample_id(sample_id) for sample_id in answer.samples}
     people = context.people
     # A person another of whose samples holds calls is read through that sample.
     readings: dict[str, Literal["affected", "unaffected"]] = {

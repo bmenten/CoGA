@@ -178,6 +178,8 @@ def family(monkeypatch) -> _Family:
         structural_ids,
         pathogenic_small,
         pathogenic_structural,
+        small_reviews,
+        structural_reviews,
         carrier_screen,
         shared_nipt=None,
         scope=None,
