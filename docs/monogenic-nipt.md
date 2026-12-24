@@ -285,7 +285,9 @@ it.
 - **De novo triage** — `nipt_triage.py`: `is_de_novo_candidate`, `de_novo_window`, `triage_de_novo`
   (the R pipeline's score and priorities). Other cfDNA carriers of the assay are the candidate's
   recurrence `carriers` (see *Recurrence in other cfDNA samples*): a call of at least 5 alt reads and
-  1% of the reads, so crossed-over reads do not count. Unlike the R
+  1% of the reads, so crossed-over reads do not count. The score reads the plasma call's own FILTER
+  (`cf_filters`): in one combined VCF the FILTER is the record's, and every plasma call counts as
+  passed (the owner's decision of 2026-12-24). Unlike the R
   pipeline, a candidate ClinVar calls pathogenic or likely pathogenic (`triage_annotation`,
   `nipt_diagnostic_filters.clinvar_strictly_pathogenic`: never a conflicting record) is never
   `excluded_recurrent`: a de novo hotspot recurs between pregnancies. ClinVar is the allele's classification in the ClinVar release CoGA loads
