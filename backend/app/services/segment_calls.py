@@ -30,18 +30,23 @@ read HiFiCNV's.
   of copies): its genotype is ``./1``, and its annotation keeps the ratio, the level it was read
   against, the karyotype a QDNAseq chrX or chrY call was read with, and the bounds with the
   profile each came from (``segment_annotation``).
+* What each sample's calls were made with is kept on the record of its segments track, a sample
+  without a call included (``segment_calls_record``): only that tells a sample in which nothing was
+  called from one whose segments were never read, and which chromosomes no call could be made on.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clickhouse_variant_ids import build_structural_variant_id
 from .clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
-from .data_scope import AUTOSOMES
+from .data_scope import AUTOSOMES, chromosome_sort_key
 from .qc_threshold_service import resolve_analysis_qc_thresholds
 from .sex_chromosomes import Interval, pseudoautosomal_regions
 
@@ -203,6 +208,37 @@ def read_pieces(
     return pieces
 
 
+@dataclass(frozen=True, slots=True)
+class ReadSegments:
+    """One sample's segments as its calls read them: its karyotype (two copies as the reference
+    alone), and each piece with the level its ratio is read against (``read_pieces``)."""
+
+    sex: Karyotype | None
+    pieces: list[tuple[Segment, float]]
+
+
+def read_segments(
+    rows: Sequence[Mapping[str, Any]], *, reference: SegmentReference, assembly_name: str | None
+) -> ReadSegments:
+    """One sample's stored segment rows, in chromosome and start order, read on ``assembly_name``."""
+    segments = join_segment_rows(rows)
+    sex = karyotype(segments) if reference == "two_copies" else None
+    pars = pseudoautosomal_regions(assembly_name)
+    x_pars = pars["X"] if pars is not None else None
+    # QDNAseq stores a row per bin, all of one length.
+    bin_length = max((int(row["end"]) - int(row["start"]) + 1 for row in rows), default=0)
+    return ReadSegments(
+        sex=sex,
+        pieces=[
+            piece
+            for segment in segments
+            for piece in read_pieces(
+                segment, reference=reference, sex=sex, x_pars=x_pars, bin_length=bin_length
+            )
+        ],
+    )
+
+
 # The decimals a segment's log2 ratio less its level is read to: far below any a caller writes, so
 # that the subtraction's float error does not carry a ratio at a bound past it (−1.35 against −1
 # reads −0.35, not −0.3500000000000001).
@@ -220,6 +256,15 @@ def segment_sv_type(log2_ratio: float, level: float, bounds: SegmentCallBounds) 
     return None
 
 
+def _bounds_record(bounds: SegmentCallBounds) -> dict[str, Any]:
+    return {
+        "gain_log2": bounds.gain_log2,
+        "loss_log2": bounds.loss_log2,
+        "min_length_kb": bounds.min_length_kb,
+        "bound_profiles": dict(bounds.profiles),
+    }
+
+
 def segment_annotation(
     segment: Segment, *, level: float, sex: Karyotype | None, bounds: SegmentCallBounds
 ) -> dict[str, Any]:
@@ -228,11 +273,66 @@ def segment_annotation(
         "log2_ratio": segment.log2_ratio,
         "expected_log2": level,
         **({"karyotype": sex} if sex is not None and segment.chrom in ("X", "Y") else {}),
-        "gain_log2": bounds.gain_log2,
-        "loss_log2": bounds.loss_log2,
-        "min_length_kb": bounds.min_length_kb,
-        "bound_profiles": dict(bounds.profiles),
+        **_bounds_record(bounds),
     }
+
+
+# The key of a segments track's record (``sample_interval_track_sources.metadata``) that holds what
+# the sample's calls were made with.
+SEGMENT_CALLS_KEY = "segment_calls"
+
+
+def _unread_chromosomes(read: ReadSegments) -> list[str]:
+    """The chromosomes no call could be made on, of 1 to 22, X and Y: the segments hold none of
+    them, or the sample's sex, which chrX and chrY are read against, is not told. chrY is named only
+    beside a chrX that was not read: a sample without chrY has none to read."""
+    was_read = {segment.chrom for segment, _level in read.pieces}
+    unread = (AUTOSOMES | {"X"}) - was_read
+    if "X" in unread and "Y" not in was_read and read.sex != "XX":
+        unread |= {"Y"}
+    return sorted(unread, key=chromosome_sort_key)
+
+
+def segment_calls_record(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    source: str,
+    bounds: SegmentCallBounds,
+    assembly_name: str | None,
+    calls: int,
+) -> dict[str, Any]:
+    """What one sample's ``calls`` calls were made with, kept on the record of its segments track
+    (``SEGMENT_CALLS_KEY``): the bounds with the profile each came from, the karyotype read from its
+    chrY and the chromosomes no call could be made on."""
+    read = read_segments(rows, reference=SEGMENT_CALLERS[source], assembly_name=assembly_name)
+    return {
+        "calls": calls,
+        "karyotype": read.sex,
+        "unread_chromosomes": _unread_chromosomes(read),
+        **_bounds_record(bounds),
+    }
+
+
+async def store_segment_calls_record(
+    session: AsyncSession, *, sample_uuid: str, source: str, record: Mapping[str, Any]
+) -> None:
+    """Keep ``record`` (``segment_calls_record``) with the sample's stored ``source`` segments."""
+    await session.execute(
+        text(
+            """
+            UPDATE sample_interval_track_sources
+            SET metadata = metadata || CAST(:record_json AS jsonb)
+            WHERE sample_id = CAST(:sample_uuid AS uuid)
+              AND track_type = 'segments'
+              AND source = :source
+            """
+        ),
+        {
+            "sample_uuid": sample_uuid,
+            "source": source,
+            "record_json": json.dumps({SEGMENT_CALLS_KEY: record}),
+        },
+    )
 
 
 def segment_call_extra(annotations: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
@@ -275,22 +375,11 @@ def segment_calls(
     """Each sample's calls from its stored segment rows (sample ID → rows in chromosome and start
     order) on ``assembly_name``, one record per call, under ``source``: ``WISECONDORX_SOURCE`` or
     ``QDNASEQ_SOURCE``."""
-    reference = SEGMENT_CALLERS[source]
     min_length = bounds.min_length_kb * 1000
-    pars = pseudoautosomal_regions(assembly_name)
-    x_pars = pars["X"] if pars is not None else None
     records: list[StructuralVariantRecord] = []
     for sample_id, rows in rows_by_sample.items():
-        segments = join_segment_rows(rows)
-        sex = karyotype(segments) if reference == "two_copies" else None
-        # QDNAseq stores a row per bin, all of one length.
-        bin_length = max((int(row["end"]) - int(row["start"]) + 1 for row in rows), default=0)
-        pieces = (
-            piece
-            for segment in segments
-            for piece in read_pieces(segment, reference=reference, sex=sex, x_pars=x_pars, bin_length=bin_length)
-        )
-        for segment, level in pieces:
+        read = read_segments(rows, reference=SEGMENT_CALLERS[source], assembly_name=assembly_name)
+        for segment, level in read.pieces:
             # Its length by the SV list's rule (END − POS), as the list shows the call's.
             if segment.end - segment.start < min_length:
                 continue
@@ -318,7 +407,7 @@ def segment_calls(
                         {
                             "source": source,
                             "sample": sample_id,
-                            "segment": segment_annotation(segment, level=level, sex=sex, bounds=bounds),
+                            "segment": segment_annotation(segment, level=level, sex=read.sex, bounds=bounds),
                         }
                     ],
                     calls=[

@@ -94,6 +94,13 @@ The table's last row names the disease haplotype at each indication. Below it st
 own reading of the affected parent's haplotypes, where its package held one. It is a second reading of
 the same genotypes, not independent proof, and no call reads it.
 
+**Combined** reads the indications only. Beside it, **Copy number** lists each embryo's gains and losses
+of more than 10 Mb, called from its QDNAseq and WisecondorX segments, each by its ISCN code: an embryo that
+is *Unaffected* can still have a trisomy. *None of more than 10 Mb called* does not mean normal
+chromosomes: read the limits under the table, open the *shorter calls* (a trisomy may be cut into pieces),
+and judge the embryo's tracks in its **genome view**. *No copy-number data* and *Could not be read* say
+that nothing is known of them.
+
 **Review ROI markers →** shows the phased genotypes of every member across an indication's ROI, with
 each child's Mendelian-error rate; with several indications, pick another at the top. Use it to re-check a surprising call. A single marker that disagrees with its
 neighbours is noise, not a crossover. A clearly raised Mendelian-error rate points to a swap or a wrong

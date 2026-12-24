@@ -9,6 +9,7 @@ import { asksBeforeUnload } from '../../../test/leavingPage';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import api from '../../../lib/api';
 import { indicationsAt } from '../../../test/familyIndication';
+import { pgtEmbryoCopyNumber } from '../../../test/pgtAnalysis';
 import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 
 /**
@@ -202,7 +203,12 @@ vi.mock('../../../lib/api', () => ({
       if (url === '/families/F1/pgt-analysis') {
         // A family with embryos and no indication: no embryo is called.
         return Promise.resolve({
-          data: { indications: [], combined: [], inputs: { haplotype_sources: [], blocks_outdated: false } },
+          data: {
+            indications: [],
+            combined: [],
+            copy_number: { longer_than: 10_000_000, embryos: [] },
+            inputs: { haplotype_sources: [], blocks_outdated: false },
+          },
         });
       }
       if (url === '/projects/summaries') {
@@ -855,6 +861,10 @@ describe('FamilyDetailPage', () => {
         call: embryo.call ?? null,
         indications: embryo.call ? [1] : [],
       })),
+      copy_number: {
+        longer_than: 10_000_000,
+        embryos: called.map(({ sample }) => pgtEmbryoCopyNumber({ sample: String(sample) })),
+      },
       inputs: { haplotype_sources: [], blocks_outdated: false },
       rules: {
         window_flank: 1_000_000,
@@ -887,7 +897,7 @@ describe('FamilyDetailPage', () => {
   };
 
   // An embryo's row in the Embryo results table, and its cells: its call at indication 1, then
-  // its calls read together.
+  // its calls read together and its copy number (EmbryoCopyNumber.test.tsx).
   const embryoRow = async (sampleId: string) =>
     (await screen.findByRole('rowheader', { name: sampleId })).closest('tr') as HTMLElement;
   const callAt = async (sampleId: string) => within(await embryoRow(sampleId)).getAllByRole('cell')[0];
@@ -1129,7 +1139,8 @@ describe('FamilyDetailPage', () => {
       expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
         'Embryo',
         'GENE1 AD',
-        'Combined',
+        'Combined (indications only)',
+        'Copy number',
       ]);
       const [, e1Combined] = within(await embryoRow('E1')).getAllByRole('cell');
       expect(within(e1Combined).getByText('Carrier')).toHaveClass('segregation-badge--carrier');
@@ -1199,6 +1210,7 @@ describe('FamilyDetailPage', () => {
     }
   });
 
+  // Its gains and losses stand all the same: no indication is read for them.
   it('says the family has no indication, so no embryo is called', async () => {
     localStorage.setItem('role', 'viewer');
     mockApiState.members = [
@@ -1208,7 +1220,10 @@ describe('FamilyDetailPage', () => {
     const restore = renderWithAnalysis({ ...pgtAnalysis([{ sample: 'E1', call: null }]), indications: [] });
     try {
       expect(await screen.findByText('The family has no indication, so no embryo is called.')).toBeInTheDocument();
-      expect(screen.queryByRole('table', { name: 'Embryo results' })).not.toBeInTheDocument();
+      const [combined, copyNumber] = within(await embryoRow('E1')).getAllByRole('cell');
+      expect(combined).toHaveTextContent('not called');
+      expect(copyNumber).toHaveTextContent('None of more than 10 Mb called');
+      expect(screen.queryByRole('row', { name: /^Disease haplotype/ })).not.toBeInTheDocument();
     } finally {
       restore();
     }

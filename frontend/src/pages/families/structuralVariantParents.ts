@@ -5,7 +5,7 @@
 
 import type { SvParentOut } from '../../lib/apiSchema.generated';
 import { coverageSourceLabel } from '../../lib/coverageSources';
-import { joinWithAnd } from '../../lib/format';
+import { formatLog2Ratio, joinWithAnd } from '../../lib/format';
 import { formatLocus } from './smallVariantResultUtils';
 import type { StructuralVariant } from './structuralVariantSearch';
 
@@ -48,7 +48,7 @@ const callSentence = (
 const measured = ({ log2, bins }: NonNullable<SvParentOut['depth']>): string =>
   log2 === null
     ? 'not measured'
-    : `${log2 < 0 ? '−' : '+'}${Math.abs(log2).toFixed(2)} (${bins} ${bins === 1 ? 'bin' : 'bins'})`;
+    : `${formatLog2Ratio(log2)} (${bins} ${bins === 1 ? 'bin' : 'bins'})`;
 
 /** The parents' calls of the SV, with who has none, as the mother's call does not show that the father
  * lacks it; or that no parent has one and what that leaves open, with their depth where it was read.

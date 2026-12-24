@@ -67,17 +67,27 @@ const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
 
 export const REPORT_CONTENT_SECTIONS = Object.keys(REPORT_SECTION_LABELS) as ReportContentSection[];
 
+type ReportChanges = Pick<
+  ReportSignoutCheckOut,
+  'changed_sections' | 'changed_indications' | 'changed_copy_number'
+>;
+
+/** The parts of the PGT embryo results that changed: "at indication 2; copy number". */
+const changedPgtParts = ({ changed_indications: indications, changed_copy_number: copyNumber }: ReportChanges): string =>
+  [
+    ...(indications.length
+      ? [`at indication${indications.length === 1 ? '' : 's'} ${joinWithAnd(indications.map(String))}`]
+      : []),
+    ...(copyNumber ? ['copy number'] : []),
+  ].join('; ');
+
 /** The sections the sign-out check names as changed: "reported small variants and …", with the
- * indications whose PGT embryo results changed: "PGT embryo results (at indication 2)". */
-export const describeReportSections = (
-  check: Pick<ReportSignoutCheckOut, 'changed_sections' | 'changed_indications'> | undefined,
-): string =>
+ * parts of the PGT embryo results that did: "PGT embryo results (at indication 2; copy number)". */
+export const describeReportSections = (check: ReportChanges | undefined): string =>
   joinWithAnd(
     (check?.changed_sections ?? []).map((section) => {
       const label = REPORT_SECTION_LABELS[section as ReportContentSection] ?? section;
-      const indications = section === 'pgt_analysis' ? (check?.changed_indications ?? []) : [];
-      return indications.length
-        ? `${label} (at indication${indications.length === 1 ? '' : 's'} ${joinWithAnd(indications.map(String))})`
-        : label;
+      const parts = check && section === 'pgt_analysis' ? changedPgtParts(check) : '';
+      return parts ? `${label} (${parts})` : label;
     }),
   );

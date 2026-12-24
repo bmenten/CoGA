@@ -94,6 +94,7 @@ def _analysis(*indications: dict) -> PgtAnalysisOut:
         {
             "indications": list(indications),
             "combined": [],
+            "copy_number": {"longer_than": 10_000_000, "embryos": []},
             "pipeline_reading": None,
             "inputs": {"haplotype_sources": [], "blocks_outdated": False},
             "rules": _RULES,

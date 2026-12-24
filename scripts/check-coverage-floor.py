@@ -257,6 +257,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the PGT embryo calls the family page
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,
+    "backend/app/services/pgt_copy_number.py": 97.0,
     "backend/app/services/pgt_disease_haplotype.py": 97.0,
     "backend/app/services/pgt_embryo_calls.py": 97.0,
     "backend/app/services/pgt_haplotype_blocks.py": 97.0,

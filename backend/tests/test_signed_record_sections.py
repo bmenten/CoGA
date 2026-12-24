@@ -29,8 +29,13 @@ from backend.app.schemas import (
     VariantPage,
 )
 from backend.app.schemas.couple_screen import CoupleScreenOut
-from backend.app.schemas.pgt import PgtCombinedCallOut, PgtIndicationOut
-from backend.app.schemas.signed_record import ReportSnapshotBody
+from backend.app.schemas.pgt import (
+    PgtCombinedCallOut,
+    PgtCopyNumberOut,
+    PgtEmbryoCopyNumberOut,
+    PgtIndicationOut,
+)
+from backend.app.schemas.signed_record import ReportSnapshotBody, Unavailable
 from backend.app.schemas.signed_record_known_pathogenic import SnapshotKnownPathogenic
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from backend.app.schemas.signed_record_searches import SnapshotMarkedSearches
@@ -41,6 +46,7 @@ from backend.app.services import signed_record_variants as srv
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.family_people import FamilyPeople
 from backend.app.services.haplotype_view_service import HaplotypeBlocksState
+from backend.app.services.pgt_copy_number import UNAVAILABLE as COPY_NUMBER_UNAVAILABLE
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests._query_results import FragmentSession as _Session
@@ -389,6 +395,10 @@ def _analysis() -> PgtAnalysisOut:
             )
         ],
         combined=[PgtCombinedCallOut(sample="E1", sex="female", call="affected_or_at_risk", indications=[1])],
+        copy_number=PgtCopyNumberOut(
+            longer_than=10_000_000,
+            embryos=[PgtEmbryoCopyNumberOut(sample="E1", callers=[], changes=[], shorter_calls=0)],
+        ),
         pipeline_reading=None,
         inputs=PgtInputsOut(),
         rules=PgtRulesOut(
@@ -654,6 +664,26 @@ def test_while_a_relative_is_not_read_yet_the_section_holds_no_embryo_call(monke
     assert sections["pgt_analysis"] == {
         "unavailable": "A relative's haplotypes are still being read, so an embryo's result may still change."
     }
+
+
+def test_copy_number_that_cannot_be_read_is_named_beside_the_embryo_calls_it_leaves(monkeypatch) -> None:
+    async def _analysis_of(session, context):
+        return _analysis().model_copy(update={"copy_number": Unavailable(unavailable=COPY_NUMBER_UNAVAILABLE)})
+
+    _stub_other_sections(monkeypatch)
+    _patch_pgt_analysis(monkeypatch, _analysis_of)
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_pgt_context("embryo"), **NOTHING_REPORTED)
+    ))
+
+    assert sections["pgt_analysis"]["indications"] == _analysis().model_dump(mode="json")["indications"]
+    assert srs.record_section_gaps(_record(**sections)) == [
+        {
+            "section": "pgt_analysis.copy_number",
+            "item": "Embryos' gains and losses",
+            "reason": "The embryos' copy-number calls could not be read.",
+        }
+    ]
 
 
 def test_the_sections_that_belong_to_one_application() -> None:

@@ -582,6 +582,48 @@ _PGT = {
         }
     ],
     "combined": [{"sample": "EMB1", "sex": "female", "call": "carrier", "indications": [1]}],
+    "copy_number": {
+        "longer_than": 10000000,
+        "embryos": [
+            {
+                "sample": "EMB1",
+                "callers": [
+                    {
+                        "source": "qdnaseq",
+                        "gain_log2": 0.35,
+                        "loss_log2": -0.35,
+                        "min_length_kb": 10.0,
+                        "bound_profiles": {
+                            "segment_calls.gain_log2": "pgt",
+                            "segment_calls.loss_log2": "pgt",
+                            "segment_calls.min_length_kb": "provisional",
+                        },
+                        "gain_mosaic_percent": 55,
+                        "loss_mosaic_percent": 43,
+                        "karyotype": "XX",
+                        "unread_chromosomes": ["16"],
+                    }
+                ],
+                "changes": [
+                    {
+                        "chr": "21",
+                        "change": "gain",
+                        "calls": [
+                            {
+                                "source": "qdnaseq",
+                                "start": 14000001,
+                                "end": 46500000,
+                                "log2_ratio": 0.58,
+                                "expected_log2": 0.0,
+                                "iscn": "seq[GRCh38] (21)x3",
+                            }
+                        ],
+                    }
+                ],
+                "shorter_calls": 2,
+            }
+        ],
+    },
     "pipeline_reading": {
         "parent": "MOTHER",
         "haplotypes": [

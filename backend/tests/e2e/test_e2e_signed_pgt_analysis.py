@@ -16,6 +16,10 @@ chr1, the inheritance model AD and an ROI on chr1), through the API, this:
   sites, and three markers on the father's side left of the ROI and four right of it, below the
   provisional thresholds, so a warning beside a call that stands; and the thresholds in force
   with the analysis's rules;
+* reads each embryo's gains and losses of more than 10 Mb beside its calls (REQ-PGT-015), from the
+  calls CoGA made of its imported QDNAseq segments, with the bounds they were made with: the
+  trisomy 21 of one embryo and its one shorter loss, and an embryo in which nothing was called,
+  whose file holds no chromosome 22;
 * is refused a sign-out until the signer confirmed the family's indication, listed with its
   region, model and members' statuses (``signout_indications``);
 * signs the family out and reads the record back: it holds those calls as served and the
@@ -161,6 +165,32 @@ def _add_kinship_table(root: Path, names: dict[str, str]) -> None:
         manifest.write("  qc:\n    kinship: king/family.kin0\n")
 
 
+def _add_copy_number(root: Path, names: dict[str, str]) -> None:
+    """QDNAseq's bins and segments of the two embryos, eight bins of 5 Mb per chromosome: E_RISK is a
+    female with a trisomy 21 and a loss of 5 Mb on chr13, E_CLEAR a male whose files hold no chr22."""
+    chromosomes = [*map(str, range(1, 23)), "X", "Y"]
+    ratios = {
+        "E_RISK": {**dict.fromkeys(chromosomes, 0.0), "21": 0.58, "Y": -6.0},
+        "E_CLEAR": {**dict.fromkeys(chromosomes, 0.0), "X": -1.0, "Y": -1.0},
+    }
+    del ratios["E_CLEAR"]["22"]
+    entries = ["  qdnaseq:\n    per_sample:\n"]
+    for embryo, by_chromosome in ratios.items():
+        rows = ["chr,start,end,copynumber,segmented"]
+        for chrom, ratio in by_chromosome.items():
+            for number in range(8):
+                read = -1.0 if (embryo, chrom, number) == ("E_RISK", "13", 0) else ratio
+                rows.append(f"{chrom},{number * 5_000_000 + 1},{(number + 1) * 5_000_000},{read},{read}")
+        for role in ("bins", "segments"):
+            write_file(root, f"qdnaseq/{names[embryo]}_{role}.csv", "\n".join(rows) + "\n")
+        entries.append(
+            f"      {names[embryo]}: {{bins: qdnaseq/{names[embryo]}_bins.csv,"
+            f" segments: qdnaseq/{names[embryo]}_segments.csv}}\n"
+        )
+    with (root / "manifest.yaml").open("a", encoding="utf-8") as manifest:
+        manifest.write("".join(entries))
+
+
 @pytest.fixture(scope="module")
 def pgt(tmp_path_factory, request) -> dict:
     from backend.app.core.config import settings
@@ -170,6 +200,7 @@ def pgt(tmp_path_factory, request) -> dict:
     family_id = f"FAM_PGT_{uuid4().hex[:8]}"
     names = write_pgt_package(base / family_id, family_id)
     _add_kinship_table(base / family_id, names)
+    _add_copy_number(base / family_id, names)
     mp = pytest.MonkeyPatch()
     mp.setattr(settings, "family_import_roots", [str(base)])
     request.addfinalizer(mp.undo)
@@ -177,7 +208,7 @@ def pgt(tmp_path_factory, request) -> dict:
     out["family_id"] = family_id
     out["names"] = names
     assert out["completed"] is True, out
-    assert out["statuses"].get("haplotypes") == "imported", out
+    assert out["statuses"].get("haplotypes") == out["statuses"].get("qdnaseq") == "imported", out
     return out
 
 
@@ -269,11 +300,60 @@ def test_the_signed_record_holds_the_calls_the_family_page_shows(pgt) -> None:
     assert detail["snapshot"]["pgt_analysis"] == as_signed(_ok(pgt, "analysis"))
     # The record read back is the one the family page still shows, and the check agrees.
     assert _ok(pgt, "analysis_after") == _ok(pgt, "analysis")
-    assert [gap for gap in detail["not_captured"] if gap["section"] == "pgt_analysis"] == []
+    assert [gap for gap in detail["not_captured"] if gap["section"].startswith("pgt_analysis")] == []
     assert _ok(pgt, "chain")["verified"] is True
     check = _ok(pgt, "check")
     assert check["matches"] is True and check["changed_sections"] == [], check
-    assert check["changed_indications"] == []
+    assert (check["changed_indications"], check["changed_copy_number"]) == ([], False)
+
+
+def test_each_embryos_large_gains_and_losses_stand_beside_its_calls_and_in_the_record(pgt) -> None:
+    names, analysis = pgt["names"], _ok(pgt, "analysis")
+    copy_number = analysis["copy_number"]
+    assert copy_number["longer_than"] == 10_000_000
+    assert [embryo["sample"] for embryo in copy_number["embryos"]] == [
+        combined["sample"] for combined in analysis["combined"]
+    ]
+    read = {embryo["sample"]: embryo for embryo in copy_number["embryos"]}
+    provisional = dict.fromkeys(
+        ("segment_calls.gain_log2", "segment_calls.loss_log2", "segment_calls.min_length_kb"), "provisional"
+    )
+    caller = {
+        "source": "qdnaseq",
+        "gain_log2": 0.35,
+        "loss_log2": -0.35,
+        "min_length_kb": 10.0,
+        "bound_profiles": provisional,
+        "gain_mosaic_percent": 55,
+        "loss_mosaic_percent": 43,
+    }
+    # The bounds the import made the calls with, kept with the segments: also of the embryo in which
+    # nothing was called, whose missing chromosome is named.
+    assert read[names["E_RISK"]]["callers"] == [{**caller, "karyotype": "XX", "unread_chromosomes": []}]
+    assert read[names["E_CLEAR"]]["callers"] == [{**caller, "karyotype": "XY", "unread_chromosomes": ["22"]}]
+    # The assembly of these tests has no named bands, so the change has no ISCN code.
+    assert (read[names["E_RISK"]]["changes"], read[names["E_RISK"]]["shorter_calls"]) == (
+        [
+            {
+                "chr": "21",
+                "change": "gain",
+                "calls": [
+                    {
+                        "source": "qdnaseq",
+                        "start": 1,
+                        "end": 40_000_000,
+                        "log2_ratio": 0.58,
+                        "expected_log2": 0.0,
+                        "iscn": None,
+                    }
+                ],
+            }
+        ],
+        1,
+    )
+    assert (read[names["E_CLEAR"]]["changes"], read[names["E_CLEAR"]]["shorter_calls"]) == ([], 0)
+    # The trisomy changes no call, and the record froze what the page showed.
+    assert _ok(pgt, "detail")["snapshot"]["pgt_analysis"]["copy_number"] == copy_number
 
 
 def test_the_pipelines_own_reading_stands_beside_the_calls_until_the_haplotypes_are_replaced(pgt) -> None:

@@ -339,8 +339,9 @@ both.
   called; the members' statuses it lists, the blocks as `/haplotypes` serves them,
   the phase corrections) and each embryo's phasing QC at its ROI (`phased_marker_service`). It checks
   that QC against the thresholds (`pgt_embryo_qc.py`), reads each embryo's calls together, the worst
-  winning (`combined_call`), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
-  family page shows those calls in its *Embryo results* table (`EmbryoResultsCard.tsx`, through
+  winning (`combined_call`), puts each embryo's gains and losses of more than 10 Mb beside them, which no
+  call reads (`pgt_copy_number.py`, REQ-PGT-015), and serves the result at `GET /families/{family_id}/pgt-analysis`. The
+  family page and the live report show it in the *Embryo results* table (`EmbryoResultsCard.tsx`, through
   `frontend/src/lib/usePgtAnalysis.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same analysis (`pgt_analysis` in `signed_record_sections.py`), without
   `blocks_version` and `relatives_unread` (below), which are for the pages; while a relative is unread

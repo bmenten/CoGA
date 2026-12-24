@@ -31,6 +31,7 @@ import type {
   SnapshotStructuralEvidence,
   SnapshotVariantDescriptions,
 } from '../lib/apiSchema.generated';
+import { TRISOMY_21, pgtEmbryoCopyNumber, pgtSegmentCaller } from './pgtAnalysis';
 
 export const SIGNED_STATEMENT =
   'This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.';
@@ -835,6 +836,15 @@ export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
     { sample: 'E2', sex: 'und', call: 'uninformative', indications: [1] },
     { sample: 'E3', sex: 'female', call: 'unaffected_non_carrier', indications: [1] },
   ],
+  // A trisomy both callers call, an embryo without a large gain or loss, and one without segments.
+  copy_number: {
+    longer_than: 10_000_000,
+    embryos: [
+      pgtEmbryoCopyNumber({ sample: 'E1', changes: [TRISOMY_21], shorter_calls: 2 }),
+      pgtEmbryoCopyNumber({ sample: 'E2', callers: [pgtSegmentCaller({ karyotype: 'XY', unread_chromosomes: ['22'] })] }),
+      pgtEmbryoCopyNumber({ sample: 'E3', callers: [] }),
+    ],
+  },
   pipeline_reading: {
     parent: 'FATHER',
     haplotypes: [

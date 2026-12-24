@@ -71,6 +71,9 @@ export const formatDuration = (seconds: number): string => {
   return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
 };
 
+/** A log2 ratio with its sign: "+0.58", "−0.41". */
+export const formatLog2Ratio = (ratio: number): string => `${ratio < 0 ? '−' : '+'}${Math.abs(ratio).toFixed(2)}`;
+
 /** A genomic span in bp, kb (one decimal) or Mb (two decimals). */
 export const formatRegionSize = (size: number): string => {
   if (size >= 1_000_000) return `${(size / 1_000_000).toFixed(2)} Mb`;
