@@ -107,9 +107,12 @@ stops for eight things:
 
 1. **An assembly outside the validated scope** (*Not validated for clinical use*): the report cannot be
    signed out.
-2. **Data being written**: a data import of the family is queued or running, or an upload or a deletion
-   of its variants is changing its data. Sign out once it has finished; there is no override.
-3. **The PGT indications**, in a family whose record holds the PGT embryo calls. An indication without
+2. **Data being written**: a data import of the family is queued or running, or an upload, a deletion
+   of its variants or the background read of a relative's haplotypes is changing its data. Sign out once
+   it has finished; there is no override.
+3. **The PGT indications**, in a family whose record holds the PGT embryo calls. While a relative of
+   unknown degree is not read yet, an embryo's result may still change, so the report cannot be signed
+   out: CoGA starts reading when it refuses, so try again in a moment. An indication without
    a region of interest or without an inheritance model the haplotypes trace, or a family without an
    indication, cannot be signed out: complete it on the family page first. Otherwise the dialog lists
    each indication with its region, model, what it states of a donor where the calls read it, and its members' statuses, and you

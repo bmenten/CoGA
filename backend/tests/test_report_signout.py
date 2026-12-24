@@ -58,7 +58,8 @@ from backend.app.services.family_package_flags import ImportMarkShapeError
 from backend.app.services.nipt_quality_checks import PLASMA_PROFILE_VERDICTS
 from backend.app.services.report_code import parse_report_code, report_code
 from backend.app.services.signed_record_findings import FINDING_KINDS
-from backend.app.services.signed_record_sections import RECORD_SECTIONS, RecordSections
+from backend.app.services.signed_record_sections import PGT_RELATIVES_UNREAD, RECORD_SECTIONS, RecordSections
+from backend.app.services.signout_indications import RelativesUnread
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.analysis_reviews import read_scoped_reviews
 from backend.app.services.analysis_scope import AnalysisScope, review_belongs
@@ -4566,6 +4567,29 @@ def test_a_pgt_analysis_that_could_not_be_built_is_not_signed_out(monkeypatch) -
     assert refused.value.status_code == 409
     assert refused.value.detail["gate"] == "pgt_indications_incomplete"
     assert "could not be built" in refused.value.detail["message"]
+    assert not [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
+
+
+def test_a_pgt_family_with_an_unread_relative_is_not_signed_out_whatever_is_sent_along(monkeypatch) -> None:
+    # Decided from the section the record would freeze, before any confirmation or acknowledgement.
+    _patch_common(monkeypatch, drifted_count=1)
+    _no_sequencing_qc(monkeypatch)
+    _with_sections(monkeypatch, pgt_analysis=PGT_RELATIVES_UNREAD.model_dump())
+    session = _Session()
+    with pytest.raises(RelativesUnread) as refused:
+        asyncio.run(
+            rss.sign_out_report(
+                session,
+                family_id="FAM1",
+                user=_user(),
+                project_id="P1",
+                acknowledge_drift=True,
+                drift_acknowledgement_reason="reviewed",
+                indications_confirmation_fingerprint="f" * 64,
+            )
+        )
+
+    assert (refused.value.status_code, refused.value.family_id, refused.value.project_id) == (409, "FAM1", "P1")
     assert not [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
 
 

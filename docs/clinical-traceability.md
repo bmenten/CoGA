@@ -1587,7 +1587,7 @@ is that analysis's own (*One sign-out per analysis*).
 | --- | --- | --- | --- |
 | 1 | Assembly scope | `gate: "assembly_scope"` | none |
 | 2 | Data being written | two kinds (below) | none |
-| 3 | PGT indications | `gate: "pgt_indications_incomplete"`; `gate: "pgt_indications_confirmation"` | none; the confirmation, `indications_confirmation_fingerprint` |
+| 3 | PGT indications | `gate: "pgt_relatives_unread"`; `gate: "pgt_indications_incomplete"`; `gate: "pgt_indications_confirmation"` | none; the confirmation, `indications_confirmation_fingerprint` |
 | 4 | Evidence drift | `gate: "evidence_drift"` | `acknowledge_drift`, `drift_acknowledgement_reason` |
 | 5 | Sample-integrity QC | `gate: "sample_qc"` | `acknowledge_qc`, `qc_acknowledgement_reason` |
 | 6 | Incomplete import | `gate: "import_incomplete"` | `acknowledge_import_incomplete`, `import_incomplete_acknowledgement_reason` |
@@ -1608,7 +1608,7 @@ half-imported family. The sign-out does not wait; it is refused for:
 - a family with a package-import job (not a dry run) that is `queued` (naming the family in its
   request), `validating` or `running` (`gate: "import_in_progress"`, naming the job);
 - a family whose variant-write locks a writer holds (`gate: "variant_writes_in_progress"`: an
-  import, an upload, an admin delete).
+  import, an upload, an admin delete, or the background read of its relatives' haplotypes, gate 3).
 
 Past this gate the sign-out shares the family's variant-write locks
 (`pg_try_advisory_xact_lock_shared`) until it commits, so no write of the family's variants starts
@@ -1635,10 +1635,19 @@ A stopped or stalled import:
   way, before a worker can take its job for stopped; one whose locks' connection is lost is stopped
   where it is, its job ended `failed` and the family left marked.
 
-**3. PGT indications** (REQ-PGT-014; the owner's decisions of 2026-12-17 and 2026-12-18). Only a
-record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any other passes it
-unasked (`services/signout_indications.py`).
+**3. PGT indications** (REQ-PGT-014; the owner's decisions of 2026-12-17, 2026-12-18 and
+2026-12-24). Only a record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any
+other passes it unasked (`services/signout_indications.py`).
 
+- Refused, with no acknowledgement (`gate: "pgt_relatives_unread"`), while a relative of unknown degree
+  is not read yet on the family's haplotype blocks: an embryo may then read as unaffected that reads as
+  uninformative afterwards. The section the record would freeze says so itself, so the check and the
+  record are one reading, under the locks of gate 2. The refusal starts the reading
+  (`precompute_family_lineage_safe`) once its transaction has given those locks back, since the run an
+  import or an edit started may have been skipped or have failed. The signer tries again: refused by gate
+  2 while it runs, past this gate once it has ended, whether or not it could place the relative
+  ([haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)). Meanwhile the sign-out check
+  of a family signed before reads its embryo calls as changed, never as still matching.
 - Refused, with no acknowledgement (`gate: "pgt_indications_incomplete"`, a `message` naming each
   incomplete indication), while the family has no indication, while an indication has no region of
   interest (none set, or its query not found on the assembly) or no model the haplotypes trace
@@ -1967,9 +1976,9 @@ neither needs nor reads a submission.
 - **The preview.** Before submitting, the analyst reads each gate the sign-out would have its signer
   acknowledge now, with the checks behind it and each finding whose review is not finished. It is the sign-out's own gates over the same report
   (`read_signable_report`, `build_signout_gate_context`), so what no acknowledgement lets through
-  (an assembly out of scope, data being written, an incomplete PGT indication) refuses the
-  submission too. It acknowledges nothing: it carries no fingerprint, and the sign-out evaluates
-  every gate again.
+  (an assembly out of scope, data being written, an unread relative, an incomplete PGT indication)
+  refuses the submission too. It acknowledges nothing: it carries no fingerprint, and the sign-out
+  evaluates every gate again.
 - **Changed since submitted.** A submission stays in the queue when the analysis changes, marked with
   when it last did: the latest event on the family's clinical audit trail since the submission, of
   that analysis or of no analysis; of any, when the family held no analysis when it was submitted. A

@@ -169,7 +169,7 @@ Een pakketimport schrijft een familie over enkele minuten: eerst de stamboom en 
 - zolang voor de familie een importjob (geen dry run) `queued` (met de familie in de aanvraag), `validating` of `running` is: `gate = "import_in_progress"`, met het id en de status van de job.
     - Een job waarvan de worker stopte, blijft weigeren tot een worker hem overneemt. Was de import al begonnen te schrijven, dan beëindigt die worker de job als onderbroken, en blijft de familie gemarkeerd (poort 3).
     - Leefde de import nog en kon alleen zijn heartbeat (zijn periodieke levensteken) niet geschreven worden, dan stopt die heartbeat de import zodra hij de databank weer bereikt (hoofdstuk 6). Tot dan weigeren de schrijfsloten van de import de ondertekening (volgend punt), zolang hun verbinding ze houdt;
-- zolang een schrijver de schrijfsloten van de varianten van de familie houdt (een import, een upload, een verwijdering door een admin; `family_variant_write_lock.py`, hoofdstuk 6): `gate = "variant_writes_in_progress"`.
+- zolang een schrijver de schrijfsloten van de varianten van de familie houdt (een import, een upload, een verwijdering door een admin, of de lezing van de haplotypes van een verwant op de achtergrond, poort 0c; `family_variant_write_lock.py`, hoofdstuk 6): `gate = "variant_writes_in_progress"`.
 
 Wie de poort passeert, deelt die sloten tot het einde van de transactie (`pg_try_advisory_xact_lock_shared`): ondertekeningen houden elkaar niet tegen, maar een schrijver van de varianten wacht tot de ondertekening klaar is. De sloten worden genomen vóór het slot van de sign-outketen, zoals elke schrijver ze als eerste neemt.
 
@@ -181,14 +181,15 @@ De rapportpagina toont beide weigeringen als *Not signed out.*, zonder dialoog.
 
 ### Poort 0c — de PGT-indicaties zijn volledig en bevestigd
 
-Alleen een record dat de PGT-embryocalls bevat (`pgt_analysis`), gaat langs deze poort; elk ander passeert ze zonder vraag (REQ-PGT-014; beslissingen van de eigenaar van 2026-12-17 en 2026-12-18).
+Alleen een record dat de PGT-embryocalls bevat (`pgt_analysis`), gaat langs deze poort; elk ander passeert ze zonder vraag (REQ-PGT-014; beslissingen van de eigenaar van 2026-12-17, 2026-12-18 en 2026-12-24).
 
+- `409` (`gate = "pgt_relatives_unread"`), niet te erkennen, zolang een verwant van onbekende graad nog niet gelezen is op de haplotypeblokken van de familie. Een embryo kan dan *Unaffected* tonen en na die lezing *Uninformative*. De weigering start de lezing (`precompute_family_lineage_safe`) zodra haar transactie de schrijfsloten heeft vrijgegeven, want de lezing die een import of een bewerking startte, kan overgeslagen of mislukt zijn. De ondertekenaar probeert het even later opnieuw. Zodra de lezing gelopen heeft, houdt geen verwant de ondertekening nog tegen: wie nergens past, blijft grijs.
 - `409` (`gate = "pgt_indications_incomplete"`), niet te erkennen, zolang de familie geen indicatie heeft, zolang een indicatie geen regio of interest heeft (geen ingesteld, of haar zoekterm niet gevonden op de assembly) of geen overervingsmodel dat de haplotypes volgen (geen vastgelegd, of mitochondriaal), of zolang de PGT-analyse niet kon worden opgebouwd. De melding noemt elke onvolledige indicatie; de ondertekenaar vult ze eerst aan op de familiepagina.
 - Anders `409` (`gate = "pgt_indications_confirmation"`) met elke indicatie zoals de embryocalls ze lezen (`indications`: de positie, de naam, de regio of interest, het overervingsmodel, wat ze over een donor zegt (`clear_donor`) en de leden met hun statussen voor die aandoening) en `concerns_fingerprint`. De dialoog *Confirm the indications* somt ze op; *Confirm and sign out* stuurt de vingerafdruk terug (`indications_confirmation_fingerprint`), zoals een erkenning dat doet (*Wat een erkenning dekt*).
 
 CoGA kan niet weten of een indicatie van de aanvraag ontbreekt, of een status voor de verkeerde aandoening werd ingevuld: de ondertekenaar bevestigt dat dit precies de indicaties van de aanvraag zijn. Het record bevriest dat ze bevestigd werden (`indications_confirmed`) en het auditevent de vingerafdruk; de ondertekende weergave zegt het (`TF-06`, gevaar H5).
 
-**Waar in de code:** `confirm_pgt_indications` in `signout_indications.py`; `indication_lacks` in `pgt_analysis.py`; de dialoog in `frontend/src/pages/families/IndicationsConfirmationDialog.tsx`.
+**Waar in de code:** `refuse_unread_relatives` en `confirm_pgt_indications` in `signout_indications.py`; `haplotype_blocks_state` in `haplotype_view_service.py`; `indication_lacks` in `pgt_analysis.py`; de dialoog in `frontend/src/pages/families/IndicationsConfirmationDialog.tsx`.
 
 ### Poort 1 — geen onverklaarde drift
 
@@ -363,7 +364,7 @@ Zo wordt een bevinding die opdook nadat de dialoog ze toonde, nooit ongezien mee
 
 Een analist wiens analyse klaar is, dient ze in op haar live rapport (of op het NIPT-rapport): **Submit for sign-out**. Een supervisor ondertekent ze daar of stuurt ze terug met een reden (**Send back**). Indienen is niet verplicht (beslissing van de eigenaar van 2026-12-22): de ondertekening heeft geen indiening nodig, leest er geen en evalueert elke poort opnieuw.
 
-- **De voorvertoning.** Vóór het indienen toont CoGA elke poort die de ondertekenaar nu zou moeten erkennen, met de controles erachter en elke bevinding waarvan de review niet af is. Het zijn de eigen poorten van de ondertekening over hetzelfde rapport (`read_signable_report`, `build_signout_gate_context`); wat geen erkenning doorlaat (poorten 0, 0b en een onvolledige PGT-indicatie), weigert dus ook de indiening. De voorvertoning erkent niets: ze draagt geen vingerafdruk.
+- **De voorvertoning.** Vóór het indienen toont CoGA elke poort die de ondertekenaar nu zou moeten erkennen, met de controles erachter en elke bevinding waarvan de review niet af is. Het zijn de eigen poorten van de ondertekening over hetzelfde rapport (`read_signable_report`, `build_signout_gate_context`); wat geen erkenning doorlaat (poorten 0, 0b, een ongelezen verwant en een onvolledige PGT-indicatie), weigert dus ook de indiening. De voorvertoning erkent niets: ze draagt geen vingerafdruk.
 - **Gewijzigd sinds de indiening.** De analyse blijft in de wachtrij als ze daarna wijzigt, met het tijdstip van de laatste wijziging: de laatste regel op het klinische auditspoor van de familie sinds de indiening, van die analyse of van geen analyse; van elke analyse, als de familie bij de indiening geen analyse had. Een wijziging van de status, de toegewezene of de nakijker telt niet mee; een ander doel van de familie wel, want het ondertekende dossier vermeldt het.
 - **Op het spoor en per mail.** Elke indiening (`signout_submitted`, met de getoonde bezwaren) en elke terugzending (`signout_returned`, met de reden) is een regel op het klinische auditspoor, in dezelfde transactie. De nakijker van de familie krijgt een mail bij een indiening, de indiener bij een terugzending, behalve wie het zelf deed; de reden staat nooit in de mail.
 

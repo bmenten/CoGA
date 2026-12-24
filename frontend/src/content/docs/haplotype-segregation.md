@@ -341,7 +341,8 @@ no risk state and say why, nor for an embryo the analysis leaves
 uninformative because its QC at the ROI was not counted: they never show a call the family page does
 not give. After a change to the family, the server reads a relative of unknown degree again in the
 background: until it has, the family page says that the calls may still change and asks for them again by
-itself, and the tracks show no risk state; a track drawn in the meantime asks you to reload the page.
+itself, the tracks show no risk state, and the analysis cannot be signed out; a track drawn in the
+meantime asks you to reload the page.
 **Sign out report**
 freezes the same calls into the signed version, each with:
 

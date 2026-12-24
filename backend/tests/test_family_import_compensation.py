@@ -33,6 +33,7 @@ import copy
 import json
 from types import SimpleNamespace
 
+from fastapi import BackgroundTasks
 import pytest
 
 from app.services import family_package_import as fpi
@@ -1191,6 +1192,7 @@ def uploads(monkeypatch):
             glimpse2 = callset == "glimpse2"
             await snv_router.upload_family_small_variants(
                 family_id="F1",
+                background_tasks=BackgroundTasks(),
                 file=_upload_file(
                     "##fileformat=VCFv4.2\n"
                     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n"

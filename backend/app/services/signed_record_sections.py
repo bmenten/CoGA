@@ -155,6 +155,7 @@ from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, analysis_type_of
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
 from .gene_coverage import gene_coverage_record
+from .haplotype_view_service import haplotype_blocks_state
 from .marked_searches import marked_searches_record
 from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
@@ -284,6 +285,12 @@ PGT_ANALYSIS = RecordSection(
     "PGT embryo results",
     "The PGT analysis's embryo results could not be read.",
     application="pgt",
+)
+# The PGT section while a relative of unknown degree is not read yet. No record holds it: a sign-out
+# is refused then (``signout_indications.refuse_unread_relatives``). The sign-out check reads it as a
+# change, never as embryo calls that still match.
+PGT_RELATIVES_UNREAD = Unavailable(
+    unavailable="A relative's haplotypes are still being read, so an embryo's result may still change."
 )
 # In a monogenic NIPT family only (``is_nipt_family``).
 NIPT_RESULTS = RecordSection(
@@ -856,8 +863,13 @@ async def _gene_panels(session: AsyncSession, context: FamilyMetadataContext) ->
     )
 
 
-async def pgt_embryo_results(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
-    """The PGT analysis as the family page shows it: the same object, from the same code."""
+async def pgt_embryo_results(
+    session: AsyncSession, context: FamilyMetadataContext
+) -> PgtAnalysisOut | Unavailable:
+    """The PGT analysis as the family page shows it: the same object, from the same code. While a
+    relative of unknown degree is not read yet it is not the family's result (``PGT_RELATIVES_UNREAD``)."""
+    if (await haplotype_blocks_state(context)).relatives_unread:
+        return PGT_RELATIVES_UNREAD
     return await family_pgt_analysis(session, context)
 
 

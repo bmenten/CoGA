@@ -37,6 +37,16 @@ from .sample_integrity_qc import MIN_GENOTYPE_QUALITY
 from .clickhouse_family_shared import _execute_clickhouse, _family_small_variant_data_version
 
 
+def _reading_one_callset(context: FamilyMetadataContext, source: str | None) -> FamilyMetadataContext:
+    """``context`` for a read of the genotypes of the one callset ``source`` names. No two analyses
+    of a family share a callset and genotypes hold no review, so a family read for none of its
+    several analyses (``AnalysisScope.unnamed_among``) is read there whichever of them holds it. Any
+    other reading of such a family names its analysis (``_small_analysis_scope_clauses``)."""
+    if source and context.scope.unnamed_among:
+        return replace(context, scope=replace(context.scope, unnamed_among=()))
+    return context
+
+
 async def fetch_imputed_phased_genotypes(
     context: FamilyMetadataContext,
     *,
@@ -65,7 +75,7 @@ async def fetch_imputed_phased_genotypes(
         source=source,
         overlap=True,
     )
-    where_clauses, params = _small_query_filter_parts(context, filters)
+    where_clauses, params = _small_query_filter_parts(_reading_one_callset(context, source), filters)
     entries_table = _small_table_name(context.assembly_name, "entries")
     query = f"""
         SELECT e.pos AS pos, e.ref AS ref, e.alt AS alt,
@@ -122,10 +132,8 @@ async def fetch_genotype_site_sample(
     the genotypes the caller is sure of. A call without a GQ is returned as called.
     Each row is ``(chrom, pos, ref, alt, sample_ids, gts)``.
 
-    The QC of a family read for none of its several analyses (``AnalysisScope.unnamed_among``:
-    the whole family's QC) reads the one callset ``source`` names, whatever analysis lists it:
-    the genotypes of one callset, which hold no review. Any other reading of such a family
-    names its analysis (``_small_analysis_scope_clauses``)."""
+    The QC of a family read for none of its several analyses (the whole family's QC) reads the one
+    callset ``source`` names (:func:`_reading_one_callset`)."""
     if not context.assembly_name:
         return []
     sampled, params = _sampled_site_rows(context, context.assembly_name, scope=scope, limit=limit, source=source)
@@ -208,10 +216,8 @@ def _sampled_site_rows(
 ) -> tuple[str, dict[str, Any]]:
     """The ``FROM`` and ``WHERE`` of the rows of ``fetch_genotype_site_sample``'s sample, of the
     sites that also meet ``conditions``, and their parameters (``sample_limit`` among them)."""
-    if source and context.scope.unnamed_among:
-        context = replace(context, scope=replace(context.scope, unnamed_among=()))
     filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
-    where_clauses, params = _small_query_filter_parts(context, filters)
+    where_clauses, params = _small_query_filter_parts(_reading_one_callset(context, source), filters)
     first, last = _GENOTYPE_SAMPLE_RANKS[scope]
     where_clauses.append("e.xpos BETWEEN %(sample_xpos_start)s AND %(sample_xpos_end)s")
     # A single base for a single base: no indel, no MNV and no spanning deletion (``*``).

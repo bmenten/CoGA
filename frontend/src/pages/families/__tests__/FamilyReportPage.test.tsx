@@ -1259,8 +1259,8 @@ describe('FamilyReportPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  // A family whose import is queued or running, or whose variants another write holds, is
-  // refused: no dialog offers to sign it out anyway.
+  // A family whose import is queued or running, whose variants another write holds, or with a
+  // relative that is not read yet, is refused: no dialog offers to sign it out anyway.
   it.each([
     [
       'import_in_progress',
@@ -1268,7 +1268,11 @@ describe('FamilyReportPage', () => {
     ],
     [
       'variant_writes_in_progress',
-      'This family’s variants are being written (by an import, an upload or a deletion), so the report would be signed out from data that is changing. Sign out once the write has finished.',
+      'This family’s variants are being written (by an import, an upload or a deletion) or its relatives’ haplotypes are being read, so the report would be signed out from data that is changing. Sign out once that has finished.',
+    ],
+    [
+      'pgt_relatives_unread',
+      'A relative’s haplotypes are still being read, so an embryo’s result may still change. Try again in a moment.',
     ],
     ['a_gate_this_page_does_not_know', 'Refused for a reason this page was not built for.'],
   ])('shows the %s refusal as a refusal, never as an override', async (gate, message) => {

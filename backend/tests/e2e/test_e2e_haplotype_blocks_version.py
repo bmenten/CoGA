@@ -25,7 +25,7 @@ import pytest
 
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._pgt_package import write_pgt_package
+from backend.tests.e2e._pgt_package import add_aunt, write_pgt_package
 
 pytestmark = pytest.mark.integration
 
@@ -91,12 +91,7 @@ def answers(tmp_path_factory, request) -> dict[str, dict]:
     family_id = f"FAM_VERSION_{uuid4().hex[:8]}"
     root = base / family_id
     names = write_pgt_package(root, family_id)
-    aunt = f"AUNT_{family_id}"
-    with (root / "family.ped").open("a", encoding="utf-8") as ped:
-        ped.write(f"{family_id}\t{aunt}\t0\t0\t2\t2\trelated_to={names['MOTHER']}\n")
-    manifest = root / "manifest.yaml"
-    link = f"  relationships:\n    relatives:\n      - {{member: {aunt}, related_to: {names['MOTHER']}}}\n"
-    manifest.write_text(manifest.read_text(encoding="utf-8").replace("datasets:\n", f"{link}datasets:\n"), encoding="utf-8")
+    add_aunt(root, family_id, names)
     mp = pytest.MonkeyPatch()
     mp.setattr(settings, "family_import_roots", [str(base)])
     request.addfinalizer(mp.undo)

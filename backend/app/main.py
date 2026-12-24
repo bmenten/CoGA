@@ -7,6 +7,7 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.background import BackgroundTask
 
 from .core.clickhouse import (
     ClientGone,
@@ -55,6 +56,7 @@ from .services.ancestry_service import ancestry_worker, stop_ancestry_worker
 from .services.annotation_table_parser import cleanup_stale_vep_tempfiles
 from .services.raw_import_files_pg import cancel_background_verifications
 from .services.variant_carrier_summary import stop_variant_carrier_worker, variant_carrier_worker
+from .services.haplotype_view_service import precompute_family_lineage_safe
 from .services.import_watcher import import_watcher, stop_import_watcher
 from .services.paraphase_pg import load_paraphase_medical_regions
 from .services.repeat_expansion_pg import seed_builtin_repeat_catalog
@@ -66,6 +68,7 @@ from .services.reference_source_service import (
 from .services.hpo_service import ensure_hpo_ontology_on_startup
 from .services.monarch_ingest import ensure_monarch_on_startup
 from .services.reference_auto_load import queue_startup_reference_loads
+from .services.signout_indications import RelativesUnread
 from .services.audit_log_pg import start_audit_log_worker, stop_audit_log_worker
 from .services.clickhouse_integrity_monitor import (
     start_clickhouse_integrity_monitor,
@@ -297,6 +300,22 @@ async def _answer_record_not_visible(request: Request, exc: Exception) -> Respon
 
 
 app.add_exception_handler(RecordNotVisible, _answer_record_not_visible)
+
+
+async def _answer_relatives_unread(request: Request, exc: Exception) -> Response:
+    # A PGT sign-out refused while a relative is not read yet (signout_indications.py) has it read
+    # after the answer. The request's session has closed by then, and with it the family's variant
+    # locks the sign-out shared, which the precompute must take; one that runs already keeps them,
+    # and this one is skipped.
+    refusal = cast(RelativesUnread, exc)
+    response = await http_exception_handler(request, refusal)
+    response.background = BackgroundTask(
+        precompute_family_lineage_safe, refusal.family_id, refusal.user, project_id=refusal.project_id
+    )
+    return response
+
+
+app.add_exception_handler(RelativesUnread, _answer_relatives_unread)
 
 
 async def _answer_client_gone(request: Request, exc: Exception) -> Response:
