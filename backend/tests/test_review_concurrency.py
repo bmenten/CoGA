@@ -129,7 +129,7 @@ def _patch_small_variant_review(monkeypatch, existing):
     writes: list[str] = []
     order: list[str] = []
 
-    async def _variant(**kwargs):
+    async def _variant(_context, _variant_id):
         return types.SimpleNamespace(variant_key=1, gene_symbols=[])
 
     async def _fetch(session, *, family_uuid, variant_id, scope):
@@ -365,7 +365,7 @@ class _PairStore:
 
 
 def _patch_pair_store(monkeypatch, store: _PairStore) -> None:
-    async def _variant(*, variant_id, **kwargs):
+    async def _variant(_context, variant_id):
         return types.SimpleNamespace(variant_key=int(variant_id.split("-")[1]), gene_symbols=["GENE1"])
 
     async def _fetch(session, *, family_uuid, variant_id, scope):

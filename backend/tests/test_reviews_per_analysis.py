@@ -312,8 +312,8 @@ def _context(scope: AnalysisScope) -> SimpleNamespace:
 def _save(monkeypatch, store: _Store, payload: SmallVariantReviewUpdate, *, scope: AnalysisScope, variant_id: str = A):
     seen: dict[str, Any] = {}
 
-    async def variant(*, variant_id: str, left_out_sources: Any = (), **_kwargs: Any) -> Any:
-        seen.setdefault("left_out_sources", set(left_out_sources))
+    async def variant(context: Any, variant_id: str) -> Any:
+        seen.setdefault("left_out_sources", set(context.scope.left_out_sources("small_variants")))
         return SimpleNamespace(variant_key=int(variant_id.split("-")[1]), gene_symbols=["GENE_CH"])
 
     async def fetch_rows(session: _Store, *, where_clause: str, params: dict[str, Any]) -> list[dict[str, Any]]:

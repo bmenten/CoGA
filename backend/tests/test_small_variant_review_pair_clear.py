@@ -147,7 +147,7 @@ class _Store:
 def _save(monkeypatch, store: _Store, payload: SmallVariantReviewUpdate, variant_id: str = A):
     """Save ``payload`` on ``variant_id`` over ``store``; return the review the save returns."""
 
-    async def variant(*, variant_id: str, **_kwargs: Any) -> Any:
+    async def variant(_context: Any, variant_id: str) -> Any:
         return SimpleNamespace(variant_key=int(variant_id.split("-")[1]), gene_symbols=["GENE_CH"])
 
     async def fetch_rows(session: _Store, *, where_clause: str, params: dict[str, Any]) -> list[dict[str, Any]]:

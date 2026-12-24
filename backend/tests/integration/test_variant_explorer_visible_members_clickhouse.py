@@ -278,15 +278,12 @@ def _observe(stored: dict[str, Any], **filters: Any) -> dict[str, Any]:
 
 @pytest.mark.usefixtures("explorer_scope")
 def test_the_explorer_counts_the_samples_their_family_shows(stored: dict[str, Any]) -> None:
-    # Family A's page shows its proband and mother alone. Family C shows FATHER1: his call
-    # of the moved variant counts there, not in family A's rows.
+    # Family A's page shows its proband and mother alone, and lists no variant that only its
+    # taken-out members carry. Family C shows FATHER1: his call of the moved variant counts
+    # there, not in family A's rows.
     rows = {_PROBAND: (2, 2, 1, 1), _MOVED: (1, 1, 1, 0)}
     assert _observe(stored) == {
-        "family A page": {
-            _PROBAND: ["mother", "proband"],
-            _TAKEN_OUT_ONLY: ["mother", "proband"],
-            _MOVED: ["mother", "proband"],
-        },
+        "family A page": {_PROBAND: ["mother", "proband"]},
         "explorer total": 2,
         "explorer rows": rows,
         "explorer export": rows,

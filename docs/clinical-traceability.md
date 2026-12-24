@@ -579,7 +579,7 @@ variant's current annotation, read as a classification saved now would freeze it
 | `drifted` | the hash changed (a new annotation release; the version shown from → to), or a frozen value did, even under the same hash |
 | `noted` | nothing moved but the review status or the stars of an ALT's same classification in CoGA's own ClinVar release: listed, never counted at sign-out (the owner's decision B5) |
 | `unknown` | nothing is seen to have moved, but a hash is missing or a frozen group cannot be read, so the match cannot be verified |
-| `variant_missing` | the variant is no longer in the data |
+| `variant_missing` | the variant is no longer in the data, or only a sample the family does not show, such as a member taken out of it, carries it: the family's list leaves it out too |
 
 - `changed` names what moved: `clinvar_coga` (an ALT's ClinVar classification in CoGA's current
   release; the annotation's ClinVar is not compared), `transcript_id` (the primary transcript), each
@@ -624,8 +624,8 @@ their hash, against the SV as the SV page reads it now, in the row of the caller
   takes; `constrained_genes` their names; `benign_regions` the regions, whether an end lies in a gene and
   why the benign row is withheld (`cnv_dosage.compared_dosage`). Coordinates, shares, exons, pLI values and
   releases are frozen and not compared: a new release that says the same is no drift.
-- `variant_missing`: that caller's call is no longer in the data, even while another caller still
-  calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
+- `variant_missing`: that caller's call is no longer in the data, or no member of the family carries
+  it, even while another caller still calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
   longer present*).
 - Frozen evidence that cannot be read, or that names no caller, is `unknown`, never `current`.
 

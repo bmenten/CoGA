@@ -84,7 +84,7 @@ def _save(monkeypatch, rows: dict[str, dict[str, Any]], payload: SmallVariantRev
     events: list[dict[str, Any]] = []
     cleared: list[str] = []
 
-    async def variant(*, variant_id: str, **_kwargs: Any) -> Any:
+    async def variant(_context: Any, variant_id: str) -> Any:
         return SimpleNamespace(variant_key=int(variant_id.split("-")[1]), gene_symbols=["GENE1"])
 
     async def fetch(_session: Any, *, family_uuid: str, variant_id: str, scope: Any) -> ScopedReview:

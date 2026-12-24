@@ -14,8 +14,8 @@ from .variant_query_common import (
     _chromosome_match_key,
     _chromosome_options,
     _clickhouse_chromosome_match_expr,
+    _shown_member_clauses,
     _split_gene_terms,
-    _visible_clickhouse_sample_ids,
 )
 from .structural_variant_record_matching import _structural_region_bounds
 from .small_variant_locus_filters import _REGION_WINDOW, _region_window_rows, _small_gene_filter_condition
@@ -330,22 +330,17 @@ def _structural_variant_scope_clauses(
     exclude_variant_ids: Collection[str] = (),
 ) -> tuple[list[str], dict[str, Any]]:
     """The family's SV rows (alias ``e``) a search reads before its regions and panel: the
-    family's live rows in its projects with a call of a visible member, within the
-    search's chromosome and locus, and of its review selection. A search of one of the family's
-    analyses, named or chosen by its structural variants, leaves out the other analyses' SV
-    sources (``AnalysisScope.left_out_sources``, analysis_scope.py)."""
+    family's live rows in its projects that it lists for its members (``_shown_member_clauses``),
+    within the search's chromosome and locus, and of its review selection. A search of one of the
+    family's analyses, named or chosen by its structural variants, leaves out the other
+    analyses' SV sources (``AnalysisScope.left_out_sources``, analysis_scope.py)."""
     where_clauses = ["e.family_guid = %(family_guid)s", "e.sign = 1"]
     params: dict[str, Any] = {"family_guid": context.family_uuid}
     if context.project_ids:
         where_clauses.append("e.project_guid IN %(project_ids)s")
         params["project_ids"] = tuple(context.project_ids)
     where_clauses.extend(left_out_source_clauses(context.scope.left_out_sources("structural_variants"), params))
-    visible_sample_ids = _visible_clickhouse_sample_ids(context)
-    if visible_sample_ids:
-        where_clauses.append("hasAny(e.calls.sampleId, %(visible_sample_ids)s)")
-        params["visible_sample_ids"] = visible_sample_ids
-    else:
-        where_clauses.append("0")
+    where_clauses.extend(_shown_member_clauses(context, params))
     where_clauses.extend(_structural_locus_clauses(filters, alias="e", params=params))
     # A review selection (the report's "report" tag, a classification, notes) resolves to
     # variant ids in Postgres. In SQL, like the regions, it narrows the rows before the

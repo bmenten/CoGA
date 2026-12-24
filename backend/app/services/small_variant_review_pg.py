@@ -390,19 +390,9 @@ async def upsert_small_variant_review(
     one, from the shared review it read and the save's values; the shared review stays as it
     is."""
     scope = context.scope.require_named()
-    # The analysis's own callset: the other analyses' are left out of the variant read, so the
-    # evidence a classification freezes is the analysis's own.
-    left_out_sources = scope.left_out_sources("small_variants")
-    assembly_name = context.assembly_name
-    variant = None
-    if assembly_name:
-        variant = await get_small_variant_family_record(
-            assembly_name=assembly_name,
-            family_guid=context.family_uuid,
-            variant_id=variant_id,
-            left_out_sources=left_out_sources,
-        )
-    if variant is None or not assembly_name:
+    # Read from the analysis's own callsets, so the evidence a classification freezes is its own.
+    variant = await get_small_variant_family_record(context, variant_id)
+    if variant is None:
         raise HTTPException(status_code=404, detail="Variant not found")
 
     # Resolve the allowed-tag set lazily (a GROUP BY/ARRAY_AGG join) and only when
@@ -533,12 +523,7 @@ async def upsert_small_variant_review(
         if compound_het_partner_id:
             if compound_het_partner_id == variant_id:
                 raise HTTPException(status_code=400, detail="Compound-het partner must be a different variant")
-            partner_variant = await get_small_variant_family_record(
-                assembly_name=assembly_name,
-                family_guid=context.family_uuid,
-                variant_id=compound_het_partner_id,
-                left_out_sources=left_out_sources,
-            )
+            partner_variant = await get_small_variant_family_record(context, compound_het_partner_id)
             if partner_variant is None:
                 raise HTTPException(status_code=404, detail="Compound-het partner variant not found")
             if not variants_share_gene(variant, partner_variant):

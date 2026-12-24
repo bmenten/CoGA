@@ -47,7 +47,7 @@ def test_a_review_saved_with_acmg_criteria_comes_back_through_the_list(monkeypat
     from backend.app.services import small_variant_review_pg as svr
     from backend.app.services.analysis_scope import AnalysisScope
 
-    async def _variant_record(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _variant_record(_context, variant_id):
         # What the save reads from ClickHouse: the variant's key and locus, and the annotation
         # it freezes as evidence.
         chrom, pos, ref, alt = variant_id.split("-")
@@ -189,7 +189,7 @@ def test_a_review_holding_only_an_acmg_record_counts_as_reviewed(monkeypatch) ->
     from backend.app.services import small_variant_review_pg as svr
     from backend.app.services.analysis_scope import AnalysisScope
 
-    async def _variant_record(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _variant_record(_context, variant_id):
         chrom, pos, ref, alt = variant_id.split("-")
         return SimpleNamespace(
             variant_key=4243,

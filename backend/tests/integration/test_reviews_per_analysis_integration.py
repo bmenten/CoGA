@@ -70,7 +70,7 @@ def test_each_analysis_keeps_and_reads_its_own_review(monkeypatch) -> None:
     held = frozenset({SR, LR})
     scopes = {analysis: AnalysisScope(analysis=analysis, held=held) for analysis in (SR, LR)}
 
-    async def _variant_record(*, assembly_name, family_guid, variant_id, left_out_sources=()):
+    async def _variant_record(_context, variant_id):
         return SimpleNamespace(variant_key=int(variant_id.split("-")[1]), gene_symbols=[])
 
     async def _tags(*_args, **_kwargs):

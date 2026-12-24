@@ -117,7 +117,7 @@ banner lists every classification whose evidence changed:
   part of a gene it takes, or a gene count that reaches another row of section 3. A gene more within the
   same row, or a newer release that says the same, is no change. It says *annotation changed* when only its other annotation changed, and *its frozen
   evidence cannot be compared* when the frozen evidence cannot be read or does not name its caller.
-- The variant is no longer in the data. For a structural variant: the call of the caller its evidence
+- The variant is no longer in the data, or only a member taken out of the family carries it. For a structural variant: the call of the caller its evidence
   was frozen from, even when another caller still calls the event. The line names that caller (*its
   needlr call is no longer present in the data*).
 

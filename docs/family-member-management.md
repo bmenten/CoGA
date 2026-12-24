@@ -176,6 +176,10 @@ old ID of one it renames (400).
   without `same_individual` keeps the family's same-individual links between active members; a
   list replaces them. A renamed member keeps its links.
 - Removing a member makes them inactive. The sample row is kept for auditability.
+- A removed member's calls stay in the family's variants unless the edit clears the imported data.
+  The family's lists of small variants and SVs leave out a variant that only such a member carries
+  (`_shown_member_clauses`; the owner's decision of 2026-12-24), and a classification of one is
+  listed at sign-out as `variant_missing` ([clinical-traceability.md](clinical-traceability.md)).
 - Renaming a member is refused while imported genomic data still uses the old sample ID, and
   when ClickHouse cannot be reached, because CoGA cannot then confirm that nothing would be
   orphaned. It is refused (409) too while the family's variants are being written (an import, an

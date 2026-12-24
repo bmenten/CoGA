@@ -470,12 +470,17 @@ def _small_native_sample_filter_clauses(
 ) -> tuple[list[str], dict[str, Any]]:
     """The search's sample filters, each on its sample's calls or, a filter of the person
     (``SmallVariantSampleFilter.person``), on the calls of any sample of the sample's person
-    (``FamilyPeople.samples_of``)."""
+    (``FamilyPeople.samples_of``). A sample the family does not show, such as a member taken out
+    of it, is read as one without a call: its calls keep no variant."""
     clauses: list[str] = []
     params: dict[str, Any] = {}
     for index, entry in enumerate(filters.sample_filters):
         parsed = parse_small_variant_sample_filter(entry)
         if parsed is None:
+            continue
+        if parsed.sample_name not in context.sample_name_to_uuid:
+            if not parsed.include_absent:
+                clauses.append("0")
             continue
         samples = context.people.samples_of(parsed.sample_name) if parsed.person else (parsed.sample_name,)
         clauses.append(

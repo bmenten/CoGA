@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import types
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -179,7 +180,7 @@ def test_sample_genotype_filters_build_per_sample_subqueries() -> None:
     # The family page's sample filter reads each sample's call, with its genotype classes:
     # hom includes a haploid "1", het a "1/2", het_hom both.
     family_params = _small_native_sample_filter_clauses(
-        _FAMILY,
+        replace(_FAMILY, sample_name_to_uuid={"S1": "u1", "S2": "u2", "S3": "u3"}),
         SmallVariantQueryFilters(page=1, page_size=1, sample_filters=["S1:hom", "S2:het", "S3:het|hom"]),
     )[1]
     for index in range(3):

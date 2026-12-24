@@ -27,6 +27,7 @@ from backend.app.services.clickhouse_variant_ids import (
     small_variant_key,
     structural_variant_key,
 )
+from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES
 from backend.app.services.clickhouse_variant_records import (
     SmallVariantCall,
@@ -227,12 +228,21 @@ async def test_the_family_record_of_a_variant_is_its_direct_call(monkeypatch) ->
         return []
 
     monkeypatch.setattr(clickhouse_small_variants, "execute_clickhouse", fake_execute)
-    await clickhouse_small_variants.get_small_variant_family_record(
-        assembly_name="GRCh38", family_guid="fam-1", variant_id="1-3000-G-A"
+    context = FamilyMetadataContext(
+        family_uuid="fam-1",
+        family_id="FAM1",
+        project_ids=[],
+        sample_rows=[],
+        sample_uuid_to_name={"uuid-1": "PROBAND"},
+        sample_name_to_uuid={"PROBAND": "uuid-1"},
+        affected_sample_names=["PROBAND"],
+        assembly_id=None,
+        assembly_name="GRCh38",
     )
+    await clickhouse_small_variants.get_small_variant_family_record(context, "1-3000-G-A")
     query = captured["query"]
     assert "ORDER BY lowerUTF8(e.source) IN %(imputed_sources)s, e.source LIMIT 1" in query
-    assert captured["params"] == {
+    assert {name: captured["params"][name] for name in ("family_guid", "variant_id", "imputed_sources")} == {
         "family_guid": "fam-1",
         "variant_id": "1-3000-G-A",
         "imputed_sources": tuple(IMPUTED_SMALL_VARIANT_SOURCES),

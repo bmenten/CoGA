@@ -1614,19 +1614,21 @@ async def test_fetch_small_variant_rows_keeps_large_panel_region_query_compact(
         for index in range(3000)
     )
 
-    await _fetch_small_variant_rows(
-        _family_context(),
-        SmallVariantQueryFilters(page=1, page_size=1),
-        panel_constraints=PanelFilterConstraints(regions=regions),
-        limit=2,
-    )
+    for panel in (PanelFilterConstraints(regions=regions), None):
+        await _fetch_small_variant_rows(
+            _family_context(),
+            SmallVariantQueryFilters(page=1, page_size=1),
+            panel_constraints=panel,
+            limit=2,
+        )
 
     query, params = queries[0]
     rendered_query, _ = bind_query(query, params)
     assert "panel_region_chromosomes_0" not in params
     assert len(params["panel_region_chromosomes"]) == 3000
     assert "AS v INNER JOIN (SELECT region.1 AS region_chrom" in query
-    assert rendered_query.count(" OR ") == 0
+    # The regions are joined, never written as conditions: no more of those than without a panel.
+    assert rendered_query.count(" OR ") == bind_query(*queries[1])[0].count(" OR ")
     assert len(rendered_query) < 262_144
 
 

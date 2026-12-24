@@ -21,21 +21,14 @@ class _Context:
     family_uuid = "fam-1"
     project_ids: list[str] = []
     sample_rows: list[dict] = []
-    sample_name_to_uuid: dict[str, str] = {}
+    sample_name_to_uuid = {"S1": "uuid-s1"}
     scope = WHOLE_FAMILY_SCOPE
     # No assembly: the gene filter's loci are tested per row, not joined to an entries table.
     assembly_name = None
 
-    def __init__(self, visible: list[str] | None = None):
-        self._visible = visible or ["S1"]
-
 
 @pytest.fixture()
-def context(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(
-        "backend.app.services.structural_variant_sql_filters._visible_clickhouse_sample_ids",
-        lambda _ctx: ["S1"],
-    )
+def context() -> _Context:
     return _Context()
 
 

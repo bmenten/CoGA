@@ -15,6 +15,7 @@ from .access_control import unique_strings
 from .stored_values import unique_strings as _stored_unique_strings
 from .family_metadata_context import FamilyMetadataContext
 from .compound_het_phase import CONFIDENT_REFERENCE_MIN_DP, PHASE_CIS, PHASE_TRANS, PHASE_UNKNOWN
+from .genotypes import ALT_CLASSES, clickhouse_genotype_condition
 from .clickhouse_variant_records import (
     Region,
     _casefold,
@@ -213,6 +214,31 @@ def _visible_clickhouse_sample_ids(context: FamilyMetadataContext) -> list[str]:
     (``build_family_metadata_context``). The Variant Explorer reads each family's calls by
     the same rule (``variant_explorer_service._shown_calls``)."""
     return _clickhouse_sample_ids(context.sample_name_to_uuid)
+
+
+def _shown_member_clauses(context: FamilyMetadataContext, params: dict[str, Any]) -> list[str]:
+    """The rows (alias ``e``, of the small variants or the SVs) the family lists for the members
+    it shows: a row holds a call of one of them, and one of them carries the ALT allele wherever a
+    sample the family does not show does (the owner's decision of 2026-12-24). A member taken
+    out of the family keeps its calls in the family's rows, so a variant such a member alone
+    carries is left out; one nobody carries is kept. Binds ``visible_sample_ids``. Without a
+    member the family lists nothing."""
+    visible_sample_ids = _visible_clickhouse_sample_ids(context)
+    if not visible_sample_ids:
+        return ["0"]
+    params["visible_sample_ids"] = visible_sample_ids
+    carries_alt = clickhouse_genotype_condition("gt", ALT_CLASSES, param="carried_gts", params=params)
+    # Whether another sample carries it is asked first: that tests no genotype of a row that
+    # holds the members' calls alone, as every row of most families does.
+    another_carries, member_carries = (
+        f"arrayExists((sample_id, gt) -> sample_id {samples} %(visible_sample_ids)s AND {carries_alt}, "
+        "e.calls.sampleId, e.calls.gt)"
+        for samples in ("NOT IN", "IN")
+    )
+    return [
+        "hasAny(e.calls.sampleId, %(visible_sample_ids)s)",
+        f"(NOT {another_carries} OR {member_carries})",
+    ]
 
 
 def _stored_sample_id(stored_sample_id: Any) -> str:

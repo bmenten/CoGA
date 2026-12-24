@@ -456,9 +456,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             read = label(f"record-{variant_id}")
             record = await measured(
                 read,
-                get_small_variant_family_record(
-                    assembly_name=assembly_name, family_guid=trio_uuid, variant_id=variant_id
-                ),
+                get_small_variant_family_record(context, variant_id),
             )
             reference = await measured(
                 f"{read}-whole", _reference_record(assembly_name, trio_uuid, variant_id)
@@ -468,9 +466,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             assert record.sample_calls == {sample: "0/1" for sample in _TRIO}
             assert await read_rows(read) <= bound, (read, await read_rows(read))
             assert await read_rows(f"{read}-whole") >= await _row_count(small_details)
-        absent = await get_small_variant_family_record(
-            assembly_name=assembly_name, family_guid=trio_uuid, variant_id=_OTHER_FAMILYS_VARIANT
-        )
+        absent = await get_small_variant_family_record(context, _OTHER_FAMILYS_VARIANT)
         assert absent is None
 
         # The family's SV page, the page of a gene filter whose gene's locus is a region (its

@@ -135,6 +135,8 @@ and **Collapse all** open or close every row.
   - With *Affected only* on, only the affected members' calls are held to them, so a parent's
     reference call is not held to an allele balance it cannot have. Switched off, every member gets
     the minimums the affected members share.
+  - A variant that only a member taken out of the family carries is not listed, here or among the
+    structural variants. The total beside *All variants* counts every stored variant, these too.
   - *Pass variants only*, under *Filter value*, keeps a variant when every member's call that carries
     it passed its caller's FILTER (PASS, or no filter set), whatever *Affected only* says. Only the
     family's members count: a sample taken out of the family, or not yet added, holds nothing back. A callset

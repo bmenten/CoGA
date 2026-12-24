@@ -304,10 +304,8 @@ async def small_variant_drift(
     effective review of each variant, each with ``SMALL_VARIANT_DRIFT_COLUMNS``): every one whose
     ACMG classification froze an evidence snapshot, compared with the variant as it is now, most
     recently classified first."""
-    scope = context.scope.require_named()
-    # Each variant's evidence now is read from the analysis's own callsets, as its review froze
-    # it (``small_variant_review_pg``): the other analyses' rows are left out.
-    left_out_sources = scope.left_out_sources("small_variants")
+    # Each variant's evidence now is read from the analysis's own callsets, as its review froze it.
+    context.scope.require_named()
     # Most recently classified first: the live drift page's order.
     rows = sorted(
         (review for review in reviews if review["acmg_evidence_snapshot"] is not None),
@@ -324,15 +322,7 @@ async def small_variant_drift(
         # count neither as checked nor, at sign-out, as without a snapshot, and clear the
         # drift gate unexamined.
         snapshot = stored if isinstance(stored, dict) else {}
-        current_record = None
-        if context.assembly_name:
-            current_record = await get_small_variant_family_record(
-                assembly_name=context.assembly_name,
-                family_guid=context.family_uuid,
-                variant_id=row["variant_id"],
-                left_out_sources=left_out_sources,
-            )
-        compared.append((row, snapshot, current_record))
+        compared.append((row, snapshot, await get_small_variant_family_record(context, row["variant_id"])))
     # The genes' missense Z as the variant list serves it now, read at once for every variant
     # that is a missense variant now (no other variant's gene is looked up).
     present = {str(row["variant_id"]): record for row, _snapshot, record in compared if record is not None}

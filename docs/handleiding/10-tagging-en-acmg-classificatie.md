@@ -314,7 +314,7 @@ Annotaties veranderen: een nieuwe ClinVar- of gnomAD-release kan het bewijs onde
 | --- | --- |
 | `current` | Ongewijzigd (de hashes en elke bevroren waarde zijn gelijk) |
 | `drifted` | Het bewijs veranderde sinds de classificatie |
-| `variant_missing` | De variant zit niet meer in de data |
+| `variant_missing` | De variant zit niet meer in de data, of alleen een lid dat uit de familie is gehaald draagt hem |
 | `unknown` | Niets is zichtbaar verschoven, maar een van beide hashes ontbreekt, of het bevroren bewijs is niet te lezen; de koppeling is niet te controleren |
 
 Ontbreekt een hash, dan meldt de controle **niet** `current` maar `unknown`; bij het ondertekenen telt `unknown` als drift. Een opgeslagen snapshot dat geen JSON-object is (de schrijver bewaart er nooit een), wordt vergeleken als een snapshot dat niets bevroor. Het meldt dus ook `unknown` (of `variant_missing`). Een drift moet herbekeken worden, of met een reden erkend, voordat een rapport ondertekend kan worden (hoofdstuk 11). Wie de classificatie opnieuw opslaat, bevriest het bewijs zoals het nu is.
