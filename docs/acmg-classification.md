@@ -135,8 +135,9 @@ so a point value changes only together with it.
     splice sites from the HGVS c. description, `lib/acmg/bp7.ts`);
   - the population frequencies and in-silico scores the criteria read: gnomAD and the other
     frequencies and counts the filters read, the gnomAD datasets the callset was annotated with
-    (`gnomad_annotated`, which PM2 reads for a variant without a gnomAD frequency), CADD, REVEL,
-    SpliceAI, SIFT, PolyPhen and AlphaMissense;
+    (`gnomad_annotated`, which PM2 reads for a variant without a gnomAD frequency), the gnomAD
+    frequencies that list several values, where there are any (`gnomad_af_unread`, for which PM2 is
+    offered, never applied), CADD, REVEL, SpliceAI, SIFT, PolyPhen and AlphaMissense;
   - for a missense variant only, the gene's gnomAD missense Z that PP2 reads, with its source
     (`gene_missense_z_source`: `gene_profile` or `vcf`; `pp2_gene_missense_z`). It comes
     from the gene's profile through the variant list's own lookup (`evidence_gene_missense_z`),

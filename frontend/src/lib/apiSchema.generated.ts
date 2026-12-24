@@ -4220,6 +4220,7 @@ export interface NiptVariantOut {
   nmd: string | null;
   gnomad_af: number | null;
   gnomad_annotated: string[];
+  gnomad_af_unread: string[];
   gnomad_hom_count: number | null;
   gene_pli: number | null;
   gene_missense_z: number | null;
@@ -8707,6 +8708,7 @@ export interface VariantOut {
   nmd: string | null;
   gnomad_af: number | null;
   gnomad_annotated: string[];
+  gnomad_af_unread: string[];
   gnomad_hom_count: number | null;
   gene_pli: number | null;
   gene_missense_z: number | null;

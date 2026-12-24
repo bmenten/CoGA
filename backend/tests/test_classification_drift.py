@@ -398,6 +398,7 @@ def test_the_frozen_values_are_the_ones_the_acmg_dialog_is_given() -> None:
     assert snap["transcript_id"] == served.transcript_id
     assert frequencies["gnomad_af"] == served.gnomad_af
     assert frequencies["gnomad_annotated"] == served.gnomad_annotated
+    assert served.gnomad_af_unread == []
     assert frequencies["gnomad_hom_count"] == served.gnomad_hom_count
     for field in ("gnomad_exomes_af", "gnomad_genomes_af", "gnomad_popmax_af", "topmed_af"):
         assert frequencies[field] == served.population_frequencies.get(field), field
@@ -449,6 +450,31 @@ def test_a_callset_annotated_with_other_gnomad_datasets_reads_as_drift_naming_th
         ["exomes", "genomes"],
         ["exomes"],
     )
+
+
+def test_a_gnomad_field_with_several_values_is_frozen_with_them_and_reads_as_drift_once_it_has_one() -> None:
+    # PM2 reads those fields: it is offered for review, not applied as absent from gnomAD. A
+    # snapshot freezes them only where there are any.
+    from backend.app.services.small_variant_review_acmg import EVIDENCE_GNOMAD_UNREAD_FIELD
+
+    def annotated(hash_: str, gnomad_genomes: str):
+        return _annotated(
+            hash_, _csq(transcript="ENST00000000001", mane=True, gnomad_exomes="", gnomad_genomes=gnomad_genomes)
+        )
+
+    frozen = _stored(_freeze(annotated("h1", "0.2&0.00001")))
+    assert frozen["frequencies"]["gnomad_af"] is None
+    assert frozen["frequencies"][EVIDENCE_GNOMAD_UNREAD_FIELD] == ["gnomAD genomes 0.2&0.00001"]
+    assert cds._diff(frozen, _now(annotated("h1", "0.2&0.00001")))["status"] == "current"
+
+    now = _now(annotated("h2", "0.00001"))
+    assert EVIDENCE_GNOMAD_UNREAD_FIELD not in now["frequencies"]
+    assert cds._diff(frozen, now)["changed"] == [
+        "gnomad_af",
+        "gnomad_genomes_af",
+        EVIDENCE_GNOMAD_UNREAD_FIELD,
+        "annotations",
+    ]
 
 
 def test_a_value_jsonb_cannot_hold_is_frozen_as_none() -> None:

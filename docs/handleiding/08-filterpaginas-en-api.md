@@ -37,7 +37,7 @@ De pagina `FamilySmallVariantsPage.tsx` laadt de familie en de genpanels; de zoe
 | *Exclude* | uit te sluiten ClinVar-statussen (een variant valt alleen weg als elk allel er een heeft), reviewtags, genen en intervallen |
 | *Review and curation* | ACMG-klasse, tags, "heeft notities" |
 
-**Zonder gnomAD-aantal.** Een maximum op een gnomAD-aantal laat een variant zonder dat aantal staan, als afwezig in gnomAD. Eén regel boven de lijst telt per filter de getoonde varianten die zo ongecontroleerd bleven staan en toch in gnomAD kunnen zitten: met een gnomAD-frequentie, of uit een callset die niet met gnomAD geannoteerd werd (`gnomadCountNotes.ts`). Een hemizygotenaantal telt alleen op chrX en chrY buiten de pseudo-autosomale regio's.
+**Zonder gnomAD-aantal.** Een maximum op een gnomAD-aantal laat een variant zonder dat aantal staan, als afwezig in gnomAD. Eén regel boven de lijst telt per filter de getoonde varianten die zo ongecontroleerd bleven staan en toch in gnomAD kunnen zitten: met een gnomAD-frequentie (ook als het veld meerdere waarden geeft en CoGA er geen leest), of uit een callset die niet met gnomAD geannoteerd werd (`gnomadCountNotes.ts`). Een hemizygotenaantal telt alleen op chrX en chrY buiten de pseudo-autosomale regio's.
 
 **Terugkeer in de callset.** *Other families ≤* in de kolom *CoGA callset* (parameter `max_callset_families`) laat een variant weg die meer andere families dan dat maximum in dezelfde callset dragen (beslissingen van de eigenaar van 2026-11-28). Een terugkerend artefact hoort bij een caller en zijn chemie (een ONT-indel in een homopolymeer, een paraloog in short reads) en komt terug in de families van die callset. De voorwaarde is `_small_callset_recurrence_clause` in `clickhouse_variant_queries.py`:
 

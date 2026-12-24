@@ -96,6 +96,8 @@ Those values, by group:
   whether a variant without that frequency is absent from gnomAD (PM2); the exome, genome, gnomAD
   popmax, VEP `MAX_AF` (`max_af`) and TOPMed frequencies and gnomAD allele, homozygote and
   hemizygote counts the filters read; gnomAD's FAF95 (`gnomad_faf95_af`), which BA1 and BS1 read.
+  Only where a gnomAD allele-frequency field lists several different values, of which none is read:
+  those fields with their values (`gnomad_af_unread`), for which PM2 is offered, never applied.
   For a chrM variant only, the homoplasmic and heteroplasmic frequencies the mtDNA criteria read
   (`gnomad_mt_af_hom`, `gnomad_mt_af_het`, `helix_af_hom`, `helix_af_het`).
 - `in_silico`: CADD (`cadd_phred`), REVEL, SpliceAI (`spliceai_max`), SIFT, PolyPhen and the

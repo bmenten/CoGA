@@ -66,6 +66,10 @@ export const formatAlleleFrequency = (value: number): string => {
 
 export const describeGnomadFrequency = (variant: SmallVariant): string => {
   const af = variant.gnomad_af;
+  // An unread frequency may be higher than a rare one that was read.
+  if (variant.gnomad_af_unread.length && (af ?? 0) < 0.0001) {
+    return `has several gnomAD allele frequencies in its annotation, of which none is read (${variant.gnomad_af_unread.join('; ')})`;
+  }
   if (af === undefined || af === null) {
     return 'has no reported gnomAD allele frequency';
   }

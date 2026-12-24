@@ -121,6 +121,15 @@ describe('describeGnomadFrequency', () => {
     expect(describeGnomadFrequency(makeVariant({ gnomad_af: undefined }))).toBe(
       'has no reported gnomAD allele frequency',
     );
+    const gnomad_af_unread = ['gnomAD genomes 0.2&0.00001'];
+    for (const gnomad_af of [null, 0, 0.00005]) {
+      expect(describeGnomadFrequency(makeVariant({ gnomad_af, gnomad_af_unread }))).toBe(
+        'has several gnomAD allele frequencies in its annotation, of which none is read (gnomAD genomes 0.2&0.00001)',
+      );
+    }
+    expect(describeGnomadFrequency(makeVariant({ gnomad_af: 0.3, gnomad_af_unread }))).toBe(
+      'is present in gnomAD at an allele frequency of 0.3',
+    );
     expect(describeGnomadFrequency(makeVariant({ gnomad_af: 0.2 }))).toBe(
       'is present in gnomAD at an allele frequency of 0.2',
     );

@@ -465,6 +465,10 @@ class VariantOut(ApiDocumentModel):
     # declares none. Without a gnomAD allele frequency, a variant whose callset was annotated
     # with gnomAD's genomes or joint set is absent from gnomAD, which PM2 reads.
     gnomad_annotated: List[str] = Field(default_factory=list)
+    # Small variants: the gnomAD allele-frequency fields that list several different values, of
+    # which none is read, each with its text (``gnomAD genomes 0.2&0.00001``): gnomAD holds the
+    # position, so PM2 is offered for review, never applied.
+    gnomad_af_unread: List[str] = Field(default_factory=list)
     gnomad_hom_count: Optional[int] = None
     gene_pli: Optional[float] = None
     gene_missense_z: Optional[float] = None

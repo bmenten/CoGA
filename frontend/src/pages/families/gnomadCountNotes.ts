@@ -5,8 +5,8 @@ import type { SmallVariant, SmallVariantPage } from './smallVariantTypes';
 // that is right; for one it may list, the filter kept it unchecked, and a pipeline that writes
 // gnomAD's frequencies but no counts gets every variant past it. The list says, in one line, how
 // many of the variants it shows each filter kept that way: those without the count that have a
-// gnomAD frequency, or whose callset was not annotated with gnomAD (nothing then tells that they
-// are absent).
+// gnomAD frequency (also one of several values, of which none is read), or whose callset was not
+// annotated with gnomAD (nothing then tells that they are absent).
 type CountFilter = {
   param: 'max_gnomad_ac' | 'max_gnomad_hom_count' | 'max_gnomad_hemi_count';
   // As the frequency section's header names the count.
@@ -54,6 +54,7 @@ const mayBeInGnomad = (variant: SmallVariant): boolean =>
   Object.entries(variant.population_frequencies ?? {}).some(
     ([key, value]) => GNOMAD_FREQUENCY_KEY.test(key) && typeof value === 'number',
   ) ||
+  variant.gnomad_af_unread.length > 0 ||
   !variant.gnomad_annotated?.length;
 
 // The variants a page shows: the single variants and the members of its pairs, each once.

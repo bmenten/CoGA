@@ -130,6 +130,38 @@ describe('evaluateAcmg', () => {
     }
   });
 
+  it('offers PM2 for review where a gnomAD field lists several values, of which none is read', () => {
+    // The owner's choice of 2026-12-24: gnomAD holds the position, so the variant is not absent
+    // from gnomAD, whatever datasets the callset was annotated with.
+    const several = { chr: '1', effect: 'missense_variant', gnomad_annotated: ['exomes', 'genomes'] };
+    const unread = ['gnomAD genomes 0.2&0.00001'];
+    const none = evaluateAcmg({ ...several, gnomad_af: null, gnomad_af_unread: unread });
+    expect(find(none, 'PM2')).toMatchObject({ disposition: 'consider', strength: 'supporting' });
+    expect(find(none, 'PM2')?.evidence).toBe(
+      "gnomAD holds this position, but the annotation lists several allele frequencies and CoGA reads none of them (gnomAD genomes 0.2&0.00001) — check which one is this variant's before applying.",
+    );
+    expect(buildInitialSelections(none).find((selection) => selection.code === 'PM2')?.accepted).toBe(false);
+    expect(find(none, 'BA1')).toBeUndefined();
+    expect(find(none, 'BS1')).toBeUndefined();
+    // A rare frequency of the other dataset is not the highest: the unread one may be common.
+    const rare = evaluateAcmg({ ...several, gnomad_af: 1e-5, gnomad_af_unread: unread });
+    expect(find(rare, 'PM2')?.disposition).toBe('consider');
+    expect(find(rare, 'BA1')).toBeUndefined();
+    // One that is not rare rules PM2 out, whatever the unread one is; a FAF95 rules out BA1 and BS1.
+    expect(
+      find(evaluateAcmg({ ...several, gnomad_af: 1e-3, gnomad_af_unread: unread }), 'PM2')?.disposition,
+    ).toBe('not_applicable');
+    const faf = evaluateAcmg({
+      ...several,
+      gnomad_af: null,
+      gnomad_af_unread: unread,
+      population_frequencies: { gnomad_faf95_af: 1e-5 },
+    });
+    expect(find(faf, 'PM2')?.disposition).toBe('consider');
+    expect(find(faf, 'BA1')?.disposition).toBe('not_applicable');
+    expect(find(faf, 'BS1')?.disposition).toBe('not_applicable');
+  });
+
   it('downgrades PVS1 to strong when the LOF mechanism is unconfirmed', () => {
     const suggestions = evaluateAcmg({ effect: 'frameshift_variant', lof: 'HC' });
     expect(find(suggestions, 'PVS1')?.strength).toBe('strong');

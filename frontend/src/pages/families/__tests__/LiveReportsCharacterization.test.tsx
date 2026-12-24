@@ -154,6 +154,7 @@ describe('live report', () => {
     ref: 'A',
     alt: 'G',
     gene: 'GENE1',
+    gnomad_af_unread: [],
     genotypes: [{ sample: 'PROBAND', gt: '0/1' }],
     review: { variant_id: 'v1', tags: ['report'], tag_metadata: {}, note: 'Synthetic note.' },
   };
@@ -256,7 +257,7 @@ describe('live NIPT report', () => {
       },
       '/families/NIPT001/nipt/variants': {
         variants: [
-          { id: 'n1', chr: '1', start: 100, end: 100, type: 'SNV', ref: 'A', alt: 'G', gene: 'GENE1', genotypes: [], nipt: nipt(4) },
+          { id: 'n1', chr: '1', start: 100, end: 100, type: 'SNV', ref: 'A', alt: 'G', gene: 'GENE1', gnomad_af_unread: [], genotypes: [], nipt: nipt(4) },
         ],
         total: 1,
       },
