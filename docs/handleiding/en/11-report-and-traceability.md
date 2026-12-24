@@ -196,7 +196,7 @@ CoGA cannot know whether an indication of the request is missing, or whether a s
 Drift means that the evidence behind a classification changed since it was made. The check compares with the current data and names, each time, what shifted (chapter 10):
 
 - every ACMG classification of a small variant in the family with frozen evidence (reported or not): the frozen hash of the annotation set, the ClinVar classification per ALT in CoGA's release, the consequence and LoF call, the frequencies and in-silico scores and, for a missense variant, the gene's missense Z and its source (the gene profile or the VCF);
-- every CNV classification of an SV or CNV: the frozen evidence (the genes, the pLI, the inheritance, what the parents show, the type and the position), against the row of the same caller as it now stands in the data.
+- every CNV classification of an SV or CNV: the frozen evidence (the genes, ClinGen's dosage curation, the inheritance, what the parents show, the type and the position), against the row of the same caller as it now stands in the data.
 
 A missing hash or unreadable evidence counts as `unknown`; a reported classification without frozen evidence, of a small variant or an SV, as `no_snapshot`. Both count as drift.
 
@@ -523,7 +523,7 @@ Only the signed version is the signed report. The report page has two views:
     - for a version that amends an earlier one: which one, with its report code, the category and the reason;
     - the analysis the record closes, in the title (*Clinical report — signed version 2 of the conventional NIPT of pregnancy ZW1*) and, if the family's versions close more than one analysis, next to each version in the list of versions; the *latest* and the check are that analysis's;
     - per reported variant the description as the analyst saw it, the class, the accepted criteria, the frozen evidence (including the gnomAD datasets the callset was annotated with), the tags and the note; for a variant that reports its compound-het pair, that pair review too, under *Compound-het pair*. The class is the one the record froze as shown (`class_shown`), with the ACMG score next to it if that gives a different class (see *The class each reported variant shows*);
-    - the SVs with their description and ClinGen CNV criteria, the class as the SV page shows it and the CNV score next to it if that gives a different class, never as the class;
+    - the SVs with their description and ClinGen CNV criteria, under them those CoGA suggested and the analyst did not apply, the class as the SV page shows it and the CNV score next to it if that gives a different class, never as the class;
     - the pairs of reported variants with an SV in one gene (*Second hits*), each with its phase, and the cut-offs both passed;
     - for a PGT family, the embryo calls (*PGT embryo results*): per indication and per embryo the call, the homologues at the ROI as the track names them (P1, P2, M1 and M2), the warnings, the QC, the verdict on that QC and the thresholds that applied, and per embryo the combined call (*Combined (indications only)*) and its gains and losses of more than 10 Mb, with the bounds they were called with (*Copy number*);
     - the class 4 and 5 variants that are not on the report (*Class 4 and 5 variants not on the report*);

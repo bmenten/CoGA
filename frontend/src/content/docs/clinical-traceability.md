@@ -74,12 +74,14 @@ When you save a classification, CoGA freezes the evidence it rests on:
     gene's profile, or the VCF's own `MISSENSE_Z` when the profile holds none. PP2 reads it for no
     other variant, so none is frozen for one.
 - **ACMG (CNV)** (a structural variant or CNV): what the CNV classifier reads (the type, the genes the
-  caller names, how many protein-coding genes the event hits an exon of, the pLI and the inheritance the
-  parents' calls give it), with the event's caller and
-  position, a fingerprint of its annotation, and the annotation versions its genes came from. The
-  classifier reads no clinical CNVs, dosage scores or DGV; you score those criteria yourself. When
+  caller names, how many protein-coding genes the event hits an exon of and the section 3 row that is, what
+  ClinGen's dosage curation says of the regions and genes it covers or cuts, and the inheritance the
+  parents' calls give it), with the event's caller and position, a fingerprint of its annotation, and the
+  annotation versions its genes came from. The clinical CNV knowledgebase and the ClinGen dosage file that
+  were read are named by release. The classifier reads no population CNVs (DGV, gnomAD-SV); you score
+  those criteria yourself. When
   several callers call the same event (for example a NeedlR call and an uploaded Sniffles call), each
-  call is its own row, with its own genes, pLI and inheritance. The rows share one review. The
+  call is its own row, with its own genes and inheritance. The rows share one review. The
   classification freezes the evidence of the row you opened it from.
 - **A repeat-locus or Paraphase-region review** saved with a classification or the **Report** tag:
   the calls it rests on. If they are no longer the family's calls, sign-out stops on it as on
@@ -108,8 +110,11 @@ banner lists every classification whose evidence changed:
 - The annotation changed in another way, or cannot be compared because a fingerprint is missing
   (*annotation set changed*).
 - For a structural variant: what moved in the row of the caller its evidence was frozen from, for
-  example *genes TCF4, TXNL1 → TCF4* or *pLI 0.990 → 0.410*, and likewise its inheritance, type or
-  position. It says *annotation changed* when only its other annotation changed, and *its frozen
+  example *genes TCF4, TXNL1 → TCF4* or *known regions: Covers the whole region … → none*, and likewise
+  its inheritance, type or position. Of ClinGen's scores and the gene count, a change counts only when it
+  can change what CoGA suggests: another score, a region or gene that now matches or no longer does, the
+  part of a gene it takes, or a gene count that reaches another row of section 3. A gene more within the
+  same row, or a newer release that says the same, is no change. It says *annotation changed* when only its other annotation changed, and *its frozen
   evidence cannot be compared* when the frozen evidence cannot be read or does not name its caller.
 - The variant is no longer in the data. For a structural variant: the call of the caller its evidence
   was frozen from, even when another caller still calls the event. The line names that caller (*its
@@ -836,7 +841,8 @@ It shows what the record holds (section 4):
   for a missense variant, the gene's missense Z with its source (section 2), as they were then. A variant its compound-het pair review reports shows that review (*Compound-het pair*: the
   partner, the gene, the phase, the pair's tags and classification, and its note);
 - each reported structural variant or CNV, with its description, classification and ClinGen CNV
-  criteria;
+  criteria, then those CoGA suggested and the analyst did not apply (*Suggested by CoGA, not applied*), and
+  what ClinGen's dosage curation said of it when it was classified;
 - the pairs of reported variants with an SV in one gene (*Second hits*), each with its phase, and the
   cut-offs, or that there was none to look for;
 - the class 4 and 5 variants that were not on the report (*Class 4 and 5 variants not on the report*);

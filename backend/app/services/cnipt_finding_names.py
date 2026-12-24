@@ -15,27 +15,14 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas import CniptFindingGenesOut, GeneDiseaseLinksOut, GeneDosageSensitivityOut
+from ..schemas import CniptFindingGenesOut, GeneDiseaseLinksOut
+from .cnv_dosage import dosage_established, dosage_releases
 from .cytoband_labels import fetch_cytoband_labels
 from .gene_metadata_service import list_gene_disease_links
-from .sv_copy_change import COPY_LOSS, CopyChange
+from .sv_copy_change import CopyChange
 from .sv_gene_location import Locus, fetch_genes_by_locus
 from .sv_gene_ranking import gene_key
-from .sv_known_cnv_regions import (
-    ESTABLISHED_DOSAGE_SCORE,
-    fetch_known_cnv_regions,
-    known_cnv_region_overlaps,
-)
-
-
-def _dosage_sensitive(dosage: GeneDosageSensitivityOut | None, change: CopyChange) -> bool:
-    """Whether ClinGen holds sufficient evidence that a ``change`` of the gene's copies causes disease,
-    by its own dosage file: the release named beside the genes is that file's, not of the copy of its
-    scores in dbNSFP."""
-    if dosage is None or dosage.source != "clingen":
-        return False
-    score = dosage.haploinsufficiency_score if change == COPY_LOSS else dosage.triplosensitivity_score
-    return score == ESTABLISHED_DOSAGE_SCORE
+from .sv_known_cnv_regions import fetch_known_cnv_regions, known_cnv_region_overlaps
 
 
 async def _finding_genes(
@@ -51,16 +38,11 @@ async def _finding_genes(
 
 
 def _named_genes(genes: Sequence[GeneDiseaseLinksOut], change: CopyChange) -> CniptFindingGenesOut:
-    releases = {
-        (gene.dosage_release.release or "", gene.dosage_release.checksum or ""): gene.dosage_release
-        for gene in genes
-        if gene.dosage_release is not None
-    }
     return CniptFindingGenesOut(
         count=len(genes),
-        dosage_sensitive=[gene.symbol for gene in genes if _dosage_sensitive(gene.dosage, change)],
+        dosage_sensitive=[gene.symbol for gene in genes if dosage_established(gene.dosage, change)],
         dosage_unread=sum(gene.dosage_release is None for gene in genes),
-        dosage_releases=[releases[key] for key in sorted(releases)],
+        dosage_releases=dosage_releases(gene.dosage_release for gene in genes),
     )
 
 

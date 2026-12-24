@@ -365,6 +365,7 @@ def test_each_reported_variant_is_described_as_reviewed(signed) -> None:
                 "exons": [1, 2],
                 "introns": [],
                 "whole_transcript": True,
+                "ends_inside": 0,
             }
         ],
     }

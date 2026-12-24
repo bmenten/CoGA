@@ -250,6 +250,13 @@ from .mito import (
     MitoDNAStructuralVariantOut,
     FamilyMitoDNAAnalysisOut,
 )
+from .cnv_dosage import (
+    CnvBenignRegionsOut,
+    CnvConstrainedGeneOut,
+    CnvDosageGeneOut,
+    CnvDosageOut,
+    CnvDosageRegionOut,
+)
 from .variants import (
     ClinvarCogaOut,
     GenotypeOut,
@@ -740,6 +747,11 @@ __all__ = [
     "FamilyMitoDNAAnalysisOut",
     "ClinvarCogaOut",
     "GenotypeOut",
+    "CnvBenignRegionsOut",
+    "CnvConstrainedGeneOut",
+    "CnvDosageGeneOut",
+    "CnvDosageOut",
+    "CnvDosageRegionOut",
     "KnownCnvRegionOut",
     "OneOfTwoAllelesOut",
     "RecessiveGeneOut",

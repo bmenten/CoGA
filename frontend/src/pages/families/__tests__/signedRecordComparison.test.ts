@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type {
   CniptFindingGenesOut,
+  CnvDosageOut,
   CoupleFindingOut,
   ReportSnapshot,
   SnapshotKnownPathogenic,
@@ -13,7 +14,13 @@ import type {
 import { segmentalLoss } from '../../../test/cniptFinding';
 import { knownPathogenic } from '../../../test/knownPathogenic';
 import { markedSearch } from '../../../test/markedSearch';
-import { SIGNED_PGT_ANALYSIS, SIGNED_PGT_INDICATION } from '../../../test/signedAnalysisFixture';
+import {
+  SIGNED_PGT_ANALYSIS,
+  SIGNED_PGT_INDICATION,
+  structuralDriftEntry,
+  structuralEvidence,
+} from '../../../test/signedAnalysisFixture';
+import { cnvDosage } from '../../../test/variants';
 import {
   describePartChange,
   FINDING_REVIEW_PARTS,
@@ -226,6 +233,19 @@ describe('signedVersionChanges', () => {
     const newer = { dosage_releases: [{ release: '2026-12-22', checksum: 'sha-2' }] };
     expect(changes(named({}), named(newer)).sections).toBe('');
     expect(changes(named({}), named({ ...newer, dosage_sensitive: [] })).sections).toBe('conventional NIPT results');
+  });
+
+  it('leaves out the releases the evidence of a drifted CNV was read from, not what they say', () => {
+    const drifted = (dosage: Partial<CnvDosageOut>): Partial<ReportSnapshot> => ({
+      structural_drift: {
+        checked: 1,
+        drifted_count: 1,
+        drifted: [structuralDriftEntry({ variant_id: 'sv-1', status: 'drifted', evidence_to: structuralEvidence({ dosage: cnvDosage(dosage) }) })],
+      },
+    });
+    const newer = { dosage_releases: [{ release: '2026-12-22', checksum: 'sha-2' }], knowledgebase: null };
+    expect(changes(drifted({}), drifted(newer)).sections).toBe('');
+    expect(changes(drifted({}), drifted({ ...newer, genes_not_read: 3 })).sections).toBe('structural-variant evidence drift');
   });
 
   it('leaves out whether the family’s data changed after a search was marked, not the search', () => {

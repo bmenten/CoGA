@@ -129,7 +129,12 @@ The structural-variant page works the same way: **Review**, **Exclude**, **Repor
 nothing by itself: every new classification opens at 0.00, with the suggestions that carry points named
 on top of the dialog for you to tick. Its gene content (section 1) and gene count (section 3) count
 the protein-coding genes the SV hits an exon of, by the assembly's transcripts, not the genes the
-caller lists; where CoGA could not read those genes it suggests neither and says so.
+caller lists; where CoGA could not read those genes it suggests neither and says so. Section 2 names the
+regions and genes ClinGen scores 3 that the SV covers or cuts (2A from 90 % of a region, with the share
+shown) and the regions of unlikely dosage sensitivity that hold it whole. It also says when nothing
+matched, and what could not be read. Some of these regions have reduced penetrance: Pathogenic by points is
+not a prediction for this patient. The signed version lists the suggestions you did not apply under the
+criteria you did.
 Saving a CNV classification also freezes its evidence, so the report can tell whether it changed.
 An event called by more than one caller is listed once per caller, with one shared review; the classification freezes the evidence of the row you opened
 it from. Small-variant and SV review are counted separately on the family page.
@@ -148,8 +153,8 @@ its page in the Clinical CNV explorer and states how much of it the SV covers: *
 or its share (*35 % of the region*). A region the knowledgebase holds twice (ClinGen's recurrent
 region and its dosage curation) is named once, at the larger share. Up to three are named and the rest
 counted; a card on an assembly
-without a clinical CNV knowledgebase says so. The CNV classification does not read these regions:
-weigh them for 2A or 2B yourself. A ranked SV's card shows its score alone, as a small-variant
+without a clinical CNV knowledgebase says so. **ACMG (CNV)** suggests 2A or 2B from the regions with score
+3. A recurrent region without that score suggests nothing: weigh it yourself. A ranked SV's card shows its score alone, as a small-variant
 card does: point at it for the breakdown. The columns are the variant (region flags, the ISCN code where
 the heading names genes, locus and cytoband, the exons or intron of each gene the heading names,
 caller), the genotypes and the frequencies (control and population, how many other families in CoGA

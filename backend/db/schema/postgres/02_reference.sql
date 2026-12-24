@@ -201,11 +201,14 @@ CREATE TABLE clinical_cnvs (
     clinvar_pathogenic_accessions text[],
     -- ClinGen's haploinsufficiency and triplosensitivity scores of a dosage-curated region
     -- (0-3, 30, 40); NULL where ClinGen gives none or the knowledgebase's merged records
-    -- disagree. recurrent: one of ClinGen's recurrent CNV regions, the named microdeletion and
-    -- microduplication syndromes. The SV page matches a loss to a region of HI score 3 or a
-    -- recurrent one, a gain to TS score 3 or a recurrent one (sv_known_cnv_regions).
+    -- disagree, which hi_disputed and ts_disputed tell apart. recurrent: one of ClinGen's
+    -- recurrent CNV regions, the named microdeletion and microduplication syndromes. The SV page
+    -- matches a loss to a region of HI score 3 or a recurrent one, a gain to TS score 3 or a
+    -- recurrent one (sv_known_cnv_regions); the CNV classification reads score 40 too (cnv_dosage).
     hi_score smallint,
     ts_score smallint,
+    hi_disputed boolean NOT NULL,
+    ts_disputed boolean NOT NULL,
     recurrent boolean NOT NULL,
     CONSTRAINT clinical_cnvs_pkey PRIMARY KEY (id),
     CONSTRAINT clinical_cnvs_assembly_id_fkey FOREIGN KEY (assembly_id) REFERENCES assemblies(id) ON DELETE CASCADE

@@ -138,6 +138,9 @@ ONE_OF_GROUPS: tuple[tuple[str, ...], ...] = (
 # save passes it.
 GROUP_MAXIMA: tuple[tuple[tuple[str, ...], float], ...] = ((("4A", "4B", "4C"), 0.90),)
 
+# The gene count from which section 3 is 3B, and 3C, per kind.
+GENE_COUNT_TIERS: dict[str, tuple[int, int]] = {"loss": (25, 35), "gain": (35, 50)}
+
 VALID_KINDS = frozenset({"loss", "gain"})
 
 
@@ -190,6 +193,14 @@ def one_of_rows_applied(codes: Iterable[str]) -> list[tuple[str, ...]]:
     applied = set(codes)
     together = (tuple(code for code in group if code in applied) for group in ONE_OF_GROUPS)
     return [rows for rows in together if len(rows) > 1]
+
+
+def gene_count_tier(kind: str, count: int) -> str:
+    """The row of section 3 ``count`` protein-coding genes score for a loss or a gain."""
+    lower, upper = GENE_COUNT_TIERS[kind]
+    if count >= upper:
+        return "3C"
+    return "3B" if count >= lower else "3A"
 
 
 def groups_over_maximum(accepted: Collection[tuple[str, float]]) -> list[tuple[tuple[str, ...], float]]:

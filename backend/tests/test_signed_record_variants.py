@@ -65,7 +65,8 @@ def _overlap(gene: str, *, exons: list[int], introns: list[int], whole: bool) ->
         "exons": exons,
         "introns": introns,
         "whole_transcript": whole,
-        "within_transcript": not whole,
+        "ends_inside": 0 if whole else 2,
+        "covers_five_prime_end": whole,
         "dosage": None,
         "ranked_dosage": "haploinsufficiency",
         "ranked_dosage_score": None,
@@ -201,6 +202,7 @@ def test_a_reported_variant_is_described_as_the_variant_list_serves_it(monkeypat
                 "exons": [1, 2, 3, 4],
                 "introns": [],
                 "whole_transcript": True,
+                "ends_inside": 0,
             },
             {
                 "gene": "BRCA2",
@@ -210,6 +212,7 @@ def test_a_reported_variant_is_described_as_the_variant_list_serves_it(monkeypat
                 "exons": [],
                 "introns": [2],
                 "whole_transcript": False,
+                "ends_inside": 2,
             },
         ],
     }

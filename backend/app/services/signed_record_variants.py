@@ -149,6 +149,7 @@ def _frozen_gene_location(location: SvGeneLocationOut | None) -> SnapshotSvGeneL
                 exons=list(gene.exons),
                 introns=list(gene.introns),
                 whole_transcript=gene.whole_transcript,
+                ends_inside=gene.ends_inside,
             )
             for gene in location.genes
         ],

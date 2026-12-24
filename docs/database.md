@@ -343,10 +343,13 @@ erDiagram
 | `reference_dataset_imports` | every reference import and upload: dataset, rows inserted, whether it replaced data, source, the release the source states (below), who and when |
 
 `clinical_cnvs` carries ClinGen's dosage scores per region, `hi_score` and `ts_score` (0–3, 30,
-40; NULL where ClinGen gives none or the knowledgebase's merged records disagree), and
+40; NULL where ClinGen gives none or the knowledgebase's merged records disagree, which `hi_disputed`
+and `ts_disputed` tell apart: true where the records give different scores), and
 `recurrent`, true for one of ClinGen's recurrent CNV regions (the named microdeletion and
 microduplication syndromes). The SV page matches a loss to a region of HI score 3 or a recurrent
-one, and a gain to one of TS score 3 or a recurrent one (`sv_known_cnv_regions`). The loader makes a
+one, and a gain to one of TS score 3 or a recurrent one (`sv_known_cnv_regions`). The CNV classification
+reads its section 2 from the same rows (`cnv_dosage`): score 3 for the change, score 40 for a benign
+row, and the disputed ones by name. The loader makes a
 region's `id` from its assembly, place and name, so a reload of the same region keeps it: signed
 records hold it, and the links to a region's page.
 

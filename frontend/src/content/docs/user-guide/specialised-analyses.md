@@ -175,6 +175,8 @@ CSV has the two counts as *Other families (CoGA)* and *Other samples (CoGA)*.
 the maximum number of other families when its loss or gain covers at least half of a known CNV region: one
 of ClinGen's recurrent CNV regions, or one ClinGen scores 3 for that change (haploinsufficiency for a loss,
 triplosensitivity for a gain). Such a CNV recurs by nature, so its being common does not speak against it.
+Half is enough here, as it only keeps the SV in the list. The **ACMG (CNV)** dialog asks for 90 % of a region
+before it suggests 2A, as that row carries the points of Pathogenic.
 Every other filter still holds, the gene panel and the genotypes included. Every preset, and the page as it
 opens, turns it on. An SV kept this way reads *Kept although common* on its card beside the region, and *Kept:
 known CNV* in the table; the CSV has the regions as *Known CNV regions* and *yes* under *Kept as known CNV*.

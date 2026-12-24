@@ -2847,6 +2847,8 @@
          "damages_gene": true,
          "not_counted": null,
          "overlap": {
+          "covers_five_prime_end": false,
+          "ends_inside": 2,
           "exon_count": 5,
           "exons": [
            2
@@ -2854,8 +2856,7 @@
           "gene": "GENEA",
           "mane_select": true,
           "transcript_id": "NM_GENEA",
-          "whole_transcript": false,
-          "within_transcript": true
+          "whole_transcript": false
          },
          "population_af": null,
          "record": {

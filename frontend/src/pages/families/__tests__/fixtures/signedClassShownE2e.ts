@@ -1157,13 +1157,23 @@ const SIGNED_SNAPSHOT = {
       evidence_snapshot: {
         evidence: {
           end: 12000,
-          pli: null,
           chrom: "1",
           start: 7000,
           source: "needlr",
           sv_len: -5000,
           sv_type: "DEL",
           gene_count: 1,
+          gene_count_tier: "3A",
+          dosage: {
+            change: "loss",
+            regions: null,
+            genes: [],
+            genes_not_read: 1,
+            constrained_genes: [],
+            benign: null,
+            knowledgebase: null,
+            dosage_releases: []
+          },
           inheritance: null,
           parents: [],
           gene_symbols: [
@@ -2318,13 +2328,23 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       evidence_snapshot: {
         evidence: {
           end: 12000,
-          pli: null,
           chrom: "1",
           start: 7000,
           source: "needlr",
           sv_len: -5000,
           sv_type: "DEL",
           gene_count: 1,
+          gene_count_tier: "3A",
+          dosage: {
+            change: "loss",
+            regions: null,
+            genes: [],
+            genes_not_read: 1,
+            constrained_genes: [],
+            benign: null,
+            knowledgebase: null,
+            dosage_releases: []
+          },
           inheritance: null,
           parents: [],
           gene_symbols: [

@@ -84,6 +84,9 @@ class _Result:
     def scalar(self):
         return self._rows[0][0] if self._rows else None
 
+    def first(self):
+        return self._rows[0] if self._rows else None
+
     def mappings(self):
         return self
 

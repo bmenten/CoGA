@@ -160,7 +160,8 @@ export interface ApiStructuralEvidence {
   end?: number | null;
   gene_symbols?: string[] | null;
   gene_count?: number | null;
-  pli?: number | null;
+  gene_count_tier?: string | null;
+  dosage?: Schema.CnvDosageOut | null;
   inheritance?: string | null;
   parents?: Schema.SvParentOut[] | null;
   [field: string]: unknown;

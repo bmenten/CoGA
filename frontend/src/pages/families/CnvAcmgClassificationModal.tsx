@@ -22,6 +22,7 @@ import ClassifiedForFields from './ClassifiedForFields';
 import CnvPointsInput from './CnvPointsInput';
 import CnvScaleBar from './CnvScaleBar';
 import CnvSuggestionList from './CnvSuggestionList';
+import { cnvDosageNotes } from './cnvDosageNotes';
 import { PmidsInput } from './CriterionSources';
 import EarlierClassifications from './EarlierClassifications';
 import { ACMG_CLASSIFICATION_TAG_KEYS, normalizeReviewClassification } from './smallVariantTags';
@@ -45,7 +46,7 @@ type CnvAcmgClassificationModalProps = {
 // What the suggestions read from the SV row the dialog was opened on.
 const suggestionInput = (variant: StructuralVariant): CnvVariantInput => ({
   type: variant.type,
-  genePli: variant.gene_pli ?? variant.annotation_extra?.pli ?? null,
+  dosage: variant.cnv_dosage,
   inheritance: variant.annotation_extra?.inheritance ?? null,
   geneCount: variant.gene_count,
   genes: variant.gene_location?.genes ?? [],
@@ -124,13 +125,15 @@ export default function CnvAcmgClassificationModal({
     return Array.from(grouped.entries());
   }, [kind]);
 
-  // What to keep in mind per section: how section 3 counts genes for this SV, what the parents show
+  // What to keep in mind per section: what ClinGen's dosage curation holds without a row of section 2
+  // and what of it could not be read, how section 3 counts genes for this SV, what the parents show
   // beside the inheritance of section 5, which ticks nothing, and the rules several rows of a
   // section keep together.
   const sectionHints = useMemo(() => {
     const criteria = cnvCriterionMap(kind);
     const parentsText = svParentsText(svWithParents(variant));
     const hints: Record<string, string[]> = {
+      '2': cnvDosageNotes(variant.cnv_dosage, kind),
       '3': [cnvGeneCountHint(variant.type)],
       ...(parentsText ? { '5': [parentsText] } : {}),
     };

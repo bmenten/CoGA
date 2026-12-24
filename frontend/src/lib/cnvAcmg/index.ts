@@ -25,14 +25,23 @@ export {
   type CnvVariantInput,
   type CnvGeneCountMode,
 } from './evaluate';
+export {
+  cnvBenignFact,
+  cnvGeneFact,
+  cnvGenesWithoutRow,
+  cnvRegionEstablished,
+  cnvRegionFact,
+  suggestDosage,
+} from './dosage';
 
+/** What a saved CNV classification holds of a criterion, of which the dialog reads the evaluator's
+ * own decision; whether CoGA suggested it is read afresh. */
 interface SavedCnvCriterion {
   code: string;
   points: number;
   accepted: boolean;
   evidence?: string | null;
   pmids: string[];
-  auto_suggested?: boolean;
 }
 
 /**
@@ -46,11 +55,11 @@ export const cnvSuggestionOpensTicked = ({ points, asks }: CnvSuggestion): boole
 
 /**
  * Build the modal's working selection list for every criterion of the given kind.
- * Saved selections take precedence over fresh auto-suggestions; criteria with
- * neither are present but unaccepted at their default points. A suggestion is marked and has its
- * note, ticked or not (`cnvSuggestionOpensTicked`). The suggestions are those for this kind
- * (`evaluateCnv(input, kind)`): another kind's would bring its section-3 tier, its 2H and their
- * notes.
+ * What the evaluator decided is the saved classification's — its points, its tick and its note; what
+ * CoGA suggests is read afresh, as the evidence the save freezes is. Criteria with neither are
+ * present but unaccepted at their default points. A suggestion is marked and has its note, ticked or
+ * not (`cnvSuggestionOpensTicked`). The suggestions are those for this kind
+ * (`evaluateCnv(input, kind)`): another kind's would bring its sections 2 and 3 and their notes.
  */
 export const buildInitialCnvSelections = (
   kind: CnvKind,
@@ -61,17 +70,20 @@ export const buildInitialCnvSelections = (
   const savedMap = new Map((saved ?? []).map((s) => [s.code, s]));
   return cnvCriteriaForKind(kind).map((def) => {
     const savedSelection = savedMap.get(def.code);
+    const suggestion = suggestionMap.get(def.code);
     if (savedSelection) {
       return {
         code: def.code,
         points: savedSelection.points,
         accepted: savedSelection.accepted,
-        evidence: savedSelection.evidence ?? undefined,
+        evidence: savedSelection.evidence ?? suggestion?.evidence,
         pmids: savedSelection.pmids,
-        autoSuggested: savedSelection.auto_suggested ?? false,
+        // Marked by what CoGA suggests now, never by what it suggested when the classification was
+        // saved: a saved classification is re-saved with the evidence of today, and the signed
+        // record names from this mark what CoGA suggested and the evaluator did not apply.
+        autoSuggested: suggestion !== undefined,
       };
     }
-    const suggestion = suggestionMap.get(def.code);
     if (suggestion) {
       return {
         code: def.code,

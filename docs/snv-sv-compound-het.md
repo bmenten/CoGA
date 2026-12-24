@@ -35,7 +35,8 @@ on the transcript of `sv_gene_location`, a copy lost or added is `sv_copy_change
 families are those of `sv_cohort_recurrence`, a known syndrome is `sv_known_cnv_regions`, and the classes come
 from this family's reviews and those of `earlier_sv_classifications`. The callers that see a CNV by depth alone
 are `segment_calls.SEGMENT_CALLERS`. A gain leaves a working copy unless it starts and ends inside the
-transcript (`SvGeneOverlapBase.within_transcript`), in its first or last exon too.
+transcript (`SvGeneOverlapBase.within_transcript`), in its first or last exon too; the SV ranking reads a
+gain by the same rule.
 
 One SV can stand in several rows: a caller that wrote each sibling's file apart gives one row per file.
 Such rows are one SV when the SV page would read one as the relative's own call of the other

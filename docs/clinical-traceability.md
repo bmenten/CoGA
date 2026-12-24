@@ -125,10 +125,11 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
 (`services/structural_variant_evidence.py`) is taken on every save of a CNV scoring and holds:
 
 - what the CNV classifier reads: the SV's type, the genes its caller names, how many
-  protein-coding genes it hits an exon of (`gene_count`), the pLI and its inheritance, read from the
-  parents' calls (`services/structural_variant_inheritance.py`), so the snapshot is read with the
-  SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
-  analyst scores those criteria by hand;
+  protein-coding genes it hits an exon of (`gene_count`) and the row of section 3 that number is
+  (`gene_count_tier`), what ClinGen's dosage curation says of its own loss or gain (`dosage`, below) and
+  its inheritance, read from the parents' calls (`services/structural_variant_inheritance.py`), so the
+  snapshot is read with the SV's calls and the family's pedigree. The classifier reads no population
+  CNVs (DGV, gnomAD-SV); the analyst scores those criteria by hand;
 - what each parent shows of the SV (`parents`), for the callers that call each sample apart
   (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre, a manual file): the parent's sample and role;
   their own call of the same SV by that caller, with its ID and place and how much it overlaps;
@@ -142,13 +143,21 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
   (`by_modality.sv`, else `pipeline`), the reference assembly and the gene loci. They are recorded,
   not compared.
 
-The drift key is `evidence_hash`, SHA-256 over the evidence. Genotype calls are not held. A
-save, with a scoring or without, for an SV not in the family's data gets 404; a scoring saved for a
+`dosage` (`services/cnv_dosage.py`, the object the SV page serves as `cnv_dosage`) holds the regions of
+the clinical CNV knowledgebase the SV overlaps, each with ClinGen's score and the share covered, the
+genes ClinGen scores 3 with the part of each the SV takes, the constrained genes 2H reads, the regions of
+score 40 that hold the SV whole with why no benign row is suggested, and how many genes were not read. The
+knowledgebase and each release of ClinGen's dosage file stand beside them. It is null for an SV that
+changes no copy.
+
+The drift key is `evidence_hash`, SHA-256 over the evidence without the numbers and releases that can
+move without moving a suggestion (`structural_variant_evidence._compared`; "Evidence drift", below).
+Genotype calls are not held. A save, with a scoring or without, for an SV not in the family's data gets 404; a scoring saved for a
 family without an assembly (no SV storage to read) is stored without a snapshot.
 
 **One SV, several callers.** Several callers can call one event under one SV id (an uploaded SV's
 id names no caller, and a NeedlR SV's has the same form); they share its review. Each caller's call
-is its own row on the SV page, with its own genes, pLI and inheritance. So the snapshot is taken
+is its own row on the SV page, with its own genes and inheritance. So the snapshot is taken
 from the row of the caller the scoring was made on, which the save names in `source` (the
 classification dialog sends the row's caller):
 
@@ -156,7 +165,7 @@ classification dialog sends the row's caller):
   be told, so it gets 422 rather than a snapshot of another caller's row;
 - a save naming a caller that does not call the SV gets 404.
 
-The snapshot names its caller (`evidence.source`) and holds that caller's genes, pLI, inheritance
+The snapshot names its caller (`evidence.source`) and holds that caller's genes, inheritance
 and what the parents show; the drift check compares it with that caller's row.
 
 ### Clinical audit trail
@@ -592,19 +601,24 @@ variant's current annotation, read as a classification saved now would freeze it
   consequence only. The check reads the missense Z of all the family's missense variants in one
   query.
 
-**SVs and CNVs** are under `structural`. Each CNV scoring's snapshot is compared, whole and by its
-hash, with the SV as the SV page reads it now, in the row of the caller the snapshot names
+**SVs and CNVs** are under `structural`. The compared facts of each CNV scoring's snapshot are held, by
+their hash, against the SV as the SV page reads it now, in the row of the caller the snapshot names
 (`evidence.source`); another caller's call of the SV is other evidence, not a change to this one.
 
-- `drifted` names what moved in `changed` (`gene_symbols`, `gene_count`, `pli`, `inheritance`,
+- `drifted` names what moved in `changed` (`gene_symbols`, `copy_change`, `dosage_regions`,
+  `dosage_genes`, `constrained_genes`, `benign_regions`, `gene_count_tier`, `inheritance`,
   `parents`, `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence
   from → to. A parent's calls or depth that a later import adds, moves or removes are a change
   under `parents`.
-- `gene_count` is how many protein-coding genes the SV hits an exon of, by the assembly's
-  transcripts (`exon_hit_gene_count`), which is what the gene count (section 3) of the
-  classification was suggested from; `gene_symbols` are the genes the caller's
-  annotation names, which are not counted. A gene reference that places the SV over other
-  transcripts moves the number. It is null (*not known*) where the genes could not be read.
+- `gene_count_tier` is the row of section 3 of the number of protein-coding genes the SV hits an exon
+  of, by the assembly's transcripts (`exon_hit_gene_count`); null (*not known*) where the genes could
+  not be read. A gene reference that moves the number within its row is no drift. `gene_symbols` are
+  the genes the caller's annotation names, which are not counted.
+- `dosage_regions` compares each region by its name, ClinGen's score, whether its records disagree and
+  whether it counts as covered whole; `dosage_genes` each gene by its score and the part of it the SV
+  takes; `constrained_genes` their names; `benign_regions` the regions, whether an end lies in a gene and
+  why the benign row is withheld (`cnv_dosage.compared_dosage`). Coordinates, shares, exons, pLI values and
+  releases are frozen and not compared: a new release that says the same is no drift.
 - `variant_missing`: that caller's call is no longer in the data, even while another caller still
   calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
   longer present*).
@@ -933,8 +947,8 @@ them (`review_tag=report`), one entry per callset or caller that calls it.
   annotation names (`annotated_genes`), where it lies against the assembly's transcripts and the
   genes it overlaps on them in the order its card ranked them (`gene_location`: its `location`
   and its `genes`, `sv_gene_ranking`, the first one or two heading the card; null on an assembly
-  without transcripts), each with the transcript it was read on and the exons or the intron it overlaps
-  there, cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
+  without transcripts), each with the transcript it was read on, the exons or the intron it overlaps
+  there and how many of its ends lie inside it (`ends_inside`), cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
   and filter. What its card showed beside: its ISCN code (`iscn`, null for an SV that changes no
   copy or whose bands are not known), the known CNV regions its loss or gain matches
   (`known_cnv_regions`, the most covered first, each with its ClinGen scores and the share the SV
@@ -1672,10 +1686,10 @@ report*, *The NIPT report*, below).
   with the snapshot a sign-out of it would freeze now. It reads the one snapshot format CoGA writes:
   every record holds every section and field (a section of one application, that application's
   families' records only). Each section is compared whole, but for when a change of a package folder
-  was found, the release of ClinGen's dosage file, whether the family changed since a search was
-  marked and what ClinVar and the gene reference say of a variant `known_pathogenic` names
-  (`_NOT_COMPARED`), so a section that differs, or that only one of the record and the family's
-  current data holds, is changed. A section that
+  was found, the releases of ClinGen's dosage file and, for a drifted CNV classification, of the CNV
+  knowledgebase, whether the family changed since a search was marked and what ClinVar and the gene
+  reference say of a variant `known_pathogenic` names (`_NOT_COMPARED`), so a section that differs, or
+  that only one of the record and the family's current data holds, is changed. A section that
   neither holds (the NIPT results of a family that is not a NIPT family) is not compared. An
   analysis signed out whole, as the family's only one, and checked once the family holds another
   compares the same sections: its own manifest, and repeat and Paraphase sections without the other
@@ -2473,7 +2487,10 @@ per ALT with its release, and the consequence, frequencies and in-silico scores 
 from the primary transcript, and in a sentence of its own a missense variant's gene missense Z with
 where PP2 read it (*From its gene's profile: gnomAD missense Z 3.52.*, *From the VCF's MISSENSE_Z,
 as its gene's profile held none: …*, or *Neither its gene's profile nor the VCF held a gnomAD
-missense Z.*). A group the snapshot did not freeze is left out.
+missense Z.*). A group the snapshot did not freeze is left out. A reported SV or CNV shows there what
+ClinGen's dosage curation said of it, in the words of the dialog, with what marked no row or could not be
+read and the releases (`cnvDosageNotes.ts`). Under the criteria its class rests on stand those CoGA
+suggested and the analyst did not apply (*Suggested by CoGA, not applied*).
 
 **What it amends.** A version that amends an earlier one says so under its report code, with that
 version, its report code, the category and the reason (*Amends signed version 1 (report code …) —
