@@ -114,8 +114,9 @@ async def _rewrite_with_sample_calls(
 ) -> None:
     """Write ``source``'s staged rows back with the ``replaced`` samples' calls swapped for the
     uploaded ones (``small_variant_entry_rewrite``): each stored row keeps its project, its own
-    fields and the other samples' calls as stored, and takes the uploaded calls of its variant;
-    so each variant stays one row per project holding every sample's call.
+    fields and the other samples' calls (one without a FILTER of its own takes the row's, and
+    its QUAL, when uploaded calls join it), and takes the uploaded calls of its variant; so each
+    variant stays one row per project holding every sample's call.
 
     ClickHouse writes are not transactional, so when the rewrite fails after its delete the
     staged rows are written back, and the original error is raised. When they cannot be

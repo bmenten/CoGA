@@ -59,7 +59,7 @@ The page `FamilySmallVariantsPage.tsx` loads the family and the gene panels; the
 ***Pass variants only*** (under *Filter value*, parameter `pass_only`) keeps a variant if every call with the ALT allele passed its caller's FILTER (PASS, `.` or no filter), independently of *Affected only* (the owner's decision of 2026-11-03). Only the calls of the shown members count: a sample that left the family or is not in it yet holds nothing back and does not decide which FILTER counts. The same goes for the *phase set* (`ps`): only that of a shown member counts (the owner's decision of 2026-11-06). Which FILTER counts depends on the callset:
 
 - **One file per sample:** every call has its own FILTER (`calls.filters`, with `.` where the file gives none), and only that of the calls with the ALT allele counts. A parent's RefCall or NoCall record, which the import stores as their 0/0 or ./. call, therefore does not hold back a de novo variant.
-- **Multi-sample VCF:** it stores no FILTER per call; there the site's FILTER (`filters`) applies.
+- **Multi-sample VCF:** it stores no FILTER per call; there the site's FILTER (`filters`) applies. When a later file of one sample replaces that sample's calls in such a callset (chrM), CoGA keeps that FILTER with the calls of the others.
 
 Each call is read by its own FILTER, and only a call without one by the site's. The condition is `_small_pass_only_condition` in `small_variant_locus_filters.py`. The quick choices *High quality* and *Passing* turn the filter on, as in seqr; *All variants* turns it off; the built-in presets do not set it. The NIPT list and the Variant Explorer do not apply it.
 

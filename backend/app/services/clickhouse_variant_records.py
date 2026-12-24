@@ -104,7 +104,8 @@ class SmallVariantCall:
     # VCF holds this one sample: its record's FILTER and INFO then describe this call alone
     # (a per-sample callset, such as the cfDNA and paternal files of a monogenic NIPT).
     # Empty for a call of a multi-sample VCF, whose FILTER and INFO describe the site, unless
-    # the file is read for this sample alone: its record's FILTER and QUAL are then kept.
+    # the file is read for this sample alone, or another file's calls joined its row
+    # (``small_variant_entry_rewrite``): its record's FILTER and QUAL are then kept.
     filters: list[str] = field(default_factory=list)
     metrics: dict[str, float] = field(default_factory=dict)
 

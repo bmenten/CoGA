@@ -8,7 +8,8 @@ monogenic NIPT) can apply the caller's own quality measures. A multi-sample VCF'
 FILTER and INFO describe the site, not one call, and are not copied to its calls: a call that
 keeps no FILTER value is read by its site's. A multi-sample VCF read for one of its samples (a
 member's column of a family's chrM VCF) keeps the record's FILTER and QUAL with that sample's
-call: its site then joins the FILTER values of several files, which are no one call's.
+call: its site then joins the FILTER values of several files, which are no one call's. So does a
+call of one read whole, once another file's calls join its row (``small_variant_entry_rewrite``).
 
 Mutect2 tumour-only calls have no QUAL: their quality is TLOD. VarDict calls have a QUAL
 and their own strand-bias and repeat metrics. The names are the callers' own INFO keys.

@@ -59,7 +59,7 @@ De pagina `FamilySmallVariantsPage.tsx` laadt de familie en de genpanels; de zoe
 ***Pass variants only*** (onder *Filter value*, parameter `pass_only`) houdt een variant over als elke call met het ALT-allel de FILTER van zijn caller doorstond (PASS, `.` of geen filter), los van *Affected only* (beslissing van de eigenaar van 2026-11-03). Alleen de calls van de getoonde leden tellen: een sample dat uit de familie ging of er nog niet in zit, houdt niets tegen en bepaalt niet welke FILTER telt. Zo ook voor de *phase set* (`ps`): alleen die van een getoond lid telt (beslissing van de eigenaar van 2026-11-06). Welke FILTER telt, hangt af van de callset:
 
 - **Eén bestand per sample:** elke call heeft zijn eigen FILTER (`calls.filters`, met `.` waar het bestand er geen geeft), en alleen die van de calls met het ALT-allel telt. De RefCall- of NoCall-record van een ouder, die de import als zijn 0/0- of ./.-call bewaart, houdt een de-novovariant dus niet tegen.
-- **Multi-sample-VCF:** die bewaart geen FILTER per call; daar geldt de FILTER van de site (`filters`).
+- **Multi-sample-VCF:** die bewaart geen FILTER per call; daar geldt de FILTER van de site (`filters`). Vervangt een later bestand van één sample diens calls in zo'n callset (chrM), dan bewaart CoGA die FILTER bij de calls van de anderen.
 
 Elke call wordt op zijn eigen FILTER beoordeeld, en alleen een call zonder eigen FILTER op die van de site. De voorwaarde is `_small_pass_only_condition` in `small_variant_locus_filters.py`. De snelkeuzes *High quality* en *Passing* zetten het filter aan, zoals in seqr; *All variants* zet het uit; de ingebouwde presets zetten het niet. De NIPT-lijst en de Variant Explorer passen het niet toe.
 

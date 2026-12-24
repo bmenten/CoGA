@@ -9,7 +9,8 @@ These tests check, on synthetic families:
   the sample's calls taken out, the uploaded rows merged in), column for column; the family
   also holds a variant stored twice, the other callset, a second project, calls with caller
   metrics, per-call filters and phase sets, and an upload naming one variant twice, across two
-  batches;
+  batches; a call that keeps no FILTER of its own takes its record's, and its QUAL, when another
+  file's calls join its row;
 * that a rewrite whose ``INSERT … SELECT`` fails puts the stored rows back exactly as they were
   stored (the variant stored twice as two rows), ends the write and drops its staging
   partition, and that one whose rows cannot be put back raises ``SmallVariantsNotRestored`` and
@@ -70,7 +71,10 @@ def _call(sample: str, gt: str, *, af: float = 0.5, ps: int | None = None, filte
     )
 
 
-def _record(variant_id: str, calls: list[Any], *, source: str = "clair3", filters=("PASS",), genes=("GENE1",)) -> Any:
+def _record(
+    variant_id: str, calls: list[Any], *, source: str = "clair3", filters=("PASS",), genes=("GENE1",),
+    qual: float | None = 50.0,
+) -> Any:
     from backend.app.services.clickhouse_variant_records import SmallVariantRecord
 
     chrom, pos, ref, alt = variant_id.split("-")
@@ -78,7 +82,7 @@ def _record(variant_id: str, calls: list[Any], *, source: str = "clair3", filter
         variant_key=None, variant_id=variant_id, chr=chrom, start=int(pos), end=int(pos), ref=ref, alt=alt,
         source=source, rsid=None, filters=list(filters), gene_symbols=list(genes),
         annotations=[{"gene": genes[0] if genes else "", "consequence": "missense_variant", "impact": "MODERATE"}],
-        calls=calls, qual=50.0,
+        calls=calls, qual=qual,
     )
 
 
@@ -91,6 +95,8 @@ def _stored_writes() -> list[tuple[list[str], list[Any]]]:
         _record("1-2000-C-T", [_call(_SIB, "0/1", filters=["LowQual"], metrics={"TLOD": 12.5})]),
         _record("1-3000-G-A", [_call("FATHER1", "1/1"), _call("PROBAND", "0/1")], filters=("PASS", "LowGQ")),
         _record("2-4000-T-C", [_call(_SIB, "0/1"), _call("MOTHER", "0/0")], genes=()),
+        _record("2-5000-A-G", [_call("MOTHER", "0/1"), _call("PROBAND", "0/1", filters=["PASS"])], filters=("QD2;FS60",)),
+        _record("2-6000-A-G", [_call("MOTHER", "0/1")], filters=(), qual=None),
     ]
     glimpse2 = [
         _record("1-1000-A-G", [_call("PROBAND", "0|1"), _call(_SIB, "1|0")], source="glimpse2"),
@@ -102,14 +108,17 @@ def _stored_writes() -> list[tuple[list[str], list[Any]]]:
 
 def _uploaded() -> list[Any]:
     """The sibling's per-sample clair3 file: a variant the family has, one stored with the
-    sibling's call alone, one only it has (named twice: the second is the one kept), and one
-    with FILTER values and genes of its own."""
+    sibling's call alone, one only it has (named twice: the second is the one kept), one with
+    FILTER values and genes of its own, one the family's file failed on two filters, and one
+    it gave neither a FILTER nor a QUAL."""
     return [
         _record("1-1000-A-G", [_call(_SIB, "0/1", af=0.4)], filters=("PASS", "Upload")),
         _record("1-2000-C-T", [_call(_SIB, "1/1")]),
         _record("1-6000-G-T", [_call(_SIB, "0/1", af=0.1)]),
         _record("1-6000-G-T", [_call(_SIB, "1/1", af=0.9)]),
         _record("1-3000-G-A", [_call(_SIB, "0/1")], filters=("Upload", "PASS"), genes=("GENE2", "GENE1")),
+        _record("2-5000-A-G", [_call(_SIB, "0/1", filters=["PASS"], metrics={"QUAL": 30.0})], qual=30.0),
+        _record("2-6000-A-G", [_call(_SIB, "0/1", filters=["LowQual"])], filters=("LowQual",)),
     ]
 
 
@@ -155,7 +164,21 @@ def _without(entry: dict[str, Any], samples: Collection[str]) -> dict[str, Any] 
     return {**entry, **{column: [_call_value(entry, column, index) for index in keep] for column in _CALL_DEFAULTS}}
 
 
+def _with_own_record(entry: dict[str, Any]) -> dict[str, Any]:
+    """``entry`` with its FILTER and QUAL kept with each call that has no FILTER of its own."""
+    own = [value for joined in entry["filters"] for value in joined.split(";")] or ["."]
+    qual = {} if entry["qual"] is None else {"QUAL": entry["qual"]}
+    calls = [(_call_value(entry, "calls.filters", index), _call_value(entry, "calls.metrics", index))
+             for index in range(len(entry["calls.sampleId"]))]
+    return {
+        **entry,
+        "calls.filters": [filters or own for filters, _ in calls],
+        "calls.metrics": [metrics if filters else {**metrics, **qual} for filters, metrics in calls],
+    }
+
+
 def _with_calls(entry: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
+    entry = _with_own_record(entry)
     calls = [(entry, index) for index in range(len(entry["calls.sampleId"]))]
     calls += [(other, index) for index in range(len(other["calls.sampleId"]))]
     calls.sort(key=lambda call: str(_call_value(call[0], "calls.sampleId", call[1])))
