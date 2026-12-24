@@ -404,12 +404,12 @@ async def upload_structural_variant_file(
     )
     # One write of the family's SVs at a time, from the read below until the commit at the
     # end: no other write's read, delete or insert falls in between. The sample must still
-    # be stored once it is this upload's turn.
+    # be stored, under the ID its calls are stored under, once it is this upload's turn.
     await lock_family_variant_writes(
         session,
         family_context.family_uuid,
         [STRUCTURAL_VARIANTS],
-        samples=[sample_context.sample_uuid],
+        samples={sample_context.sample_uuid: sample_context.sample_id},
     )
     sample_ids = {sample_context.sample_id}
     # This source's rows as stored, in every project and with every call: the conflict

@@ -2159,6 +2159,7 @@ process. Readers take no lock. A write that needs both locks takes the small-var
 | per-sample repeat-expansion and interval-track uploads (`POST /repeat-expansions/upload/{sample_id}`, `POST /bed/upload/{sample_id}/{bed_type}`): the import's restore rewrites those rows too | both |
 | admin delete of a sample's interval track, every caller's or (`?source=…`) one caller's, or its repeat calls (`DELETE /admin/data/samples/{sample_id}/{track type}`, `…/repeat_expansions`): the import's restore rewrites those rows too, and would undo the delete | both |
 | the genome-overview lineage precompute (`bed_service.precompute_family_haplotype_lineage`, run after a pedigree, member or region-of-interest edit, an upload of phased genotypes or a PGT sign-out refused for want of it, and at the end of a package import), which rewrites the family's `haplotype_lineage` track: it tries for the locks (`try_lock_family_variant_writes`) instead of waiting, and while a writer or a sign-out holds one it writes nothing, since the next edit, the import itself at its end, or a PGT sign-out refused for want of it, runs it again | both |
+| the rename of a family member (`PUT /families/{family_id}/members/{sample_id}`, `PUT /families/{family_id}/structure`), from before it counts the member's data until it commits: it writes no variant, but ClickHouse names a call's sample by its ID (`calls.sampleId`), so an upload that had read the old ID would store its calls under one no member has. It does not wait: while a writer or a sign-out holds one of the locks it is refused (409, `nowait`), except in a structure change that also clears the family's data, which waits as every clear does | both |
 | the demo loader (`scripts/load_demo_quartet.py`), for each upload it makes | as the upload's route |
 
 A package import holds one more lock, its family's import lock
@@ -2178,8 +2179,10 @@ stays idle in its transaction for the whole import, so the server must not end i
 transactions (`idle_in_transaction_session_timeout`, off by default): ending it would release
 the locks while the import runs.
 
-An upload or a package import checks, once it holds the lock, that its family and samples are
-still stored: when the write before it deleted them, it writes nothing and answers 404.
+An upload, a package import or an admin's delete checks, once it holds the lock, that its family
+and samples are still stored, each sample under the ID it read before (`samples`, the sample IDs by
+sample uuid): when the write before it deleted them, or renamed a sample, it writes nothing and
+answers 404.
 
 A single-file upload writes its mark in `families.metadata.import_unfinished` before its first
 write to ClickHouse. It writes the mark on a connection of its own, committed while the upload's

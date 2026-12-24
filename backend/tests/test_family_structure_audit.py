@@ -740,13 +740,9 @@ async def test_a_structure_edit_holds_the_pedigree_lock_before_it_reads_the_pedi
     }.items():
         monkeypatch.setattr(structure, name, fake)
 
-    class _Scalars:
-        def all(self) -> list[str]:
-            return ["fam-uuid"]
-
     class _Result:
-        def scalars(self) -> _Scalars:
-            return _Scalars()
+        def all(self) -> list[tuple[None, None]]:
+            return [(None, None)]  # the family is stored; no sample was named
 
     class _Session:
         async def execute(self, statement: Any, params: Any = None) -> _Result:
@@ -843,10 +839,18 @@ async def test_a_member_edit_that_renames_tells_the_structure_edit_the_old_id(mo
     monkeypatch.setattr(members_service, "get_family_member_impact_for_user", impact)
     monkeypatch.setattr(members_service, "update_family_structure_for_admin", structure_update)
 
+    class _Result:
+        def scalar_one(self) -> bool:
+            return True
+
+        def all(self) -> list[tuple[None, None]]:
+            return [(None, None)]  # the family is stored; no sample was named
+
     class _Session:
-        async def execute(self, statement: Any, params: Any = None) -> None:
-            if "pg_advisory_xact_lock" in str(statement):
+        async def execute(self, statement: Any, params: Any = None) -> _Result:
+            if "advisory_xact_lock" in str(statement):
                 passed.setdefault("locks", []).append((params["k"], passed.get("renamed", False)))
+            return _Result()
 
     await members_service.update_family_member_for_admin(
         _Session(),  # type: ignore[arg-type]
@@ -858,8 +862,12 @@ async def test_a_member_edit_that_renames_tells_the_structure_edit_the_old_id(mo
 
     assert passed["renamed"] is True
     assert passed["renamed_members"] == {"P2": "P1"}
-    # The family's pedigree lock, taken before the rename.
-    assert passed["locks"] == [(f"fsv:{FAMILY}", False)]
+    # The family's variant-write locks and its pedigree lock, in that order, before the rename.
+    assert passed["locks"] == [
+        ("family-variant-writes:small_variants:fam-uuid", False),
+        ("family-variant-writes:structural_variants:fam-uuid", False),
+        (f"fsv:{FAMILY}", False),
+    ]
 
 
 @pytest.mark.asyncio

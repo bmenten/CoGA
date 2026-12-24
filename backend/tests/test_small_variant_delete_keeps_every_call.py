@@ -159,12 +159,8 @@ class _Result:
     def fetchall(self) -> list[Any]:
         return []
 
-    def scalars(self) -> Any:
-        class _S:
-            def all(self) -> list[str]:
-                return ["uuid-sib"]
-
-        return _S()
+    def all(self) -> list[tuple[str, str]]:
+        return [("uuid-sib", "SIB")]  # the sample as the lock's check finds it stored
 
 
 class _Session:

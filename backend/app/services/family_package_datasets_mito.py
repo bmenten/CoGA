@@ -506,7 +506,7 @@ async def _import_mito_structural_variants(
         session,
         family_context.family_uuid,
         [STRUCTURAL_VARIANTS],
-        samples=[sample.sample_uuid for sample in sample_contexts.values()],
+        samples={sample.sample_uuid: sample.sample_id for sample in sample_contexts.values()},
     )
     stored_rows = await fetch_family_structural_variant_rows(
         family_context.assembly_name,

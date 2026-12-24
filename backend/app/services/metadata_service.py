@@ -664,7 +664,7 @@ async def update_family_project_assignments(
     validated_project_ids = await _validate_project_ids(session, project_ids)
     # Before the family's projects are read, so no import or other change of them falls in
     # between; a family deleted while this waited answers 404.
-    await lock_family_variant_writes(session, family_row["id"], VARIANT_TYPES, samples=())
+    await lock_family_variant_writes(session, family_row["id"], VARIANT_TYPES, samples={})
     linked = await linked_project_ids(session, family_row["id"]) or []
     assemblies = await family_variant_assemblies(
         session,

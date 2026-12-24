@@ -660,7 +660,7 @@ async def upload_family_small_variant_file(
             session,
             context.family_uuid,
             [SMALL_VARIANTS],
-            samples=[sample.sample_uuid for sample in sample_contexts.values()],
+            samples={sample.sample_uuid: sample.sample_id for sample in sample_contexts.values()},
         )
         replaces_stored, stored_samples = await strategy.prepare_target(session, context, upload_write)
         await observer.prepare(session, context)

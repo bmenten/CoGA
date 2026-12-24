@@ -21,7 +21,9 @@ upload has struck off a whole-family entry (``family_package_marks.record_family
 genome-overview lineage precompute rewrites the family's lineage track and tries for both
 (:func:`try_lock_family_variant_writes`): while a writer holds them it writes nothing, since the
 next edit, the import itself at its end, or a PGT sign-out refused for want of it
-(``signout_indications.RelativesUnread``) runs it again. The locks are transaction-scoped
+(``signout_indications.RelativesUnread``) runs it again. The rename of a member holds both as well,
+since ClickHouse names a call's sample by its ID: a writer that had read the old one would store
+calls no member has (``family_member_management_service``). The locks are transaction-scoped
 (``pg_advisory_xact_lock``), as the other locks of this code base are: a commit, a rollback
 or a lost connection releases them. A writer takes them before every other lock of the family's
 but the import lock (``family_lock_order``). Readers take no lock, except the one reader whose reads
@@ -29,8 +31,9 @@ must all see one state of the family's variants: the report sign-out, which free
 into a signed record. It shares the locks (:func:`try_share_family_variant_writes`), so no
 writer starts while it reads, and it refuses rather than waits when a writer holds them.
 
-A writer that waited may find its family or sample deleted by the writer before it. It then
-writes nothing and answers 404, as it would have had it started after the delete.
+A writer that waited may find its family or sample deleted, or its sample renamed, by the
+writer before it. It then writes nothing and answers 404, as it would have had it started after
+the delete or the rename.
 
 A package import holds one more lock, its family's import lock (:func:`hold_family_import`), from
 before its registration to its end: one import of a family at a time. It registers the family (its
@@ -52,12 +55,12 @@ meanwhile: a lost connection fails that statement itself.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 import logging
-from typing import AsyncIterator, Collection, Iterable
+from typing import AsyncIterator
 
 from fastapi import HTTPException
 from sqlalchemy import String, bindparam, text
@@ -79,11 +82,12 @@ _TRY_LOCK = text("SELECT pg_try_advisory_xact_lock(hashtext(:k))")
 # Shared and without waiting: granted unless a writer (an exclusive holder) holds the key,
 # beside any number of other shared holders.
 _TRY_SHARE = text("SELECT pg_try_advisory_xact_lock_shared(hashtext(:k))")
-# The named samples the family still has: no row when the family is gone, one NULL row when
-# it has none of them. Typed, so that an empty list renders as an empty set of text.
+# The named samples the family still has, each with its sample ID: no row when the family is
+# gone, one NULL row when it has none of them. Typed, so that an empty list renders as an empty
+# set of text.
 _STORED_SAMPLES = text(
     """
-    SELECT s.id::text
+    SELECT s.id::text, s.sample_id
     FROM families f
     LEFT JOIN samples s
       ON s.family_id = f.id AND s.id::text IN :sample_uuids
@@ -132,15 +136,14 @@ def _held_keys() -> frozenset[str]:
     return frozenset(key for hold in _holds.get() if hold.active for key in hold.keys)
 
 
-async def _require_stored(session: AsyncSession, family_uuid: str, samples: Collection[str]) -> None:
-    named = sorted({str(sample) for sample in samples})
+async def _require_stored(session: AsyncSession, family_uuid: str, samples: Mapping[str, str]) -> None:
     result = await session.execute(
-        _STORED_SAMPLES, {"family_uuid": family_uuid, "sample_uuids": named}
+        _STORED_SAMPLES, {"family_uuid": family_uuid, "sample_uuids": sorted(samples)}
     )
-    stored: list[str | None] = list(result.scalars().all())
+    stored: dict[str | None, str | None] = {sample_uuid: sample_id for sample_uuid, sample_id in result.all()}
     if not stored:
         raise HTTPException(status_code=404, detail="Family not found")
-    if set(named) - {str(value) for value in stored if value is not None}:
+    if any(stored.get(sample_uuid) != sample_id for sample_uuid, sample_id in samples.items()):
         raise HTTPException(status_code=404, detail="Sample not found")
 
 
@@ -149,7 +152,7 @@ async def lock_family_variant_writes(
     family_uuid: str,
     variant_types: Iterable[str],
     *,
-    samples: Collection[str] | None = None,
+    samples: Mapping[str, str] | None = None,
     nowait: bool = False,
 ) -> None:
     """Hold the family's write lock for each of ``variant_types`` until ``session``'s
@@ -158,9 +161,11 @@ async def lock_family_variant_writes(
     Take it before the first read of the rows the write replaces, and every lock the write
     needs in one call: they are taken in one order. When ``nowait=True``, uses
     ``pg_try_advisory_xact_lock`` and raises 409 immediately if another writer or import holds
-    the lock rather than tying up an interactive request connection. With ``samples`` (sample
-    uuids), the family and those samples must still be stored once the locks are held, or the
-    write is refused (404) before anything is written. Inside a
+    the lock rather than tying up an interactive request connection. With ``samples`` (the
+    sample ID the writer read, by sample uuid), the family and those samples must still be stored
+    once the locks are held, each under that ID, or the write is refused (404) before anything is
+    written: ClickHouse keeps a call under its sample's ID, so one written under the ID a rename
+    replaced would belong to no member. Inside a
     :func:`hold_family_variant_writes` block of the same family the task holds the locks
     already, and nothing is taken.
     """
@@ -314,7 +319,7 @@ async def _held(
 
 @asynccontextmanager
 async def hold_family_variant_writes(
-    family_uuid: str, *, samples: Collection[str] | None = None
+    family_uuid: str, *, samples: Mapping[str, str] | None = None
 ) -> AsyncIterator[None]:
     """Hold both of the family's write locks for the whole block, reusing an outer
     :func:`hold_family_import` session when present so one import holds a single Postgres
