@@ -6,6 +6,7 @@ import type {
   AcmgCriterionCode,
   AcmgFamilyContext,
   AcmgFamilyMemberCall,
+  AcmgGeneContext,
   AcmgParentageCheck,
   AcmgParentLink,
   AcmgPhenotypeContext,
@@ -301,6 +302,32 @@ describe('evaluateAcmg', () => {
     );
     expect(escaping?.disposition).toBe('consider');
     expect(escaping?.evidence).toContain('escape nonsense-mediated decay');
+  });
+
+  it('offers PVS1 for review where LOFTEE calls the variant low confidence, and for a lost start codon', () => {
+    // The owner's choice of 2026-12-24.
+    const pvs1 = (variant: AcmgVariantInput, gene: AcmgGeneContext = HAPLOINSUFFICIENT) =>
+      find(evaluateAcmg(variant, gene), 'PVS1');
+    const low = pvs1({ effect: 'stop_gained', lof: 'LC' });
+    expect([low?.strength, low?.disposition]).toEqual(['strong', 'consider']);
+    expect(low?.evidence).toContain('but LOFTEE calls it low confidence; ClinGen haploinsufficiency:');
+    // Without a LOFTEE call nothing casts doubt on it.
+    expect([pvs1({ effect: 'stop_gained' })?.strength, pvs1({ effect: 'stop_gained' })?.disposition]).toEqual([
+      'strong',
+      'applies',
+    ]);
+    // A lost start codon is offered at Moderate, the most it counts, whatever is known of the gene.
+    for (const gene of [HAPLOINSUFFICIENT, { dosage: null }, { unavailable: true }]) {
+      const start = pvs1({ effect: 'start_lost&splice_region_variant' }, gene);
+      expect([start?.strength, start?.disposition]).toEqual(['moderate', 'consider']);
+      expect(start?.evidence).toContain('a lost start codon counts at most Moderate');
+    }
+    // Every doubt is named, with what ClinGen states of the gene.
+    const dosage = { haploinsufficiency_score: 1, haploinsufficiency: 'Little evidence' };
+    expect(pvs1({ effect: 'stop_gained', lof: 'LC' }, { dosage })?.evidence).toBe(
+      'stop_gained predicted null, but LOF disease mechanism is unconfirmed and LOFTEE calls it low confidence; ' +
+        'ClinGen haploinsufficiency: Little evidence — review before applying.',
+    );
   });
 
   it("reads gnomAD's FAF95 for BA1 / BS1 where it is annotated, and the AF for PM2", () => {

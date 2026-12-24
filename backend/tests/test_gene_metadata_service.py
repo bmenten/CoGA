@@ -414,6 +414,8 @@ def test_the_gene_profile_states_clingens_dosage_score_from_either_source(monkey
     assert dosage([dbnsfp]) == ("dbnsfp", 3, "Sufficient evidence for dosage pathogenicity")
     assert dosage([dbnsfp, clingen]) == ("clingen", 3, "Sufficient Evidence for Haploinsufficiency")
     assert dosage([dbnsfp, changed]) == ("clingen", 1, "Little Evidence for Haploinsufficiency")
+    insufficient = {**clingen, "haploinsufficiency": "Insufficient Evidence for Haploinsufficiency"}
+    assert dosage([insufficient]) == ("clingen", None, "Insufficient Evidence for Haploinsufficiency")
     assert dosage(None) is None
 
 

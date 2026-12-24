@@ -272,7 +272,8 @@ def _dosage_score(value: Any) -> int | None:
         return None
     if words.isdigit():
         return int(words) if int(words) in _DOSAGE_SCORES else None
-    return next((score for phrase, score in _DOSAGE_SCORE_WORDS if phrase in words), None)
+    # From a word's start: "insufficient evidence" is not "sufficient evidence".
+    return next((score for phrase, score in _DOSAGE_SCORE_WORDS if re.search(rf"\b{phrase}", words)), None)
 
 
 def _clean_text(value: Any) -> str | None:
