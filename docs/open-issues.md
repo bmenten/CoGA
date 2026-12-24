@@ -51,7 +51,6 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-85 | P2 | PGT calls under X-linked recessive inheritance: weigh with real families whether an affected son or father of the mother's who was not sequenced, and an affected sister of hers with both her X's, must hold back calls; a parent of the father who is a relative of the mother's, whose X from her line is not seen; daughters withheld without need beside the father's affected son by a carrier; related parents or full siblings who are not recorded as such | owner, developer, lab director | validation |
 | CLIN-88 | P2 | Have the pipelines count both parents' reads at each candidate de novo site; check on the laboratory's own trios the limits from which CoGA warns of alternate reads in a parent (2 reads, 2 %) | owner, lab director, QA | validation |
 | CLIN-89 | P2 | Validate the inheritance read from a parent's own SV or CNV call: how often an unrelated parent's call matches, and whether 80 % overlap fits this use; check that packages hold the parents' files of the same caller | lab director, QA | validation |
-| CLIN-91 | P2 | Apply PVS1 where dbNSFP gives ClinGen's score as a number: the ACMG dialog reads only its words, and offers PVS1 for review | developer | validation |
 | CLIN-90 | P2 | Confirm on the laboratory's own trios how far a child's repeat allele may differ from a parent's and still fit it: one repeat unit, provisional | QA, lab director | validation |
 | CLIN-14 | P3 | Settle the repeat catalogue's open points | QA, owner, developer | |
 | CLIN-17 | P3 | Check the CNV criterion catalogue against Riggs et al. 2020; decide on the shared maximum and the unticked suggestions; confirm that one of 4F–4H applies | QA, owner | |
@@ -281,10 +280,6 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - TF-10 §8 lists the small-variant filters' one definition, *Pass variants only*, the Variant Explorer and its counts, panels by Ensembl gene ID, the annotation reading, the ACMG rules on missing evidence, the Sample QC's genotype limits, the NIPT artifact list's auto-seed, the short-read WGS layout, the watched folders and a new instance's references. Each line was checked against the code.
 - QA confirms them with the list at the RC (REG-3).
 - Three of them are Major and need a clinical follow-up validation before the RC (the owner's decisions of 2026-11-06 and 2026-11-10): the one filter definition, the phase-set and *Pass variants only* filters that read only the members' calls, and the review-classification filters.
-
-### CLIN-91 · PVS1 and dbNSFP's copy of ClinGen's score
-
-- The gene profile lists dbNSFP's copy of ClinGen's dosage curation first where the dbNSFP gene file is loaded, with the score as a number (`3`). The ACMG dialog takes the first entry and looks for the words *sufficient evidence*, so in such a gene PVS1 is offered for review instead of applied. The variant card reads both forms (`gene_metadata_service._dosage_score`).
 
 ### REG-15 · The variant summary's figures (PROD-1)
 
