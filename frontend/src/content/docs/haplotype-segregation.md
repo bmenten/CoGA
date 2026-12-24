@@ -350,7 +350,7 @@ does not read it. The tooltip of **⚠ uninformative** says whom to sequence and
 
 An indication names the family's **causal variants**, at most two: place and alleles as in a VCF, the HGVS name and the
 parent who carries it; one without a single position, in words alone. One on another chromosome than the ROI is refused.
-One outside the ROI has **⚠** wherever it is shown, and none entered reads *not recorded*. **CoGA gives no genotype of an
+One outside the ROI has **⚠** wherever the PGT results show it, and none entered reads *not recorded*. **CoGA gives no genotype of an
 embryo at them**, and no call reads them: **Reads** beside an embryo's call opens its reads at one with a position.
 
 The row *Carrier tests* of the **Embryo results** table lists the members whose test the haplotypes rest on: recorded
