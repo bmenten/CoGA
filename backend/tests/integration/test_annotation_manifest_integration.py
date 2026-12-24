@@ -7,7 +7,8 @@ manifest it replaced and the one it wrote. Against real Postgres this proves tha
   put the replacement on the family's chain after the events already there, and
   ``verify_clinical_audit_chain`` still accepts the chain (JSONB round-trip included);
 - the overwrite and its event share one transaction: when the event cannot be written,
-  the manifest is not replaced.
+  the manifest is not replaced;
+- a failed import's restore keeps a replacement made while the import ran.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
 Admin gating and the event's content are unit-tested in ``test_annotation_manifest.py``
@@ -22,7 +23,13 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from backend.tests.integration._datastores import admin_account, backend_pid, fresh_family, wait_until_blocked
+from backend.tests.integration._datastores import (
+    admin_account,
+    backend_pid,
+    fresh_family,
+    run_closing_stores,
+    wait_until_blocked,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -354,3 +361,93 @@ def test_each_analysis_keeps_its_own_manifest() -> None:
             await close_postgres_engine()
 
     asyncio.run(_run())
+
+
+# --- a replacement made while an import runs that is then put back ---
+
+
+@pytest.mark.parametrize("replaced_before", [False, True])
+@pytest.mark.parametrize("replaced", ["long_read_wgs", "short_read_wgs", "conventional_nipt"])
+def test_a_failed_imports_restore_keeps_a_replacement_made_meanwhile(replaced: str, replaced_before: bool) -> None:
+    """An overwrite of the long-read analysis fails and is put back. The manifest an admin replaced
+    while it ran stays as the clinical audit trail says it was made: that of the analysis the import
+    writes, of another one, or of one that had none before. The other analyses' manifests go back as
+    they were, a long-read one replaced before the import too (``replaced_before``); replaced again
+    while the import ran, the later replacement stays."""
+    import json
+
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services import annotation_manifest_service as ams
+    from backend.app.services.hpo_phenotype_audit import PACKAGE_IMPORT, PhenotypeImport
+    from backend.app.services.postgres_family_snapshot import (
+        restore_family_postgres_state,
+        snapshot_family_postgres_state,
+    )
+
+    replacement = {"vep": {"version": "112", "cache": "112_GRCh38"}}
+
+    async def _run() -> None:
+        sm = get_postgres_sessionmaker()
+        label = f"manifest-restore-{uuid4()}"
+
+        async def _import_vep(analysis: str, version: str, source: str) -> None:
+            async with sm() as s:
+                await ams.merge_vcf_header_provenance(
+                    s, family_uuid=family_uuid, assembly_id=None,
+                    modules={"vep": {"version": version}}, analysis=analysis, modality="snv", source=source,
+                )
+                await s.commit()
+
+        async def _replace(analysis: str, modules: dict) -> None:
+            async with sm() as s:
+                await ams.set_family_annotation_manifest(
+                    s, family_id=label, user=admin, modules=modules, analysis_type=analysis
+                )
+
+        async def _manifests() -> dict[str, tuple[str, str]]:
+            async with sm() as s:
+                rows = await s.execute(
+                    text(
+                        "SELECT analysis_type, source, modules -> 'vep' ->> 'version' "
+                        "FROM family_annotation_manifest WHERE family_id = CAST(:f AS uuid)"
+                    ),
+                    {"f": family_uuid},
+                )
+                return {analysis: (source, version) for analysis, source, version in rows}
+
+        async with sm() as s:
+            family_uuid = await fresh_family(s, label)
+            admin = await admin_account(s, f"manifest-admin-{uuid4()}")
+            await s.execute(
+                text("UPDATE families SET metadata = CAST(:m AS jsonb) WHERE id = CAST(:f AS uuid)"),
+                {
+                    "f": family_uuid,
+                    "m": json.dumps({"analyses": ["conventional_nipt", "long_read_wgs", "short_read_wgs"]}),
+                },
+            )
+            await s.commit()
+        await _import_vep("long_read_wgs", "110", "vcf_header")
+        await _import_vep("short_read_wgs", "109", "manifest")
+        if replaced_before:
+            await _replace("long_read_wgs", {"vep": {"version": "105"}})
+        before_import = await _manifests()
+
+        async with sm() as s:
+            snapshot = await snapshot_family_postgres_state(s, family_uuid)
+        await _import_vep("long_read_wgs", "111", "vcf_header")
+        await _replace(replaced, replacement)
+        async with sm() as s:
+            await restore_family_postgres_state(
+                s,
+                snapshot,
+                family_identifier=label,
+                phenotype_import=PhenotypeImport(user=admin, via=PACKAGE_IMPORT, source="/packages/PKG1"),
+            )
+
+        assert await _manifests() == {**before_import, replaced: ("manual", "112")}
+        async with sm() as s:
+            event = (await _events(s, label))[-1]
+            stored = await _stored_manifest(s, family_uuid, replaced)
+        assert event["after"] == {"analysis_type": replaced, **stored}
+
+    run_closing_stores(_run, init_schema=True)

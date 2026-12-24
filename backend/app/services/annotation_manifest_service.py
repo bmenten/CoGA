@@ -658,6 +658,31 @@ _SUMMARY_MAX_CHANGES = 6
 _MANUAL_SOURCE = "manual"
 
 
+async def put_back_imported_manifests(session: AsyncSession, family_uuid: str, rows_json: str) -> None:
+    """Put the family's manifests back as they were before a failed import: ``rows_json``, the JSON
+    array of the rows its snapshot holds.
+
+    A manifest an administrator replaced stays. No import writes a ``manual`` row or overwrites one,
+    so each the family holds is its latest replacement, made before the import or while it ran, and
+    the clinical audit trail says so: the snapshot's row of that analysis is not put back."""
+    await lock_family_manifest(session, family_uuid)
+    await session.execute(
+        text(
+            "DELETE FROM family_annotation_manifest "
+            "WHERE family_id = CAST(:family_uuid AS uuid) AND source <> :manual"
+        ),
+        {"family_uuid": family_uuid, "manual": _MANUAL_SOURCE},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO family_annotation_manifest "
+            "SELECT * FROM jsonb_populate_recordset(NULL::family_annotation_manifest, CAST(:rows AS jsonb)) "
+            "ON CONFLICT (family_id, analysis_type) DO NOTHING"
+        ),
+        {"rows": rows_json},
+    )
+
+
 def _module_version(value: Any) -> str:
     version = _as_module(value).get("version")
     return str(version) if version not in (None, "") else "no version"
@@ -737,8 +762,9 @@ async def set_family_annotation_manifest(
     audit trail: ``analysis_type`` (``resolve_manifest_analysis``; for a family that holds none,
     the manifest of no analysis).
 
-    The replacement is always recorded as ``'manual'``: that is what it is, and it is
-    the source an import never overwrites. It is that analysis's whole manifest
+    The replacement is always recorded as ``'manual'``: that is what it is, and it is the
+    source an import never overwrites and a failed import's restore keeps
+    (``put_back_imported_manifests``). It is that analysis's whole manifest
     (``_stated_rows``). The row is overwritten in place and every later sign-out of the
     analysis freezes it into the signed report, so the replacement is recorded as a clinical
     audit event on the family's hash chain, naming the analysis, with the manifest it replaced

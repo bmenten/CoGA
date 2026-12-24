@@ -788,8 +788,9 @@ out, and an empty folder adds nothing.
     the record keeps them in `previous_samples`), and the raw-file rows of the package folder when
     no record names that folder any more, with the copy of the manifest CoGA kept for the job. The
     records of the family's other analyses stay as they are. The pedigree the registration changed
-    stays, as for any failed overwrite, each change on the family's clinical audit trail. Where
-    the family cannot be put back, it is flagged import-incomplete.
+    stays, as for any failed overwrite, each change on the family's clinical audit trail, and so
+    does an annotation manifest an admin replaced (**A failed dataset**, below). Where the family
+    cannot be put back, it is flagged import-incomplete.
   - The job ends `failed` with `package_changed_during_import`, and the package list flags the
     folder (above): import it again once it is complete, dry run first.
 - **The family's package record** of the package's analysis keeps the fingerprint it was imported
@@ -1003,7 +1004,10 @@ the family may have started, so the import stops where it is and restores nothin
 complete:
 
 - A new family where nothing imported is removed again.
-- A failed `overwrite` of an existing family is put back to its state before the import.
+- A failed `overwrite` of an existing family is put back to its state before the import. An
+  annotation manifest an admin replaced stays, one replaced while the import ran too: if it was
+  written for the new delivery, it stays with the old data until an admin replaces it again
+  ([annotation-provenance.md](annotation-provenance.md#the-update-rules)).
 - Otherwise the imported datasets are kept, and the family is flagged import-incomplete
   (`families.metadata.import_incomplete`).
 

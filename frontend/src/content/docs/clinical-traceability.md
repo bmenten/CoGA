@@ -683,12 +683,13 @@ import without them leaves it.
   warning.
 - If a later import fails too, the warning names both, each with its import job. A dataset that fails
   again for another callset or other samples stays named until each has been imported again.
-- A failed overwrite is put back as it was before the import. If that fails too, any dataset of the
-  family may have lost data, whichever import or upload it came from. The warning then names every
-  dataset of that import as failed (the ones that imported too) and every dataset the family holds as
-  possibly partly written or missing. It stays until the whole family has been imported again with
-  **overwrite** (not only what failed), and what an upload brought has been uploaded again with
-  **overwrite**.
+- A failed overwrite is put back as it was before the import. Only an annotation manifest that an
+  administrator replaced stays as it is, also when it was replaced while the import ran: check that it
+  fits the data put back. If putting the family back fails too, any dataset of the family may have
+  lost data, whichever import or upload it came from. The warning then names every dataset of that
+  import as failed (the ones that imported too) and every dataset the family holds as possibly partly
+  written or missing. It stays until the whole family has been imported again with **overwrite** (not
+  only what failed), and what an upload brought has been uploaded again with **overwrite**.
 
 Signing out before then needs an acknowledgement with a reason, and the signed version records which
 datasets were missing.
