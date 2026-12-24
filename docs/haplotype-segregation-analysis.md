@@ -339,8 +339,10 @@ not recorded, who may be a son.
   this request*; and for *No abnormality seen* where CoGA lists a gain or loss of more than 10 Mb in the embryo, could
   not read its copy number, or did not read each chromosome.
 - **What it was made of** (`embryo_reading`) is kept with it: at each indication the region, the model, the stated donor,
-  the disease haplotypes, the embryo's sex, its call and its warnings, and, of an embryo that was not called, the
-  parental homologs it carries, which the analyst reads in place of a call; and the embryo's copy number. When CoGA
+  the parent each disease haplotype comes from, the embryo's sex, its call and its warnings, and, of an embryo that was
+  not called, which homologs the disease haplotypes are and which it carries, which the analyst reads in place of a
+  call; and the embryo's copy number. The number of a homolog follows the order a phased file writes a parent's two
+  haplotypes in, so one that writes them in the other order leaves a called embryo's conclusion standing. When CoGA
   reads the embryo otherwise now, the conclusion is no longer `current`: the page says so, the sign-out asks for the
   embryo again, and a record signed with it tells it beside CoGA's call, not as the embryo's conclusion. It
   holds nothing of another embryo, so the embryos of a later cycle leave the conclusions of earlier ones standing unless

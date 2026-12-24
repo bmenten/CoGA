@@ -154,6 +154,9 @@ _INDICATION_PARTS: dict[str, Any] = {
     "clear_donor": True,
     "disease_haplotypes": {"__all__": {"origin", "homolog", "kind"}},
 }
+# The number of a parent's haplotype follows the order a phased file writes the two in, and may be the other one
+# once the family is phased again with new embryos. Beside a call it tells nothing.
+_HOMOLOG_NUMBERS: dict[str, Any] = {"disease_haplotypes": {"__all__": {"homolog"}}}
 _EMBRYO_PARTS: dict[str, Any] = {
     "sex": True,
     "call": True,
@@ -179,8 +182,8 @@ def _embryo_at(indication: PgtIndicationOut, sample: str) -> PgtEmbryoOut:
 
 def _homologs_read(embryo: PgtEmbryoOut) -> list[list[str]] | None:
     """The parental homologs an embryo that was not called carries at the ROI: what the analyst reads in place of a
-    call. None for a called one: its call and the disease haplotypes tell those that matter, and the names of the
-    others may change when the family is phased again with new embryos."""
+    call, beside the disease haplotypes' own. None for a called one, whose call says what matters of them
+    (``_HOMOLOG_NUMBERS``)."""
     if called(embryo.call):
         return None
     return [list(homolog) for homolog in sorted({(one.origin, one.homolog) for one in embryo.inherited})]
@@ -189,7 +192,9 @@ def _homologs_read(embryo: PgtEmbryoOut) -> list[list[str]] | None:
 def _indication_reading(indication: PgtIndicationOut, sample: str) -> dict[str, Any]:
     embryo = _embryo_at(indication, sample)
     return {
-        **indication.model_dump(mode="json", include=_INDICATION_PARTS),
+        **indication.model_dump(
+            mode="json", include=_INDICATION_PARTS, exclude=_HOMOLOG_NUMBERS if called(embryo.call) else None
+        ),
         "contradicting_sides": [contradiction.side for contradiction in indication.contradictions],
         "disease_haplotype_withheld": bool(indication.gated_members),
         "phase_corrected": sorted({correction.side for correction in indication.phase_corrections}),

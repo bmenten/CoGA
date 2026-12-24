@@ -235,7 +235,8 @@ def _at_embryo(**values: Any) -> Callable[[dict[str, Any]], None]:
         _at_indication(clear_donor="sperm"),
         _at_indication(label="CFTR (exon 10)"),
         lambda analysis: analysis["indications"][0]["region_of_interest"].update(start=117480026),
-        lambda analysis: analysis["indications"][0]["disease_haplotypes"][0].update(homolog="0"),
+        lambda analysis: analysis["indications"][0]["disease_haplotypes"][0].update(origin="maternal"),
+        _at_indication(disease_haplotypes=[]),
         _at_indication(contradictions=[]),
         _at_indication(
             phase_corrections=[{"parent": "FATHER1", "side": "father", "chr": "7", "position": 1, "end": 2}]
@@ -292,6 +293,34 @@ def test_the_homologs_of_an_embryo_that_was_not_called_are_what_its_conclusion_w
         embryo_reading(_uncalled([("paternal", homolog)], call="carrier"), "EMB1") for homolog in ("0", "1")
     ]
     assert called[0] == called[1]
+
+
+def _numbered_the_other_way_round(analysis: dict[str, Any], call: str | None) -> None:
+    _at_embryo(call=call)(analysis)
+    indication = analysis["indications"][0]
+    for homolog in (*indication["disease_haplotypes"], *indication["embryos"][0]["inherited"]):
+        homolog["homolog"] = {"0": "1", "1": "0"}[homolog["homolog"]]
+
+
+@pytest.mark.parametrize(("call", "stands"), [("carrier", True), ("uninformative", False), (None, False)])
+def test_a_new_phased_file_that_exchanges_a_parents_haplotypes_leaves_a_called_embryos_reading(
+    call: str | None, stands: bool
+) -> None:
+    # The number says which of the two the file wrote first. Without a call the analyst read the numbers.
+    before = _analysis(_at_embryo(call=call))
+    after = _analysis(lambda analysis: _numbered_the_other_way_round(analysis, call))
+    assert after.indications[0].disease_haplotypes != before.indications[0].disease_haplotypes
+    assert (embryo_reading(after, "EMB1") == embryo_reading(before, "EMB1")) is stands
+    assert (conclusion_choices(after)[0].reading == conclusion_choices(before)[0].reading) is stands
+
+
+def test_which_homolog_has_the_disease_is_what_the_conclusion_of_an_uncalled_embryo_was_made_of() -> None:
+    def of_the_other(analysis: dict[str, Any]) -> None:
+        _at_embryo(call="uninformative")(analysis)
+        analysis["indications"][0]["disease_haplotypes"][0].update(homolog="0")
+
+    concluded_on = embryo_reading(_analysis(_at_embryo(call="uninformative")), "EMB1")
+    assert embryo_reading(_analysis(of_the_other), "EMB1") != concluded_on
 
 
 def _with_a_second_embryo(analysis: dict[str, Any]) -> None:
