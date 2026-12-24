@@ -189,7 +189,7 @@ async def submit_for_signout(
         analysis=preview.analysis_type,
         at=at,
         done=f"submitted for sign-out, to acknowledge: {', '.join(concern.gate for concern in concerns) or 'nothing'}",
-        after={"concerns": [concern.model_dump() for concern in concerns]},
+        after={"concerns": [concern.model_dump(mode="json") for concern in concerns]},
         told=reviewer,
         notify=notify,
     )

@@ -109,7 +109,7 @@ async def write_submission(
             "actor": actor,
             "actor_id": actor_id,
             "at": at,
-            "concerns": json.dumps([concern.model_dump() for concern in concerns]),
+            "concerns": json.dumps([concern.model_dump(mode="json") for concern in concerns]),
         },
     )
 

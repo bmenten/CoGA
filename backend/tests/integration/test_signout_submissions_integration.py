@@ -4,6 +4,8 @@ Two families, one in project SHOWN and one in project HIDDEN, each submit an ana
 
 * the family's report and the queue show the submission with its concerns; an analyst of SHOWN
   reads that family's alone, a superuser both, someone without a project none;
+* the concerns read back as they were submitted, on the submission and on the audit trail, a PGT embryo
+  with its conclusion included;
 * an event of the submitted analysis on the clinical audit trail, or of no analysis, marks the
   submission as changed at that moment; an event of the family's other analysis does not, nor
   does a change of the case's status, nor the submission itself;
@@ -27,7 +29,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 
-from backend.tests._signed_record_fixture import built, quiet_body
+from backend.tests._signed_record_fixture import built, pgt_section, quiet_body, unreviewed_finding
 from backend.tests.integration._datastores import (
     admin_account,
     fresh_assembly,
@@ -54,6 +56,15 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
     families: dict[str, str] = {}
     concern = SignoutConcernOut(gate="sample_qc", message="Sample QC failed", details=["PROBAND: wrong sex"], findings=[])
     concerns: list[SignoutConcernOut] = [concern]
+    [embryo] = pgt_section()["combined"]
+    concluded = unreviewed_finding(
+        kind="pgt_embryo", key=embryo["sample"], gene=None, reasons=["concluded_without_call"], status=None, samples=[],
+        conclusion=embryo["conclusion"],
+    )
+    open_embryo = built(
+        SignoutConcernOut,
+        {"gate": "unreviewed_findings", "message": "An embryo is open", "details": [], "findings": [concluded]},
+    )
 
     async def _context(session: Any, *, family_identifier: str, **_kwargs: Any) -> Any:
         return SimpleNamespace(family_uuid=families[family_identifier], family_id=f"{family_identifier}-{run}")
@@ -120,6 +131,7 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
             told: list[Any] = []
             await _submit("SHOWN", WES)
             await _submit("HIDDEN", WES)
+            concerns.append(open_embryo)
             await _submit("SHOWN", PGT)
 
             shown, hidden, other = (f"SHOWN-{run}", WES), (f"HIDDEN-{run}", WES), (f"SHOWN-{run}", PGT)
@@ -128,6 +140,15 @@ def test_a_submission_waits_changes_returns_and_closes(monkeypatch: pytest.Monke
             assert await _queued(_member()) == []
             first = await _of_family()
             assert (first.submitted_by, first.concerns, first.changed_at) == (admin.username, [concern], None)
+            assert (await _of_family(PGT)).concerns == [concern, open_embryo]
+            on_the_trail = await session.execute(
+                text(
+                    "SELECT after -> 'concerns' FROM clinical_audit_events WHERE family_id = CAST(:f AS uuid) "
+                    "AND action = 'signout_submitted' AND after ->> 'analysis_type' = :a"
+                ),
+                {"f": families["SHOWN"], "a": PGT},
+            )
+            assert [SignoutConcernOut.model_validate(held) for held in on_the_trail.scalar_one()] == [concern, open_embryo]
 
             await _event("classify", PGT)
             patient, eqa = {"purpose": {"key": "patient"}}, {"purpose": {"key": "eqa"}}
