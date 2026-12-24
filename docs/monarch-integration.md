@@ -45,7 +45,7 @@ Both are in Postgres (baseline `backend/db/schema/postgres/02_reference.sql`); c
   `REFERENCE_BOOTSTRAP_MONARCH`), so a new instance begins on the newest release; a failure is logged
   and the start goes on. After that an administrator refreshes it (**Admin → Monarch data**,
   `POST /api/admin/monarch/refresh`). The administrator's refresh also re-versions the Mendeliome panel
-  (`panel_metadata_service.regenerate_mendeliome`: genes with a `causes` or
+  (`panel_panelapp_mendeliome.regenerate_mendeliome`: genes with a `causes` or
   `gene_associated_with_condition` link) and invalidates the information-content cache. The start
   builds no panel, as a panel is created by an account: build the Mendeliome on the Gene panels page.
 - **Gene profile** — `gene_metadata_service.py` returns `monarch_associations` on the gene profile,

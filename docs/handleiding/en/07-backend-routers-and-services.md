@@ -143,7 +143,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | ACMG and review | `acmg_points.py`, `cnv_acmg_points.py`, `small_variant_review_*.py`, `structural_variant_review_pg.py`, `classification_drift_service.py` | Classification, tags, review state, drift (chapter 10) |
 | Specialised analyses | `nipt_*.py`, `haplotype_lineage_service.py`, `phased_marker_service.py`, `mitochondrial_analysis.py`, `paraphase_pg.py`, `sample_integrity_*.py`, `family_variant_statistics.py` | NIPT, PGT, mtDNA, Paraphase, sample QC, the variant summary (chapter 8) |
 | Phenotype | `hpo_service.py`, `monarch_*.py` | HPO and Monarch (chapter 12) |
-| Reference data | `gene_info_*.py`, `reference_*_service.py`, `panel_metadata_service.py`, `panelapp_service.py` | Gene reference, reference tracks, panels (chapter 13) |
+| Reference data | `gene_info_*.py`, `reference_*_service.py`, `panel_*.py`, `panelapp_service.py` | Gene reference, reference tracks, panels (chapter 13) |
 | Traceability | `audit_log_pg.py`, `clinical_audit_service.py`, `report_signout_service.py`, `hash_chain.py`, `integrity_anchor_service.py`, `event_pipeline.py` | Audit log, clinical audit, sign-out, hash chains, anchors (chapter 11) |
 | Robustness | `upload_safety.py`, `bounded_download.py`, `auth_rate_limit_pg.py` | Bounded uploads and downloads, rate limiting |
 | Mail | `outgoing_mail.py`, `account_notifications.py`, `account_activation_mail.py`, `family_assignment_mail.py`, `signout_submission_mail.py` | The mail to the administrators about a pending account, to an activated account, to whoever is assigned a family and about an analysis submitted for sign-out or sent back (chapters 2, 5 and 11) |

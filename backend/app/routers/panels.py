@@ -27,19 +27,16 @@ from ..schemas import (
     PanelAppPanelSearchResponse,
 )
 from ..services.access_control import CurrentUser, changes_only_own_data
-from ..services.panel_metadata_service import (
-    check_gene_symbols,
-    create_panel_data,
-    delete_panel_data,
+from ..services.panel_catalog import (
     get_panel_or_404,
     get_panel_version,
-    import_panelapp_panel_data,
     list_panel_versions,
     list_panels_data,
     panels_by_gene,
-    regenerate_mendeliome,
-    update_panel_data,
 )
+from ..services.panel_gene_regions import check_gene_symbols
+from ..services.panel_metadata_service import create_panel_data, delete_panel_data, update_panel_data
+from ..services.panel_panelapp_mendeliome import import_panelapp_panel_data, regenerate_mendeliome
 from ..services.panelapp_service import (
     fetch_panelapp_panel,
     panelapp_confidence_counts,

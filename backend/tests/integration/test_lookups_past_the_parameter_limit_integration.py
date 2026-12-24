@@ -129,7 +129,7 @@ def test_each_lookup_finds_its_item_among_40000() -> None:
     from fastapi import HTTPException
 
     from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
-    from backend.app.services import admin_service, metadata_service, nipt_service, panel_metadata_service, ped_service
+    from backend.app.services import admin_service, metadata_service, nipt_service, panel_gene_regions, ped_service
     from backend.app.services.clickhouse_interval_tracks import interval_counts_by_family, interval_counts_by_sample
 
     label = f"DATA6-{uuid4().hex[:12]}"
@@ -145,7 +145,7 @@ def test_each_lookup_finds_its_item_among_40000() -> None:
                 genes = _among_others(gene, lambda index: f"DATA6-ABSENT-{index}")
 
                 # A panel's genes, and a NIPT target's gene terms.
-                resolution = await panel_metadata_service._resolve_gene_regions(session, genes)
+                resolution = await panel_gene_regions._resolve_gene_regions(session, genes)
                 assert [(region.gene, region.assembly_id) for region in resolution.regions] == [
                     (gene, seeded["assembly"])
                 ]

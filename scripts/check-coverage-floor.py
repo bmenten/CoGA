@@ -242,6 +242,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (99.5 measured locally: a package folder that changes, or goes, after its
     # import; the e2e tests run its rounds against a database)
     "backend/app/services/package_changed_after_import.py": 96.0,
+    # (98.8 measured locally: a panel's genes looked up in the gene reference, per assembly)
+    "backend/app/services/panel_gene_regions.py": 95.0,
     "backend/app/services/panel_panelapp_mendeliome.py": 87.0,
     # (100.0 measured locally: the signed analysis record, the gene-panel
     # versions a family's searches applied)
@@ -498,6 +500,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the variants in genes linked to a disease since the sign-out, whose
     # search the smoke job's real ClickHouse runs)
     "backend/app/services/new_gene_candidates.py": 97.0,
+    # (96.8 measured locally: the gene panels as stored and shown, whose list, detail and versions
+    # the smoke and e2e jobs' real Postgres reads)
+    "backend/app/services/panel_catalog.py": 93.0,
     # (100.0 measured locally: the reviewed variants an overwrite import changed, whose stored
     # calls the smoke job's real Postgres and ClickHouse read)
     "backend/app/services/reviewed_variant_changes.py": 97.0,
