@@ -1,3 +1,4 @@
+import type { GeneDosageSensitivityOut } from '../../../lib/apiSchema.generated';
 import type { ApiFamilyMember } from '../../../lib/apiTypes';
 import { familyMember } from '../../../test/familyMember';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -68,6 +69,21 @@ function renderModal(
 const NO_SAMPLE_QC_CHECKS = { relatedness_checks: [], mendelian_checks: [] };
 const NO_PHENOTYPE_SCORE = { symbol: 'GENEX', score: null, hpo_count: 0, matched: [] };
 
+// ClinGen's curation as the backend reads it from dbNSFP's copy: the score, with its words.
+const HAPLOINSUFFICIENT: GeneDosageSensitivityOut = {
+  source: 'dbnsfp',
+  haploinsufficiency_score: 3,
+  haploinsufficiency: 'Sufficient evidence for dosage pathogenicity',
+  triplosensitivity_score: null,
+  triplosensitivity: null,
+  gene_url: 'https://search.clinicalgenome.org/kb/genes/GENEX',
+  report_url: null,
+};
+const geneProfile = (dosage: GeneDosageSensitivityOut | null) => ({
+  dosage,
+  extra: { gencc_assertions: [], hpo_terms: [] },
+});
+
 describe('AcmgClassificationModal', () => {
   beforeEach(() => {
     mockedGet.mockReset();
@@ -77,17 +93,7 @@ describe('AcmgClassificationModal', () => {
       }
       if (url.includes('/qc/sample-integrity')) return Promise.resolve({ data: NO_SAMPLE_QC_CHECKS });
       if (url.includes('/gene-phenotype-score')) return Promise.resolve({ data: NO_PHENOTYPE_SCORE });
-      return Promise.resolve({
-        data: {
-          extra: {
-            clingen_dosage_assertions: [
-              { haploinsufficiency: 'Sufficient evidence for dosage pathogenicity' },
-            ],
-            gencc_assertions: [],
-            hpo_terms: [],
-          },
-        },
-      });
+      return Promise.resolve({ data: geneProfile(HAPLOINSUFFICIENT) });
     });
   });
 
@@ -182,6 +188,10 @@ describe('AcmgClassificationModal', () => {
       expect(screen.getByRole('checkbox', { name: /PVS1/ })).toBeChecked(),
     );
     expect(screen.getByText('Likely pathogenic - class 4')).toBeInTheDocument();
+    // The evidence card names the curation PVS1 read.
+    expect(screen.getByText('Haploinsufficiency (ClinGen)').parentElement).toHaveTextContent(
+      'Sufficient evidence for dosage pathogenicity',
+    );
 
     // BA1 is ruled out by the rare frequency — flagged n/a, not checked.
     const ba1 = screen.getByText('BA1').closest('.acmg-criterion') as HTMLElement;
@@ -204,15 +214,7 @@ describe('AcmgClassificationModal', () => {
       profileRequests += 1;
       return profileRequests === 1
         ? Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }))
-        : Promise.resolve({
-            data: {
-              extra: {
-                clingen_dosage_assertions: [{ haploinsufficiency: 'Sufficient evidence for dosage pathogenicity' }],
-                gencc_assertions: [],
-                hpo_terms: [],
-              },
-            },
-          });
+        : Promise.resolve({ data: geneProfile(HAPLOINSUFFICIENT) });
     });
     renderModal();
 
@@ -231,7 +233,7 @@ describe('AcmgClassificationModal', () => {
     mockedGet.mockImplementation((url: string) =>
       url.includes('/hpo')
         ? Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }))
-        : Promise.resolve({ data: { extra: { clingen_dosage_assertions: [], gencc_assertions: [], hpo_terms: [] } } }),
+        : Promise.resolve({ data: geneProfile(null) }),
     );
     renderModal();
 
@@ -347,7 +349,7 @@ describe('AcmgClassificationModal', () => {
           data: { symbol: 'GENEW', score: 0.72, hpo_count: 2, matched: [{ hpo_id: 'HP:0001250', label: 'Seizure' }] },
         });
       }
-      return Promise.resolve({ data: { extra: { clingen_dosage_assertions: [], gencc_assertions: [], hpo_terms: [] } } });
+      return Promise.resolve({ data: geneProfile(null) });
     });
     const member = (sample_id: string, role: ApiFamilyMember['role'], sex: ApiFamilyMember['sex'], affected = false) =>
       familyMember({ sample_id, role, sex, affected });
@@ -493,7 +495,7 @@ describe('AcmgClassificationModal', () => {
       if (url.includes('/hpo')) return Promise.resolve({ data: [] });
       if (url.includes('/qc/sample-integrity')) return Promise.reject(new Error('down'));
       if (url.includes('/gene-phenotype-score')) return Promise.resolve({ data: NO_PHENOTYPE_SCORE });
-      return Promise.resolve({ data: { extra: { clingen_dosage_assertions: [], gencc_assertions: [], hpo_terms: [] } } });
+      return Promise.resolve({ data: geneProfile(null) });
     });
     renderModal();
 
@@ -577,17 +579,7 @@ describe('AcmgClassificationModal', () => {
     mockedGet.mockReset();
     mockedGet.mockImplementation((url: string) => {
       if (url.includes('/hpo')) return hpoPromise;
-      return Promise.resolve({
-        data: {
-          extra: {
-            clingen_dosage_assertions: [
-              { haploinsufficiency: 'Sufficient evidence for dosage pathogenicity' },
-            ],
-            gencc_assertions: [],
-            hpo_terms: [],
-          },
-        },
-      });
+      return Promise.resolve({ data: geneProfile(HAPLOINSUFFICIENT) });
     });
 
     renderModal();

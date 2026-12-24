@@ -6,6 +6,7 @@ import type {
   AcmgCriterionCode,
   AcmgFamilyContext,
   AcmgFamilyMemberCall,
+  AcmgGeneContext,
   AcmgParentageCheck,
   AcmgParentLink,
   AcmgPhenotypeContext,
@@ -20,16 +21,36 @@ function find(suggestions: AcmgSuggestion[], code: AcmgCriterionCode) {
   return suggestions.find((s) => s.code === code);
 }
 
+const HAPLOINSUFFICIENT = {
+  dosage: { haploinsufficiency_score: 3, haploinsufficiency: 'Sufficient evidence for dosage pathogenicity' },
+};
+
 describe('evaluateAcmg', () => {
   it('suggests PVS1 very strong for a HC LOF variant in a haploinsufficient gene', () => {
     const variant: AcmgVariantInput = { effect: 'stop_gained', lof: 'HC', gnomad_af: 1e-6 };
-    const suggestions = evaluateAcmg(variant, {
-      clingenDosageHaploinsufficiency: 'Sufficient evidence for dosage pathogenicity',
-    });
+    const suggestions = evaluateAcmg(variant, HAPLOINSUFFICIENT);
     const pvs1 = find(suggestions, 'PVS1');
-    expect(pvs1?.strength).toBe('very_strong');
+    expect([pvs1?.strength, pvs1?.disposition]).toEqual(['very_strong', 'applies']);
+    expect(pvs1?.evidence).toContain('ClinGen haploinsufficiency: Sufficient evidence for dosage pathogenicity.');
     // Very rare in gnomAD also yields PM2.
     expect(find(suggestions, 'PM2')?.disposition).toBe('applies');
+  });
+
+  it("applies PVS1 by ClinGen's haploinsufficiency score of 3 alone", () => {
+    const pvs1 = (haploinsufficiency_score: number | null, haploinsufficiency: string | null = null) =>
+      find(
+        evaluateAcmg({ effect: 'stop_gained', lof: 'HC' }, { dosage: { haploinsufficiency_score, haploinsufficiency } }),
+        'PVS1',
+      );
+    // A curation that states its score without words names the score.
+    expect(pvs1(3)?.disposition).toBe('applies');
+    expect(pvs1(3)?.evidence).toContain('ClinGen haploinsufficiency: score 3.');
+    // Any other score, or none: the mechanism is not confirmed, whatever the words.
+    for (const score of [0, 1, 2, 30, 40, null]) {
+      expect([score, pvs1(score)?.disposition]).toEqual([score, 'consider']);
+    }
+    expect(pvs1(null, 'Insufficient evidence')?.disposition).toBe('consider');
+    expect(find(evaluateAcmg({ effect: 'stop_gained' }, { dosage: null }), 'PVS1')?.disposition).toBe('consider');
   });
 
   it('offers PM2 for review, and leaves BA1 / BS1 open, where gnomAD was not annotated for the callset', () => {
@@ -266,7 +287,7 @@ describe('evaluateAcmg', () => {
   it('offers PVS1 for review where LOFTEE flags the call or NMD is predicted to be escaped', () => {
     // A null variant in a haploinsufficient gene, HC, would be very strong; a LOFTEE flag or a
     // predicted escape from NMD makes it Consider (the owner's choice of 2026-11-06).
-    const gene = { clingenDosageHaploinsufficiency: 'Sufficient evidence for dosage pathogenicity' };
+    const gene = HAPLOINSUFFICIENT;
     const plain = find(evaluateAcmg({ effect: 'stop_gained', lof: 'HC', gnomad_af: 1e-6 }, gene), 'PVS1');
     expect([plain?.strength, plain?.disposition]).toEqual(['very_strong', 'applies']);
     const flagged = find(
@@ -281,6 +302,32 @@ describe('evaluateAcmg', () => {
     );
     expect(escaping?.disposition).toBe('consider');
     expect(escaping?.evidence).toContain('escape nonsense-mediated decay');
+  });
+
+  it('offers PVS1 for review where LOFTEE calls the variant low confidence, and for a lost start codon', () => {
+    // The owner's choice of 2026-12-24.
+    const pvs1 = (variant: AcmgVariantInput, gene: AcmgGeneContext = HAPLOINSUFFICIENT) =>
+      find(evaluateAcmg(variant, gene), 'PVS1');
+    const low = pvs1({ effect: 'stop_gained', lof: 'LC' });
+    expect([low?.strength, low?.disposition]).toEqual(['strong', 'consider']);
+    expect(low?.evidence).toContain('but LOFTEE calls it low confidence; ClinGen haploinsufficiency:');
+    // Without a LOFTEE call nothing casts doubt on it.
+    expect([pvs1({ effect: 'stop_gained' })?.strength, pvs1({ effect: 'stop_gained' })?.disposition]).toEqual([
+      'strong',
+      'applies',
+    ]);
+    // A lost start codon is offered at Moderate, the most it counts, whatever is known of the gene.
+    for (const gene of [HAPLOINSUFFICIENT, { dosage: null }, { unavailable: true }]) {
+      const start = pvs1({ effect: 'start_lost&splice_region_variant' }, gene);
+      expect([start?.strength, start?.disposition]).toEqual(['moderate', 'consider']);
+      expect(start?.evidence).toContain('a lost start codon counts at most Moderate');
+    }
+    // Every doubt is named, with what ClinGen states of the gene.
+    const dosage = { haploinsufficiency_score: 1, haploinsufficiency: 'Little evidence' };
+    expect(pvs1({ effect: 'stop_gained', lof: 'LC' }, { dosage })?.evidence).toBe(
+      'stop_gained predicted null, but LOF disease mechanism is unconfirmed and LOFTEE calls it low confidence; ' +
+        'ClinGen haploinsufficiency: Little evidence — review before applying.',
+    );
   });
 
   it("reads gnomAD's FAF95 for BA1 / BS1 where it is annotated, and the AF for PM2", () => {
