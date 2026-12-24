@@ -40,7 +40,8 @@ of them you can work on the case and move between analyses.
   pregnancies of one woman), a page that reads one analysis at a time offers a list of the analyses
   beside the family name, with the analysis imported last shown first.
 
-A row of links at the foot of the header leads to the family's analyses: **Small variants**,
+A row of links at the foot of the header leads to the family's analyses: **Carrier couple** (first, for an
+expanded carrier screening), **Small variants**,
 **Structural variants**, **Repeat expansions**, **Paraphase**, **mtDNA analysis**, **Gene coverage**
 (when the package's QC gave a depth per gene), **Monogenic NIPT**
 and, last, **Variant summary** (of all the family's variant data). At the far right of the same row, under

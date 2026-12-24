@@ -333,6 +333,11 @@ likely benign variant is left out, so it never makes a gene one both partners ca
 X-linked rule does not read the partners' recorded sex. Mitochondrial variants are not part of it, as
 mtDNA passes from the mother alone.
 
+This list reads small variants only. In a family with an expanded carrier screening, the note above the
+results links to the **Carrier couple** page, which reads the same small variants by the same rule together
+with the couple's SVs, Paraphase results and repeats
+([Specialised analyses](#specialised-analyses)).
+
 Your saved searches are shared with the monogenic NIPT page. A search saved there can carry filters
 that only the NIPT list applies: an inheritance view such as *De novo in the fetus*, the maternal/fetal
 categories, the minimum confidence. This page does not send them and shows no chip for them; it names

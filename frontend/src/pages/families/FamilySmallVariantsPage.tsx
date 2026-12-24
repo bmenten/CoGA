@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { usePanels } from '../../lib/panels';
@@ -64,6 +64,7 @@ import { apiPath, raw } from '../../lib/apiPath';
 import { formatVariantTotal } from './smallVariantResultUtils';
 import { membersWithoutCallsNote } from './membersWithoutCalls';
 import { describeSvSecondHitFilter } from './svSecondHitFilter';
+import { carrierCouplePath, isCarrierScreening } from './carrierCouple';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const formatSummaryCount = (value: number | undefined): string =>
@@ -540,6 +541,13 @@ const FamilySmallVariantsPage: React.FC = () => {
         searchFailed={isError}
         readOnly={Boolean(family?.read_only)}
       />
+
+      {familyId && filters?.expanded_carrier_screening === 'true' && isCarrierScreening(family?.metadata) ? (
+        <p className="status-note" role="note" aria-label="What the couple is read on">
+          This list reads small variants only. See{' '}
+          <Link to={carrierCouplePath(familyId, projectId)}>Carrier couple</Link> for all data types.
+        </p>
+      ) : null}
 
       <div className="variant-results-region">
         {/* A new search covers the previous results while it runs; the same search run again

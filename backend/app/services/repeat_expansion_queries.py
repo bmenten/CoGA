@@ -155,7 +155,7 @@ NAMED_EVIDENCE = frozenset({"Definitive", "Strong", "Moderate"})
 # own: it names the STRchive locus it is of (``strchive_id``).
 _STRCHIVE_LOCI_SQL = text(
     """
-    SELECT locus_id, gene, disease, metadata -> 'evidence' AS evidence
+    SELECT locus_id, gene, disease, inheritance, metadata -> 'evidence' AS evidence
     FROM repeat_loci
     WHERE metadata ->> 'source' = 'STRchive'
     """
@@ -172,6 +172,7 @@ async def repeat_catalogue_loci(session: AsyncSession) -> list[CatalogueLocus]:
             genes=(row["gene"],),
             disease=row["disease"],
             weak_evidence=NAMED_EVIDENCE.isdisjoint(list_or_empty(row.get("evidence"))),
+            inheritance=row["inheritance"],
         )
         for row in rows
     ]

@@ -1058,6 +1058,56 @@ export interface CompoundHetSvPairOut {
   phase_evidence: "only_copy" | "read" | "segregation" | null;
 }
 
+/** A finding of one partner, and why it has its weight. */
+export interface CoupleFindingOut {
+  kind: "small_variant" | "structural_variant" | "paraphase" | "repeat";
+  key: string;
+  name: string;
+  genotype: string | null;
+  weight: "known" | "uncertain" | "not_counted";
+  basis: string;
+  locus: string | null;
+  other_families: number | null;
+}
+
+export interface CoupleGeneOut {
+  gene: string;
+  on_panel: boolean;
+  reason: string;
+  partners: CouplePartnerReadingOut[];
+}
+
+export interface CouplePanelOut {
+  panel_id: string;
+  name: string;
+  version: number;
+  gene_count: number;
+}
+
+/** A partner, by the samples the analysis read of them. */
+export interface CouplePartnerOut {
+  samples: string[];
+  sex: string | null;
+}
+
+/** What one partner carries in a gene, and what could not be read of it in them. */
+export interface CouplePartnerReadingOut {
+  findings: CoupleFindingOut[];
+  not_read: string[];
+}
+
+/** The genes that put the couple's children at risk, and those still to assess. */
+export interface CoupleScreenOut {
+  panel: CouplePanelOut;
+  partners: CouplePartnerOut[];
+  criteria: string[];
+  not_read: string[];
+  at_risk: CoupleGeneOut[];
+  to_assess: CoupleGeneOut[];
+  unmatched: CoupleGeneOut[];
+  set_aside: string[];
+}
+
 /**
  * What deleting one kind of a sample's or a family's data removed: the number of tracks
  * of a track type, of repeat calls, or of variants.

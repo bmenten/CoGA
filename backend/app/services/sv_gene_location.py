@@ -24,6 +24,8 @@ when it is made (``family_package_datasets_copy_number._replace_segment_calls``)
 * The genes a region of interest written as a region lies in (``fetch_locus_genes``), which
   name it (``roi_gene_lookup``), and those of a conventional NIPT's segmental CNVs
   (``fetch_genes_by_locus``, ``cnipt_finding_names``).
+* Where a named gene lies (``fetch_gene_places``), and so whether an SV is read in it at all: a
+  carrier screen says in which of its genes none is (``couple_screen``).
 
 An assembly that holds no transcripts gives no SV a location: without them, none can be
 called intergenic.
@@ -31,7 +33,7 @@ called intergenic.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Sequence
 
@@ -260,6 +262,21 @@ _OVERLAPPING_TRANSCRIPTS_SQL = text(
 )
 
 
+# The place of each gene of :symbols, on the transcript the module reads it on before any other.
+_GENE_PLACES_SQL = text(
+    f"""
+    SELECT DISTINCT ON (upper(g.hgnc_symbol)) upper(g.hgnc_symbol) AS symbol, g.chr, g.start, g."end"
+    FROM genes AS g
+    WHERE g.assembly_id = CAST(:assembly_id AS uuid)
+      AND upper(g.hgnc_symbol) = ANY(CAST(:symbols AS text[]))
+      AND {_READ_TRANSCRIPT_SQL}
+    ORDER BY
+        upper(g.hgnc_symbol),
+        {MAIN_TRANSCRIPT_ORDER_SQL}
+    """
+)
+
+
 # The nearest gene on each side of each locus, within :reach. A gene ending before the locus
 # starts no earlier than its end − longest, which bounds the read of the index as above.
 _FLANKING_GENES_SQL = text(
@@ -429,3 +446,14 @@ async def fetch_locus_genes(session: AsyncSession, *, assembly_id: str, locus: L
     the assembly holds no transcripts."""
     genes = await fetch_genes_by_locus(session, assembly_id=assembly_id, loci={"locus": locus})
     return genes["locus"] if genes else []
+
+
+async def fetch_gene_places(
+    session: AsyncSession, *, assembly_id: str | None, symbols: Collection[str]
+) -> dict[str, Locus]:
+    """Where each gene of ``symbols`` (in capitals) lies, by its symbol. One the module does not read
+    is left out: a non-coding gene, and one the assembly holds no transcript of."""
+    rows = await session.execute(_GENE_PLACES_SQL, {"assembly_id": assembly_id, "symbols": sorted(symbols)})
+    return {
+        row["symbol"]: Locus(str(row["chr"]), int(row["start"]), int(row["end"])) for row in rows.mappings().all()
+    }

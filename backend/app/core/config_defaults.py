@@ -174,12 +174,13 @@ STRCHIVE_PINNED_LOCI_SHA256 = "16301ecb00239f0e3c684913aefc2f48c6f5a7c2a481958aa
 STRCHIVE_PINNED_RELEASE = "v2.28.0"
 # The Paraphase medical-regions catalogue: the shipped
 # data/ref-data/paraphase-medical-regions.json, whose copy-number norms, status rules and
-# allele rules drive Paraphase clinical status classification. The file states no release of
+# allele rules drive Paraphase clinical status classification and whose couple rules say which
+# genes a carrier couple is read on. The file states no release of
 # its own, so its SHA-256 is its identity. Every start reads PARAPHASE_MEDICAL_REGIONS_PATH,
 # else the repository's copy, only if its SHA-256 matches this pin, and refuses any other
 # file or none; no setting overrides it.
 PARAPHASE_PINNED_REGIONS_SHA256 = (
-    "a1d0d4f0e70f332e78b0357984c5bf1ad07be09459736f0ad2b090ce802c43cd"
+    "a1663e14ae1b62e2f308b80e6ec56cf5ebbb02b63761b3d6d2433af16f345a0c"
 )
 # The segmental-duplication file the startup loads: the shipped
 # data/ref-data/clinical_cnv_syndromes_hg38_bundle/ClinGen_recurrent_CNV_V2.1-hg38.bed, ClinGen's

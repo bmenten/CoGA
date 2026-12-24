@@ -87,10 +87,10 @@ agreement estimates.
 
 ### 3.1 Expanded carrier screening — BeGECS (50 couples)
 - **Unit of analysis:** per-variant carrier calls and the **couple-level at-risk** conclusion (both partners carrying a variant in the same recessive gene / X-linked finding).
-- **Inputs:** validated long-read annotated VCFs over the BeGECS gene set; CoGA carrier-screening workflow.
+- **Inputs:** validated long-read annotated VCFs over the BeGECS gene set; CoGA carrier-screening workflow. The couple-level conclusion is read from the *Carrier couple* page (REQ-CARR-005).
 - **Metrics:** variant-level PPA/NPA/OPA of carrier calls vs comparator; couple-level at-risk concordance (the clinically actionable output); concordance of the reported ACMG class for reportable variants.
 - **Proposed acceptance (confirm):** ≥99% OPA on carrier variant detection; **100% agreement on couple-level at-risk conclusions** (any discordance investigated and resolved); all clinically reportable (P/LP) carrier variants concordant.
-- **Edge cases:** technically difficult genes/regions on long-read; pseudogene/Paraphase-relevant loci; CNV/SV-mediated carrier findings.
+- **Edge cases:** technically difficult genes/regions on long-read; pseudogene/Paraphase-relevant loci; CNV/SV-mediated carrier findings; a couple whose two findings are of different data types; a partner in whom a data type or a locus was not read, which must never read as no finding; FMR1 near 55 repeats.
 
 ### 3.2 PGT (100 embryos)
 - **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); **direct mutation** genotype; the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks (CoGA gives no aneuploidy or mosaicism verdict, REQ-PGT-008); the **gain and loss calls** CoGA makes from each embryo's QDNAseq segments (REQ-DATA-017).
@@ -308,6 +308,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     mitochondrial variant). Its preset reads rare high- or moderate-impact variants with the
     ClinVar P/LP override of frequency and impact, so a long-read genome's screen reaches chrX
     within the candidate window, and leaves out ClinVar benign and likely benign variants.
+    The *Carrier couple* page (REQ-CARR-005) applies the same rule to the small variants, SVs,
+    Paraphase results and repeats together: which genes it lists as at risk and to assess, and
+    that it names a data type, a locus or a gene that was not read in a partner.
 - **Structural variants, CNVs and repeats**
   - SV gene and panel filters before the candidate cap. A gene panel of any size, the
     Mendeliome included, keeps the SVs whose annotation names one of its genes as well as

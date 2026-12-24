@@ -225,6 +225,17 @@ def test_an_affected_sister_has_a_second_copy_her_brother_lacks(monkeypatch, sto
     assert _reason(monkeypatch, sv, context=context) is None
 
 
+@pytest.mark.parametrize(
+    ("chrom", "start", "reason"),
+    [("X", 50_000_000, None), ("MT", 8_000, "mitochondrial DNA has no second copy")],
+)
+def test_the_one_copy_of_a_man_counts_for_a_couple(
+    monkeypatch, stores: _Stores, chrom: str, start: int, reason: str | None
+) -> None:
+    sv = indexed_sv("DEL", start, start + 500, sv_call("PROBAND", "1/1"), chr=chrom)
+    assert _reason(monkeypatch, sv, context=family("PROBAND", males=["PROBAND"]), use=COUPLE) == reason
+
+
 # 4. The call is sure enough.
 
 

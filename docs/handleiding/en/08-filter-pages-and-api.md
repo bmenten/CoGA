@@ -531,6 +531,31 @@ The sign-out freezes the same reading (`gene_coverage`, chapter 11), but holds n
 
 **Where in the code:** `backend/app/services/gene_depth.py`, `gene_depth_pg.py` and `gene_coverage.py`; the page `FamilyGeneCoveragePage.tsx`.
 
+### Carrier couple: two partners over every data type
+
+A couple's risk does not keep to one data type: one partner carries a small variant, the other a deletion of the same gene, and neither list shows the pair. The *Carrier couple* page (`GET /families/{family_id}/couple-screen`) therefore reads the small variants, the SVs, the Paraphase results and the repeats of an *expanded carrier screening* together (REQ-CARR-005). It is a fixed screen, without filters, on the genes of the panel *BeGECS v3* in its current version, plus *CYP21A2*, *DMD*, *FMR1* and *SMN1*. Without that panel, or without two known partners, the page refuses with the reason (409): it never shows an empty result for a couple that was not read.
+
+**One rule.** The rule for the couple is that of the *Expanded carrier screening* above (`at_risk_for_the_couple`): both partners carry a finding in the gene, or either carries one on chrX outside the pseudo-autosomal regions. `couple_rule.py` applies it twice: to the findings that are known to cause disease (*At risk*), and to those and the uncertain ones together (*To assess*). Per data type, `couple_findings.py` says what a finding is worth:
+
+| Data type | Known | Uncertain |
+| --- | --- | --- |
+| Small variants | Class 4 or 5, or ClinVar (likely) pathogenic without an own class | Every other variant within the limits of the *Expanded carrier screening* preset |
+| SVs | Class 4 or 5 | Damages the gene by the rule of the second hit, with the limits for a couple (`COUPLE`): up to 5% in the population, any number of other families in CoGA, which the page shows |
+| Paraphase | *carrier*, *pathogenic* | *review* |
+| Repeats | A pathogenic allele or a premutation, at a locus STRchive gives as recessive or X-linked only | At most 3 repeats below such an allele, a call to review, or a locus with weak evidence |
+
+- **The same limits as the preset.** The small variants pass the same limits as the preset sets on the small-variant page, so every variant on a gene card there is on this page too; one file with the limits (`carrier-screen-limits.json`) tests both sides.
+- **A review decides.** The own class goes before ClinVar's. Class 1 or 2, or *Exclude*, sets a finding aside: it stays visible, and the page names the genes that left the lists because of it. The review of a repeat locus or a Paraphase region is the family's, so *normal* sets both partners' results aside.
+- **An SV that does not count stays visible.** An SV of a weak call is shown with the reason and does not count. If its class is 4 or 5, class and rule contradict each other, and the finding is uncertain. Whether it is X-linked is said by the place of the gene it hits (`fetch_gene_places`), not by that of its own row: a translocation from chr1 to chrX can stand on chr1 and still break *DMD*.
+- **Alpha-thalassaemia.** *HBA1* and *HBA2* have four copies together. One lost copy in both partners is no finding: at least one partner must have at most two, or carry another finding there (`couple` in the Paraphase catalogue, which also names the genes of the regions a couple is read on). The page always reads them as one gene: a variant in *HBA1* in the one and in *HBA2* in the other count together.
+- **One gene is one row.** A panel, an annotation, Paraphase and STRchive may name a gene differently. `couple_genes.py` joins the names by symbol and Ensembl gene ID, and by the earlier symbols of the gene reference that are nobody else's name. A finding in a gene the panel does not hold is not dropped but shown apart (*Not on the panel*), as not fully read in both partners.
+
+**Not read is not the same as nothing found.** The page opens with what is missing, per partner: a data type without data, genes without enough depth, genes for which Paraphase or the repeat caller gave no answer, and genes without a coding transcript in the assembly (an RNA gene, for example), in which no SV is read. If one partner carries a known finding in one of the genes read, and the other was not fully read there or has an SV there that does not count, the gene is under *To assess*, with that reason. Only a gene in which the other partner was read by every method and nothing was found is left out. The page ends with its criteria, as sentences the server writes from the constants it reads by.
+
+The page records the use of the panel like any search (`record_family_panel_use`). It does not cover: a residual risk, two copies of *SMN1* on one chromosome (2+0), and a condition from one variant in each of two genes (*GJB2* with a deletion of *GJB6*).
+
+**Where in the code:** `backend/app/services/couple_screen.py` (the page), `couple_rule.py`, `couple_findings.py` and `couple_genes.py`; the pages `FamilyCouplePage.tsx` and `CoupleScreen.tsx`.
+
 ### Monogenic NIPT
 
 Monogenic NIPT tests a pregnancy for single-gene disorders through **cell-free DNA (cfDNA)** in the mother's blood, together with a sample from the father. The cfDNA is a mixture: mostly maternal DNA with a small **fetal fraction**. The fetus is never sequenced itself; its genotype follows from how far the allele fraction in the cfDNA deviates from what the mother alone would give. A family is a NIPT family if it holds a monogenic NIPT: an analysis of the type `monogenic_nipt` among its analyses (`families.metadata.analyses`). A conventional NIPT of the same pregnancy can stand beside it, and so can the NIPTs of other pregnancies of the same woman. The cfDNA sample is the sample whose assays contain `nipt_cfdna`, otherwise the mother's; the fetus is a member with the role `fetus`, without data of its own. The input is one VCF per sample (the plasma and the father), each with a table of the coverage per capture target, or one combined VCF with a column for the father and one for the plasma (chapter 6).
@@ -756,6 +781,7 @@ Every request runs through the family's access checkpoint, like the other endpoi
 | `backend/app/services/marked_searches.py` · `frontend/src/pages/families/markedSearches.ts` | An analysis's marked searches, and their words |
 | `frontend/src/pages/families/VariantFilterAccordion.tsx` | The filter categories under *Advanced filters*, on the small-variant, SV and NIPT pages |
 | `frontend/src/pages/families/FamilyStructuralVariantsPage.tsx` | SV page |
+| `backend/app/services/couple_screen.py` · `couple_rule.py` · `couple_findings.py` · `couple_genes.py` | The couple of a carrier screening over every data type |
 | `backend/app/services/segment_calls.py` | The gain and loss calls from WisecondorX's and QDNAseq's segments |
 | `backend/app/services/sv_iscn.py` | An SV's ISCN code and its number of copies |
 | `backend/app/services/sv_known_cnv_regions.py` | The known CNV regions an SV's loss or gain affects, and which share of each |

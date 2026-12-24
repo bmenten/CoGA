@@ -4,8 +4,8 @@ The transcript a gene is read on, and which genes are read, are the SQL's: a gen
 Select over a transcript with more exons, another of its transcripts where the SV misses the
 MANE Select, protein-coding genes only, a RefSeq reference without gene types read on its
 NM_ mRNAs, and a gene longer than the stretch the SV sits in found from its far-away start.
-So are the genes beside an SV: the nearest read gene on each side, within 1 Mb, and the genes
-a region of interest lies in, which name it.
+So are the genes beside an SV: the nearest read gene on each side, within 1 Mb, the genes
+a region of interest lies in, which name it, and where a named gene lies.
 
 Synthetic genes on an assembly of their own, deleted afterwards. Skipped unless
 ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
@@ -186,6 +186,26 @@ def test_the_genes_beside_an_sv_are_the_nearest_read_gene_on_each_side_within_1_
         "within-reach": ["GENER"],
         "past-long-gene": ["GENEL"],
         "before-unnamed": ["ENSGNONAME"],
+    }
+
+
+def test_a_named_gene_lies_where_its_read_transcript_does_and_one_not_read_nowhere() -> None:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.sv_gene_location import Locus, fetch_gene_places
+
+    async def _run() -> dict[str, Locus]:
+        async with get_postgres_sessionmaker()() as session:
+            species, assembly = await _seeded_assembly(session)
+            try:
+                return await fetch_gene_places(
+                    session, assembly_id=assembly, symbols={"GENEA", "LNCA", "GENER", "NCRR", "UNKNOWN"}
+                )
+            finally:
+                await _drop(session, species, assembly)
+
+    assert run_closing_stores(_run, init_schema=True) == {
+        "GENEA": Locus("7", 10_000, 20_000),
+        "GENER": Locus("7", 50_000, 51_000),
     }
 
 

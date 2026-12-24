@@ -31,6 +31,8 @@ class CatalogueLocus:
     # Whether the evidence that it causes the disease is weak: such a locus is counted, the
     # others are named (the owner's decision).
     weak_evidence: bool = False
+    # A repeat locus's inheritance, as STRchive states it ("AR", "XR", "AD, AR").
+    inheritance: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

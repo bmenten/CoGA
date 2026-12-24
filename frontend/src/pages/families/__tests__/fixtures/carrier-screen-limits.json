@@ -1,0 +1,9 @@
+{
+  "panel_name": "BeGECS v3",
+  "impact": "HIGH, MODERATE",
+  "max_gnomad_af": "0.05",
+  "max_gnomad_popmax_af": "0.05",
+  "clinvar_pathogenic_override": "true",
+  "exclude_clinvar": "Benign, Likely benign",
+  "max_callset_families": "1"
+}
