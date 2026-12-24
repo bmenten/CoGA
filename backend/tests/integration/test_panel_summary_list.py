@@ -26,14 +26,14 @@ def test_list_holds_counts_and_spans_not_content_and_the_detail_still_holds_cont
         get_postgres_sessionmaker,
         init_postgres_schema,
     )
-    from backend.app.services.panel_metadata_service import (
+    from backend.app.services.panel_catalog import (
         _PanelMember,
-        _replace_panel_members,
-        _resolve_gene_regions,
         get_panel_or_404,
         list_panels_data,
         panels_by_gene,
     )
+    from backend.app.services.panel_gene_regions import _resolve_gene_regions
+    from backend.app.services.panel_metadata_service import _replace_panel_members
 
     tag = uuid4().hex[:8].upper()
     gene_a, gene_b, in_two = f"ZQX{tag}A", f"ZQX{tag}B", f"ZQX{tag}C"

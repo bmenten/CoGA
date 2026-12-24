@@ -28,12 +28,12 @@ import pytest
 from backend.tests._query_results import MappingRows
 from backend.app.core.clickhouse import clickhouse_dataset_key
 from backend.app.services import gene_info_jobs_pg, sex_chromosomes
-from backend.app.services import panel_metadata_service as pms
 from backend.app.services.gene_external_links import (
     _build_external_links,
     _gnomad_dataset_name,
     _ucsc_db_name,
 )
+from backend.app.services.panel_gene_regions import _resolve_gene_regions
 from backend.app.services.reference_source_service import _parse_assembly_name
 from backend.app.services.repeat_expansion_pg import _strchive_coordinates_of
 
@@ -346,7 +346,7 @@ def test_the_gene_reference_lists_grch38_t2t_grch37_then_the_rest(in_table: list
 def test_a_panel_lists_regions_grch38_t2t_grch37_then_the_rest(in_table: list[str], listed: list[str]) -> None:
     session = _GeneRegionsSession(in_table)
 
-    resolution = asyncio.run(pms._resolve_gene_regions(session, ["BRCA1"]))  # type: ignore[arg-type]
+    resolution = asyncio.run(_resolve_gene_regions(session, ["BRCA1"]))  # type: ignore[arg-type]
 
     assert resolution.missing == []
     assert [region.assembly for region in resolution.regions] == listed

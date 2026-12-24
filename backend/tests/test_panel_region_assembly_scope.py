@@ -19,11 +19,14 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.app.schemas import GeneLocation, PanelAppImportRequest
-from backend.app.services import panel_metadata_service as pms
+from backend.app.services import panel_panelapp_mendeliome as ppm
 from backend.app.services.clickhouse_family_panels import (
     _fetch_gene_loci_for_terms,
     _fetch_panel_constraints,
 )
+from backend.app.services.panel_catalog import _PanelMember
+from backend.app.services.panel_gene_regions import _resolve_gene_regions, _resolved_gene_count
+from backend.app.services.panel_metadata_service import _replace_panel_members
 from backend.app.services.panelapp_service import PanelAppImportContent
 
 GRCH38 = "11111111-1111-1111-1111-111111111111"
@@ -112,7 +115,7 @@ class _PanelSession:
 
 
 def test_a_gene_is_resolved_in_every_assembly_that_has_it() -> None:
-    resolution = asyncio.run(pms._resolve_gene_regions(_PanelSession(), ["BRCA1", "TTN", "NOPE"]))
+    resolution = asyncio.run(_resolve_gene_regions(_PanelSession(), ["BRCA1", "TTN", "NOPE"]))
     regions = resolution.regions
 
     assert resolution.missing == ["NOPE"]
@@ -123,17 +126,17 @@ def test_a_gene_is_resolved_in_every_assembly_that_has_it() -> None:
     ]
     assert all(region.assembly_id for region in regions)
     # Counts speak of genes, not of per-assembly rows.
-    assert pms._resolved_gene_count(regions) == 2
+    assert _resolved_gene_count(regions) == 2
 
 
 def test_regions_are_stored_with_their_assembly() -> None:
     session = _PanelSession()
-    regions = asyncio.run(pms._resolve_gene_regions(session, ["BRCA1"])).regions
+    regions = asyncio.run(_resolve_gene_regions(session, ["BRCA1"])).regions
     unscoped = GeneLocation(gene="LOOSE", chr="1", start=1, end=2)
 
     asyncio.run(
-        pms._replace_panel_members(
-            session, panel_id=PANEL, members=[pms._PanelMember("BRCA1")], regions=[*regions, unscoped]
+        _replace_panel_members(
+            session, panel_id=PANEL, members=[_PanelMember("BRCA1")], regions=[*regions, unscoped]
         )
     )
 
@@ -158,13 +161,11 @@ def _import(monkeypatch, session, *, assembly="GRCh38"):
     async def _fetch(panelapp_id, version=None):
         return {"id": 245, "name": "Hereditary cancer", "version": "3.1"}
 
-    from backend.app.services import panel_panelapp_mendeliome as ppm
-
     monkeypatch.setattr(ppm, "fetch_panelapp_panel", _fetch)
     monkeypatch.setattr(ppm, "extract_panelapp_import_content", lambda payload, **kwargs: content)
     request = PanelAppImportRequest(panelapp_id=245, assembly=assembly)
     user = types.SimpleNamespace(id="44444444-4444-4444-4444-444444444444", email="a@x.org", role="admin")
-    return asyncio.run(pms.import_panelapp_panel_data(session, request, user))
+    return asyncio.run(ppm.import_panelapp_panel_data(session, request, user))
 
 
 def test_panelapp_coordinates_are_kept_for_the_requested_assembly_only(monkeypatch) -> None:

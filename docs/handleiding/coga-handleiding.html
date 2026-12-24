@@ -2454,7 +2454,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Referentiedata</td>
-<td><code>gene_info_*.py</code>, <code>reference_*_service.py</code>, <code>panel_metadata_service.py</code>, <code>panelapp_service.py</code></td>
+<td><code>gene_info_*.py</code>, <code>reference_*_service.py</code>, <code>panel_*.py</code>, <code>panelapp_service.py</code></td>
 <td>Genreferentie, referentietracks, panels (hoofdstuk 13)</td>
 </tr>
 <tr>
@@ -5699,7 +5699,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>De sleutel van de ranking-cache (hoofdstuk 12) bevat de versie van het panel en zijn genen en regio's. Een rangschikking op de vorige genen is dus geen exacte treffer meer, en bedient ook geen ander panel meer.</p>
 <p><strong>Mendeliome.</strong> Een gegenereerd panel met de genen die in de Monarch-kennisgraaf een oorzakelijke of geassocieerde relatie met een aandoening hebben. Het wordt opnieuw opgebouwd wanneer een nieuwe Monarch-release wordt geladen, en krijgt dan een nieuwe versie als zijn genen veranderen (hoofdstuk 12).</p>
 <p>De UI verbergt de schrijfknoppen voor wie geen superuser of beheerder is, maar de afscherming zit op de server.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/routers/panels.py</code>, <code>backend/app/services/panel_metadata_service.py</code>, <code>panelapp_service.py</code> en <code>ensembl_gene_ids.py</code> (de vorm van een Ensembl-gen-ID); de pagina's in <code>frontend/src/pages/panels/</code>.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/routers/panels.py</code>, <code>backend/app/services/panel_*.py</code>, <code>panelapp_service.py</code> en <code>ensembl_gene_ids.py</code> (de vorm van een Ensembl-gen-ID); de pagina's in <code>frontend/src/pages/panels/</code>.</p>
 <h2>Ancestry-PCA (verkennend)</h2>
 <p><strong>Buiten het beoogde doel.</strong> De sectie <em>Ancestry (exploratory)</em>, de laatste kaart van de Sample QC van een familie (<code>FamilyAncestryPanel.tsx</code> in <code>FamilySampleQcPage.tsx</code>), toont hoe genetisch gelijk elk lid is aan publieke referentiepopulaties. Ze is niet gevalideerd en niet voor klinische interpretatie, en komt nooit in een ondertekening of een ondertekend record (TF-01 §4, TF-15 §3). De sectie en haar plot zeggen dat: <em>Exploratory — not for clinical use</em>. Ze projecteert elk lid op vier vaste hoofdcomponenten van een publieke referentie en tekent het naast de referentiepersonen. De uitleg voor ontwikkelaars staat in <code>docs/ancestry-pca.md</code>.</p>
 <p><strong>Wat een projectie leest.</strong> De opgeslagen small variants van de familie in ClickHouse, op de referentiemarkers alleen (<code>ancestry_callsets.read_marker_rows</code>): elke callset behalve <code>mito</code>: de rechtstreekse calls van elke caller, genoemd naar de caller (zoals <code>haplotypecaller</code> of <code>deepvariant</code>), <code>nipt</code> (de calls per sample van de monogene NIPT van een zwangerschap, onder de eigen bron van die zwangerschap, <code>nipt_p…</code>) en <code>glimpse2</code> (geïmputeerde genotypes). Dat duurt minder dan een seconde; er wordt geen VCF opnieuw gelezen en niets geregistreerd.</p>
@@ -5852,7 +5852,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>De CNV-catalogus en de herbouw van de kennisbank</td>
 </tr>
 <tr>
-<td><code>backend/app/routers/panels.py</code> · <code>backend/app/services/panel_metadata_service.py</code></td>
+<td><code>backend/app/routers/panels.py</code> · <code>backend/app/services/panel_*.py</code></td>
 <td>Genpanels, versies, Mendeliome</td>
 </tr>
 <tr>
@@ -8131,7 +8131,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Reference data</td>
-<td><code>gene_info_*.py</code>, <code>reference_*_service.py</code>, <code>panel_metadata_service.py</code>, <code>panelapp_service.py</code></td>
+<td><code>gene_info_*.py</code>, <code>reference_*_service.py</code>, <code>panel_*.py</code>, <code>panelapp_service.py</code></td>
 <td>Gene reference, reference tracks, panels (chapter 13)</td>
 </tr>
 <tr>
@@ -11376,7 +11376,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <p>The key of the ranking cache (chapter 12) contains the version of the panel and its genes and regions. A ranking on the earlier genes is therefore not an exact hit, nor does it serve another panel.</p>
 <p><strong>Mendeliome.</strong> A generated panel with the genes that have a causal or associated relationship with a disorder in the Monarch knowledge graph. It is rebuilt when a new Monarch release is loaded, and then gets a new version if its genes change (chapter 12).</p>
 <p>The UI hides the write buttons from anyone who is not a superuser or administrator, but the protection is on the server.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/routers/panels.py</code>, <code>backend/app/services/panel_metadata_service.py</code>, <code>panelapp_service.py</code> and <code>ensembl_gene_ids.py</code> (the form of an Ensembl gene ID); the pages in <code>frontend/src/pages/panels/</code>.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/routers/panels.py</code>, <code>backend/app/services/panel_*.py</code>, <code>panelapp_service.py</code> and <code>ensembl_gene_ids.py</code> (the form of an Ensembl gene ID); the pages in <code>frontend/src/pages/panels/</code>.</p>
 <h2>Ancestry PCA (exploratory)</h2>
 <p><strong>Outside the intended purpose.</strong> The section <em>Ancestry (exploratory)</em>, the last card of a family's Sample QC (<code>FamilyAncestryPanel.tsx</code> in <code>FamilySampleQcPage.tsx</code>), shows how genetically similar each member is to public reference populations. It is not validated and not for clinical interpretation, and never enters a sign-out or a signed record (TF-01 §4, TF-15 §3). The section and its plot say so: <em>Exploratory — not for clinical use</em>. It projects each member onto four fixed principal components of a public reference and plots it next to the reference individuals. The explanation for developers is in <code>docs/ancestry-pca.md</code>.</p>
 <p><strong>What a projection reads.</strong> The family's stored small variants in ClickHouse, at the reference markers only (<code>ancestry_callsets.read_marker_rows</code>): every callset except <code>mito</code>: each caller's direct calls, named after the caller (such as <code>haplotypecaller</code> or <code>deepvariant</code>), <code>nipt</code> (the per-sample calls of a pregnancy's monogenic NIPT, under that pregnancy's own source, <code>nipt_p…</code>) and <code>glimpse2</code> (imputed genotypes). That takes less than a second; no VCF is read again and nothing is registered.</p>
@@ -11529,7 +11529,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>The CNV catalogue and the rebuild of the knowledge base</td>
 </tr>
 <tr>
-<td><code>backend/app/routers/panels.py</code> · <code>backend/app/services/panel_metadata_service.py</code></td>
+<td><code>backend/app/routers/panels.py</code> · <code>backend/app/services/panel_*.py</code></td>
 <td>Gene panels, versions, Mendeliome</td>
 </tr>
 <tr>

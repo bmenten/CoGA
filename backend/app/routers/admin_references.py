@@ -67,7 +67,7 @@ from ..services.monarch_ingest import (
     refresh_monarch,
     search_monarch_associations,
 )
-from ..services.panel_metadata_service import regenerate_mendeliome
+from ..services.panel_panelapp_mendeliome import regenerate_mendeliome
 from ..services.ui_event_pg import list_ui_events
 
 logger = logging.getLogger(__name__)

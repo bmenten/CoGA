@@ -44,7 +44,7 @@ from backend.app.routers import families_structural_variants as structural_varia
 from backend.app.routers import variant_explorer as variant_explorer_router
 from backend.app.services import (
     metadata_service,
-    panel_metadata_service,
+    panel_catalog,
     ped_service,
     reference_metadata_service,
     small_variant_review_tags,
@@ -350,7 +350,7 @@ def test_a_panel_read_by_its_id_in_braces_keeps_its_genes() -> None:
         _Rows([{"panel_id": CANONICAL, "gene": "MYH7", "symbol": None}]),
         _Rows([]),
     )
-    panel = asyncio.run(panel_metadata_service.get_panel_or_404(session, "{" + CANONICAL.upper() + "}"))  # type: ignore[arg-type]
+    panel = asyncio.run(panel_catalog.get_panel_or_404(session, "{" + CANONICAL.upper() + "}"))  # type: ignore[arg-type]
     # The genes were looked up under the id as written, and the panel came back without any.
     assert panel.genes == ["MYH7"]
 

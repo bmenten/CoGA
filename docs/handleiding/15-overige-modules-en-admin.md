@@ -70,7 +70,7 @@ De sleutel van de ranking-cache (hoofdstuk 12) bevat de versie van het panel en 
 
 De UI verbergt de schrijfknoppen voor wie geen superuser of beheerder is, maar de afscherming zit op de server.
 
-**Waar in de code:** `backend/app/routers/panels.py`, `backend/app/services/panel_metadata_service.py`, `panelapp_service.py` en `ensembl_gene_ids.py` (de vorm van een Ensembl-gen-ID); de pagina's in `frontend/src/pages/panels/`.
+**Waar in de code:** `backend/app/routers/panels.py`, `backend/app/services/panel_*.py`, `panelapp_service.py` en `ensembl_gene_ids.py` (de vorm van een Ensembl-gen-ID); de pagina's in `frontend/src/pages/panels/`.
 
 ## Ancestry-PCA (verkennend)
 
@@ -243,7 +243,7 @@ Naast de HTTP-auditlog legt CoGA **betekenisvolle interacties** in de interface 
 | --- | --- |
 | `backend/app/routers/admin.py` | De volledige beheer-API: voor een beheerder, de varianttags, presetfilters en QC-grenzen ook voor een superuser |
 | `backend/app/routers/cnvs.py` · `backend/app/services/clinical_cnv_kb_jobs.py` | De CNV-catalogus en de herbouw van de kennisbank |
-| `backend/app/routers/panels.py` · `backend/app/services/panel_metadata_service.py` | Genpanels, versies, Mendeliome |
+| `backend/app/routers/panels.py` · `backend/app/services/panel_*.py` | Genpanels, versies, Mendeliome |
 | `backend/app/services/panelapp_service.py` | PanelApp |
 | `backend/app/routers/ancestry.py` · `backend/app/services/ancestry_service.py` | De verkennende ancestry-PCA |
 | `backend/app/services/admin_service.py` | Data-inventaris, verwijderen, bronbestanden verifiëren |

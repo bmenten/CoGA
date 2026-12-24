@@ -143,7 +143,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | ACMG en review | `acmg_points.py`, `cnv_acmg_points.py`, `small_variant_review_*.py`, `structural_variant_review_pg.py`, `classification_drift_service.py` | Classificatie, tags, reviewtoestand, drift (hoofdstuk 10) |
 | Gespecialiseerde analyses | `nipt_*.py`, `haplotype_lineage_service.py`, `phased_marker_service.py`, `mitochondrial_analysis.py`, `paraphase_pg.py`, `sample_integrity_*.py`, `family_variant_statistics.py` | NIPT, PGT, mtDNA, Paraphase, sample-QC, de variantsamenvatting (hoofdstuk 8) |
 | Fenotype | `hpo_service.py`, `monarch_*.py` | HPO en Monarch (hoofdstuk 12) |
-| Referentiedata | `gene_info_*.py`, `reference_*_service.py`, `panel_metadata_service.py`, `panelapp_service.py` | Genreferentie, referentietracks, panels (hoofdstuk 13) |
+| Referentiedata | `gene_info_*.py`, `reference_*_service.py`, `panel_*.py`, `panelapp_service.py` | Genreferentie, referentietracks, panels (hoofdstuk 13) |
 | Traceerbaarheid | `audit_log_pg.py`, `clinical_audit_service.py`, `report_signout_service.py`, `hash_chain.py`, `integrity_anchor_service.py`, `event_pipeline.py` | Auditlog, klinische audit, ondertekening, hash-ketens, ankers (hoofdstuk 11) |
 | Robuustheid | `upload_safety.py`, `bounded_download.py`, `auth_rate_limit_pg.py` | Begrensde uploads en downloads, rate limiting |
 | Mail | `outgoing_mail.py`, `account_notifications.py`, `account_activation_mail.py`, `family_assignment_mail.py`, `signout_submission_mail.py` | De mail aan de beheerders over een wachtend account, aan een geactiveerd account, aan wie een familie toegewezen krijgt en over een analyse die ter ondertekening ingediend of teruggestuurd is (hoofdstukken 2, 5 en 11) |
