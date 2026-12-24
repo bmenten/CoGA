@@ -71,6 +71,7 @@ const svResults = (props: Partial<React.ComponentProps<typeof StructuralVariantR
       familyId="FAM1"
       filteredTotal={1}
       linkSearch=""
+      listedAnalysis={null}
       members={[]}
       onPageChange={vi.fn()}
       overallTotal={1}
@@ -209,6 +210,7 @@ describe('Download CSV of the family SV list', () => {
             familyId="FAM1"
             filteredTotal={1}
             linkSearch="?type=DUP"
+            listedAnalysis={null}
             members={[]}
             onPageChange={vi.fn()}
             overallTotal={1}

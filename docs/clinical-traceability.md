@@ -847,6 +847,26 @@ them (`review_tag=report`), one entry per callset or caller that calls it.
   gene reference or the transcripts that reorders an SV's genes, or changes which genes it
   overlaps, reads as a changed description.
 
+**`second_hits`** (REQ-DIAG-003; `services/signed_record_second_hits.py`). The reported variants that hit
+the two copies of one gene, or may, one of them an SV: the pairs of the SV page and the small-variant page
+([snv-sv-compound-het.md](snv-sv-compound-het.md)) of which both variants are reported.
+
+- Each pair (`pairs`) holds the gene, the two variants (`variant`, the SV, and `partner`: kind, ID and
+  name), the phase (`trans`, or `unknown` when neither the reads nor the family tell) and what the phase rests
+  on (`phase_evidence`: `read`, `segregation`, `only_copy`, or null). A pair in cis is none.
+- `cut_offs` holds what both variants passed: those of the *Compound het* preset for the small variant, those
+  of a patient's second hit for the SV. A reported variant that did not pass them is in no pair.
+- An SV of class 4 or 5 passes however common it is, by the review of the analysis signed out alone. The SV page
+  also counts the class of a review in another family the reader may open, or in the family's other analysis; the
+  record does not, so that it is the same whoever signs or checks it. A pair the page shows for such a class only
+  is not in the record.
+- Without a reported SV beside another reported variant, or without an affected member, there is no pair to look
+  for: `cut_offs` is null.
+- The number of other families that have a variant is not in the record, as every import can change it; the
+  limit on it is. The sign-out check compares the section whole. An SV below class 4 that more than 3 other
+  families have since the sign-out makes no pair any more, nor does a small variant that more than 1 other family
+  has and ClinVar does not call (likely) pathogenic, and so reads as a change.
+
 **`unreported_pathogenic`** (REQ-TRACE-031; `services/signed_record_unreported.py`). The variants of
 the analysis whose review shows class 4 or 5 and does not hold the Report tag, small variants and SVs
 or CNVs: each with what names it (its gene and HGVS, or its type, locus and genes; its ID when the
@@ -1411,6 +1431,7 @@ A sign-out of analysis X freezes and checks:
 | Part of the record | X's part |
 | --- | --- |
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
+| `second_hits` | the pairs among the variants X's reviews report, read from X's own callsets and SV callers |
 | `unreported_pathogenic` | the class 4 and 5 variants of X's reviews without the Report tag, named from X's own callsets |
 | `marked_searches` | the searches marked for X, and those marked while the family held no analysis. Each says whether the whole family's variants or pedigree changed since, which the sign-out check does not compare |
 | `known_pathogenic` | X's own callsets and reviews, in the genes of the searches marked for X; null for a carrier screen, a NIPT and a PGT |
@@ -1485,8 +1506,9 @@ report*, *The NIPT report*, below).
   built (`kept_computations`): a change, also one made while the record was being built, makes the
   check build it again, never answer "unchanged" from a record built before it. A version that
   cannot be read keeps nothing. The package folders are read at every check, never kept. A carrier
-  screen's record is never kept either, so each of its checks builds it: its couple is also read on how
-  many other families have a variant, which no version covers. Only the
+  screen's record is never kept either, and nor is one that looked for second hits (`second_hits`, its
+  `cut_offs` not null): both are also read on how many other families have a variant or an SV, which no
+  version covers. Only the
   check keeps records: a sign-out, and the signed record it freezes, are built whole each time.
 
 | Input the record reads | Its version | Where |

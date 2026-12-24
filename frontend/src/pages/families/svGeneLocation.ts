@@ -1,5 +1,6 @@
 import { plural } from '../../lib/countOf';
 import type { SvGeneLocationOut, SvGeneOverlapOut } from '../../lib/apiSchema.generated';
+import { structuralTypeLabel } from './reportNarrative';
 import type { StructuralVariant } from './structuralVariantSearch';
 
 // Where an SV lies against the genes, as the SV list serves it (`gene_location`): over exons
@@ -60,6 +61,18 @@ export const svGeneExonText = (gene: Pick<SvGeneOverlapOut, 'exons' | 'introns' 
 /** One gene's overlap as the card and the table name it: "whole gene" where the SV spans it whole. */
 export const svGeneOverlapText = (gene: SvGeneOverlapExons): string =>
   gene.whole_transcript ? 'whole gene' : svGeneExonText(gene);
+
+/** What an SV does to one gene: "deletion of exons 3–5 of 27", "inversion in intron 4 of 26", "deletion of the whole gene". */
+export const svInGeneText = ({
+  sv_type: type,
+  copy_change: copyChange,
+  overlap,
+}: {
+  sv_type: string;
+  copy_change: string | null;
+  overlap: SvGeneOverlapExons;
+}): string =>
+  `${structuralTypeLabel(type)} ${copyChange ? 'of' : 'in'} ${overlap.whole_transcript ? 'the whole gene' : svGeneExonText(overlap)}`;
 
 /**
  * The genes an SV's card is headed by, in the order the SV list ranks them (`sv_gene_ranking`):

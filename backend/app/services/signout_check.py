@@ -13,8 +13,9 @@ served only while none of its inputs changed: a change, also one made while the 
 built, makes the check build it again. The package folders are the exception: the check walks
 them itself at every view (``package_folder_sign_out``), and their section is never kept.
 
-How many other families have a variant or an SV has no version. A carrier screen's record is never kept,
-because its couple is read on it. In a rare-disease record it decides only whether one recessive copy
+How many other families have a variant or an SV has no version. The record of a carrier screen, whose couple
+is read on it, and one that reports an SV beside another variant, where it decides whether the two are each
+other's second hit, are never kept. In a rare-disease record it decides only whether one recessive copy
 ClinVar calls pathogenic is named or counted, by its possible second hit
 (``signed_record_known_pathogenic``): a kept record holds that as it was when the record was built.
 
@@ -39,6 +40,7 @@ from ..core.coga_logging import describe_error
 from ..core.postgres import get_postgres_sessionmaker
 from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.signed_record import ReportSnapshot, ReportSnapshotBody
+from ..schemas.signed_record_second_hits import SnapshotSecondHits
 from .access_control import CurrentUser
 from .clickhouse_interval_tracks import get_family_interval_data_version
 from .clickhouse_variant_storage import (
@@ -92,7 +94,7 @@ REPORT_CONTENT_SECTIONS = (
     "finding_review_drift",
     "unreviewed_findings",
     # What the analysis looked at (signed_record_sections): the members it read, the variant
-    # descriptions, the gene panels applied, the reference-data releases, the repeat
+    # descriptions, their second hits, the gene panels applied, the reference-data releases, the repeat
     # expansions, the Paraphase results, the coverage tracks, the delivered package and its
     # corrections at intake and, in a carrier screen, what the couple carries together, in a PGT
     # family, the embryo calls, in a monogenic NIPT family, the NIPT results.
@@ -300,6 +302,7 @@ async def _record_fingerprints(
         )
     if (
         record.carrier_couple is not None
+        or (isinstance(record.second_hits, SnapshotSecondHits) and record.second_hits.cut_offs is not None)
         or snapshot_gaps(record)
         or READ_FAILURE_NOTES.intersection(record.sample_qc.notes)
     ):
@@ -330,8 +333,8 @@ async def _kept_record_fingerprints(
 
     async def _after_version() -> str:
         # A build one of whose reads failed (a section frozen as unavailable, a Sample QC
-        # note of a failed read) and a carrier screen's are answered and never kept: a value no
-        # other read gives.
+        # note of a failed read), a carrier screen's and one that read the second hits are answered
+        # and never kept: a value no other read gives.
         if not_to_keep:
             return f"not-kept:{secrets.token_hex(8)}"
         return await _input_versions(context, nipt)

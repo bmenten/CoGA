@@ -28,6 +28,7 @@ import {
 import { SV_IGV_FLANK_BP, buildStructuralVariantNavigation } from './structuralVariantNavigation';
 import { svParentsText, svWithParents } from './structuralVariantParents';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
+import SvSecondHits from './SvSecondHits';
 import VariantScoreCell from './VariantScoreCell';
 import { KEPT_KNOWN_CNV_HINT, SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import { useFamilyReadOnly } from '../../lib/familyAccess';
@@ -39,6 +40,8 @@ import { listColumnSort, type ListSortControl, type StructuralVariantSortColumn 
 interface StructuralVariantTableProps {
   familyId?: string;
   linkSearch: string;
+  // The analysis whose SVs the list holds, which the links to their second hits name.
+  listedAnalysis: string | null;
   members: StructuralVariantFamilyMember[];
   projectId?: string;
   variants: StructuralVariant[];
@@ -100,6 +103,7 @@ export const formatStructuralLength = (length?: number | null) => {
 export default function StructuralVariantTable({
   familyId,
   linkSearch,
+  listedAnalysis,
   members,
   projectId,
   variants,
@@ -149,6 +153,11 @@ export default function StructuralVariantTable({
             {visible.gene_location && (
               <th title="Where the SV lies against the protein-coding genes: for one or two genes their exons (of how many), the whole gene or an intron; for more, how many genes; or between genes">
                 Gene location
+              </th>
+            )}
+            {visible.second_hits && (
+              <th title="The small variants and other SVs that hit the other copy of a gene the SV damages, or may">
+                Second hits
               </th>
             )}
             {visible.cytoband && <th>Band</th>}
@@ -213,6 +222,22 @@ export default function StructuralVariantTable({
                       </div>
                     ) : (
                       <span className="table-empty">—</span>
+                    )}
+                  </td>
+                )}
+                {visible.second_hits && (
+                  <td className="sv-gene-location-cell">
+                    {variant.second_hit_genes?.length ? (
+                      <div className="sv-gene-location">
+                        <SvSecondHits
+                          genes={variant.second_hit_genes}
+                          familyId={familyId}
+                          projectId={projectId}
+                          analysis={listedAnalysis}
+                        />
+                      </div>
+                    ) : (
+                      <span className="table-empty">{variant.second_hit_genes ? '—' : 'not read'}</span>
                     )}
                   </td>
                 )}
@@ -426,7 +451,7 @@ export default function StructuralVariantTable({
             })
           ) : (
             <tr>
-              <td colSpan={hasPriority ? 21 : 20}>
+              <td colSpan={hasPriority ? 25 : 24}>
                 <p className="table-empty">No structural variants match the current search.</p>
               </td>
             </tr>

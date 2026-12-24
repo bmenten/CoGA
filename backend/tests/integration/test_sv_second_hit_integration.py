@@ -10,6 +10,11 @@ A daughter with both parents, whose callers call each of them apart, and one gen
 - the presets that look for pairs list the small variant with its SV, and one called homozygous on the
   only copy a deletion leaves; the ranking they are served from is made again once a review makes
   another SV count;
+- the SV page, plain, filtered and ranked, and its export name the same pairs from the SV's side, on each row
+  of one SV, and two SVs that hit one gene; without the gene reference's transcripts they say so;
+- a record that reports both variants of a pair holds it, read inside the sign-out's transaction, whose
+  locks it leaves in place; a common SV that only another family's review classes 5 makes a pair on the page
+  and none in the record;
 - a class 5 review and a new SV reach the badge at once, as does a new gene reference;
 - a page of many variants sends as many queries as a page of one.
 
@@ -43,7 +48,7 @@ from backend.tests.integration._signed_analyses import fresh_project
 pytestmark = pytest.mark.integration
 
 _MEMBERS = {"PROBAND": ("proband", "female"), "MOTHER": ("mother", "female"), "FATHER": ("father", "male")}
-_CSQ = "Allele|Consequence|IMPACT|SYMBOL|Gene|Feature_type|Feature|BIOTYPE"
+_CSQ = "Allele|Consequence|IMPACT|SYMBOL|Gene|Feature_type|Feature|BIOTYPE|CANONICAL"
 
 # Each gene has five exons of 100 bases, the first at its start and one every 1,000 bases on. Its small
 # variant is at +50, in the first exon, or where said here.
@@ -123,6 +128,15 @@ class _Family:
             self.session, context=self.context, **{"page": 1, "page_size": 100, **options}
         )
 
+    async def sv_page(self, *, prioritize: bool = False, **filters: Any) -> Any:
+        from backend.app.services.clickhouse_family_variants import get_family_structural_variants_page
+        from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+
+        return await get_family_structural_variants_page(
+            self.session, context=self.context, page=1, page_size=100, prioritize=prioritize,
+            filters=StructuralVariantQueryFilters(page=1, page_size=100, **filters),
+        )
+
     async def badges(self) -> dict[str, tuple[Any, ...] | None]:
         """By gene: whether its badge counts, its phase and evidence, and each SV's reason."""
         page = await self.page()
@@ -144,7 +158,7 @@ def _small_variant(gene: str, tag: str) -> Any:
     mother lacks it."""
     position = _GENES[gene] + _AT.get(gene, 50)
     annotations = vep_annotations(
-        _CSQ, [f"T|missense_variant|MODERATE|{gene}|ENSG-{gene}|Transcript|TX-{gene}|protein_coding"]
+        _CSQ, [f"T|missense_variant|MODERATE|{gene}|ENSG-{gene}|Transcript|TX-{gene}|protein_coding|YES"]
     )
     record = small_variant(f"1-{position}-C-T", annotations)
     [call] = record.calls
@@ -156,6 +170,29 @@ def _small_variant(gene: str, tag: str) -> Any:
             replace(call, sample=f"MOTHER-{tag}", gt="0/0", af=[0.0], ad=[30, 0]),
         ],
     )
+
+
+async def _family_of(session: Any, label: str, project: str, members: dict[str, tuple[str, str]], tag: str) -> str:
+    """A family of ``project`` with ``members``, the proband affected."""
+    family_uuid = await fresh_family(session, label)
+    await session.execute(
+        text("INSERT INTO family_projects (family_id, project_id) VALUES (CAST(:f AS uuid), CAST(:p AS uuid))"),
+        {"f": family_uuid, "p": project},
+    )
+    for name, (role, sex) in members.items():
+        await session.execute(
+            text(
+                "WITH sample AS (INSERT INTO samples (sample_id, family_id, sex) "
+                "VALUES (:s, CAST(:f AS uuid), :sex) RETURNING id) "
+                "INSERT INTO family_members (family_id, sample_id, role, clinical_status) "
+                "SELECT CAST(:f AS uuid), id, :role, :status FROM sample"
+            ),
+            {
+                "s": f"{name}-{tag}", "f": family_uuid, "sex": sex, "role": role,
+                "status": "affected" if role == "proband" else "unaffected",
+            },
+        )
+    return family_uuid
 
 
 def _run(scenario: Callable[[_Family], Awaitable[None]]) -> None:
@@ -170,24 +207,7 @@ def _run(scenario: Callable[[_Family], Awaitable[None]]) -> None:
         assembly, label = f"GRCh38.p{int(tag, 16)}", f"FAM-{tag}"
         async with get_postgres_sessionmaker()() as session:
             project, _assembly_id, _species = await fresh_project(session, f"project {tag}", assembly)
-            family_uuid = await fresh_family(session, label)
-            await session.execute(
-                text("INSERT INTO family_projects (family_id, project_id) VALUES (CAST(:f AS uuid), CAST(:p AS uuid))"),
-                {"f": family_uuid, "p": project},
-            )
-            for name, (role, sex) in _MEMBERS.items():
-                await session.execute(
-                    text(
-                        "WITH sample AS (INSERT INTO samples (sample_id, family_id, sex) "
-                        "VALUES (:s, CAST(:f AS uuid), :sex) RETURNING id) "
-                        "INSERT INTO family_members (family_id, sample_id, role, clinical_status) "
-                        "SELECT CAST(:f AS uuid), id, :role, :status FROM sample"
-                    ),
-                    {
-                        "s": f"{name}-{tag}", "f": family_uuid, "sex": sex, "role": role,
-                        "status": "affected" if name == "PROBAND" else "unaffected",
-                    },
-                )
+            family_uuid = await _family_of(session, label, project, _MEMBERS, tag)
             for parent in ("MOTHER", "FATHER"):
                 await session.execute(
                     text(
@@ -313,6 +333,158 @@ def test_the_presets_that_look_for_pairs_list_a_small_variant_with_its_sv() -> N
     _run(scenario)
 
 
+def _partners(page: Any) -> dict[int, list[tuple[Any, ...]]]:
+    """By the start of each SV with a second hit: its second hits, each with its gene, place there and phase."""
+    assert page.sv_second_hit_unavailable is False
+    return {
+        sv.start: [
+            (gene.gene, partner.start - _GENES[gene.gene], partner.phase, partner.phase_evidence)
+            for gene in sv.second_hit_genes
+            for partner in (*gene.small_variants, *gene.structural_variants)
+        ]
+        for sv in page.variants
+        if sv.second_hit_genes
+    }
+
+
+async def _write_two_svs_in_one_gene(family: _Family) -> None:
+    """In FREE, whose small variant is the father's: a deletion of the mother's and one of the father's, each
+    parent's own call of it 10 bases on."""
+    await family.write(
+        [
+            family.sv("PROBAND", "FREE", (900, 1_200)),
+            family.sv("MOTHER", "FREE", (910, 1_200)),
+            family.sv("PROBAND", "FREE", (3_900, 4_200)),
+            family.sv("FATHER", "FREE", (3_910, 4_200)),
+        ]
+    )
+
+
+def test_the_sv_page_and_its_export_name_the_second_hits_of_each_sv() -> None:
+    from backend.app.services.clickhouse_family_variants import export_family_structural_variants
+    from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+
+    async def scenario(family: _Family) -> None:
+        await _write_one_sv_per_case(family)
+        await _write_two_svs_in_one_gene(family)
+
+        trans, only, free = (_GENES[gene] for gene in ("TRANS", "ONLY", "FREE"))
+        small_in_trans = [("TRANS", 50, "trans", "segregation")]
+        # The maternal deletion of FREE hits the other copy than the paternal small variant and deletion.
+        of_the_maternal = [("FREE", 50, "trans", "segregation"), ("FREE", 3_900, "trans", "segregation")]
+        of_the_paternal = [("FREE", 900, "trans", "segregation")]
+        listed = {
+            # One SV has a row in the daughter's file and, a little on, in her parent's.
+            trans + 1_900: small_in_trans,
+            trans + 1_940: small_in_trans,
+            only + 1_900: [("ONLY", 2_050, "trans", "only_copy")],
+            free + 900: of_the_maternal,
+            free + 910: of_the_maternal,
+            free + 3_900: of_the_paternal,
+            free + 3_910: of_the_paternal,
+        }
+        plain, ranked = await family.sv_page(), await family.sv_page(prioritize=True)
+        assert _partners(plain) == _partners(await family.sv_page(exonic_only=True)) == _partners(ranked) == listed
+        assert {
+            sv.start for sv in ranked.variants if "compound_het" in sv.priority.segregation_modes
+        } == listed.keys()
+
+        export = await export_family_structural_variants(
+            family.session, context=family.context, filters=StructuralVariantQueryFilters(page=1, page_size=100)
+        )
+        assert {sv.id: sv.second_hit_genes for sv in export.rows} == {
+            sv.id: sv.second_hit_genes for sv in plain.variants
+        }
+
+    _run(scenario)
+
+
+def test_the_signed_record_holds_the_pairs_of_the_reported_variants_and_lets_no_lock_go() -> None:
+    from backend.app.services.signed_record_second_hits import second_hits
+
+    async def scenario(family: _Family) -> None:
+        await _write_one_sv_per_case(family)
+        await _write_two_svs_in_one_gene(family)
+
+        def sv_id(gene: str, span: tuple[int, int] = _OVER_TWO_EXONS) -> str:
+            return str(family.sv("PROBAND", gene, span).variant_id)
+
+        async def holds_the_lock() -> bool:
+            return bool(
+                (
+                    await family.session.execute(
+                        text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
+                    )
+                ).scalar_one()
+            )
+
+        maternal, paternal = sv_id("FREE", (900, 1_200)), sv_id("FREE", (3_900, 4_200))
+        small = [f"1-{_GENES[gene] + _AT.get(gene, 50)}-C-T" for gene in ("TRANS", "COMMON", "INSIDE")]
+        reported = {
+            "reported_ids": small,
+            "structural_ids": [sv_id("TRANS"), sv_id("COMMON"), sv_id("INSIDE"), maternal, paternal],
+        }
+        # As a sign-out reads it: inside a savepoint of the transaction that holds its locks, the family's SV
+        # index not yet built.
+        await family.session.execute(text("SELECT pg_advisory_xact_lock(hashtext('sign-out'))"))
+        async with family.session.begin_nested():
+            signed = await second_hits(family.session, family.context, **reported)
+        assert await holds_the_lock()
+        await family.session.commit()
+        assert not await holds_the_lock()
+
+        assert [
+            (pair.gene, pair.variant.variant_id, pair.partner.variant_id, pair.phase, pair.phase_evidence)
+            for pair in signed.pairs
+        ] == [
+            ("FREE", maternal, paternal, "trans", "segregation"),
+            ("TRANS", sv_id("TRANS"), small[0], "trans", "segregation"),
+        ]
+        # The check a second later reads the same.
+        assert await second_hits(family.session, family.context, **reported) == signed
+
+    _run(scenario)
+
+
+def test_the_signed_record_counts_a_common_sv_by_its_own_class_not_by_another_familys() -> None:
+    from backend.app.schemas import StructuralVariantReviewUpdate
+    from backend.app.services.family_metadata_context import build_family_metadata_context
+    from backend.app.services.signed_record_second_hits import second_hits
+    from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
+
+    async def scenario(family: _Family) -> None:
+        session, common = family.session, family.sv("PROBAND", "COMMON", info={"Allele_Freq_ALL_Control": 0.03})
+        await family.write([common])
+        label = f"OTHER-{family.tag}"
+        other = await _family_of(session, label, family.project, {"OTHER": ("proband", "female")}, family.tag)
+        await session.commit()
+        await family.write([family.sv("OTHER", "COMMON")], other)
+
+        async def classify(context: Any) -> None:
+            await upsert_structural_variant_review(
+                session, context=context, variant_id=common.variant_id, user=family.user,
+                payload=StructuralVariantReviewUpdate(tags=["acmg_class_5"], classification="Pathogenic - class 5"),
+            )
+
+        async def signed() -> list[tuple[str, str]]:
+            # As the record is built, for whoever signs it (``report_signout_service._report_snapshot``).
+            read_for = replace(family.context, user_project_ids=frozenset())
+            record = await second_hits(
+                session, read_for, reported_ids=[f"1-{_GENES['COMMON'] + 50}-C-T"], structural_ids=[common.variant_id]
+            )
+            return [(pair.gene, pair.variant.variant_id) for pair in record.pairs]
+
+        # The page counts the class of a review the reader may open; not every reader of the record may.
+        await classify(await build_family_metadata_context(session, family_identifier=label, user=family.user))
+        assert (await family.badges())["COMMON"] == (True, "unknown", None, [None])
+        assert await signed() == []
+
+        await classify(family.context)
+        assert await signed() == [("COMMON", common.variant_id)]
+
+    _run(scenario)
+
+
 def test_a_review_a_new_sv_and_a_new_gene_reference_reach_the_badge() -> None:
     from backend.app.schemas import StructuralVariantReviewUpdate
     from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
@@ -352,6 +524,8 @@ def test_svs_whose_genes_are_not_known_are_never_shown_as_no_second_hit() -> Non
         for prioritize in (False, True):
             pairs = await family.page(inheritance="compound_het", prioritize=prioritize)
             assert (pairs.sv_second_hit_unavailable, pairs.total) == (True, 0)
+            svs = await family.sv_page(prioritize=prioritize)
+            assert (svs.sv_second_hit_unavailable, [sv.second_hit_genes for sv in svs.variants]) == (True, [None])
 
     _run(scenario)
 

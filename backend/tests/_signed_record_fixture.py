@@ -1109,6 +1109,41 @@ SNAPSHOT_BODY: dict[str, Any] = {
             }
         ],
     },
+    "second_hits": {
+        "cut_offs": {
+            "small_variants": {
+                "impacts": ["HIGH", "MODERATE"],
+                "canonical_transcript_only": True,
+                "min_spliceai": 0.2,
+                "max_gnomad_af": 0.02,
+                "max_gnomad_popmax_af": 0.02,
+                "max_other_families": 1,
+                "clinvar_pathogenic_passes": True,
+                "min_genotype_quality": 15,
+                "min_depth": 6,
+                "min_allele_fraction": 0.18,
+                "min_alt_reads": 3,
+            },
+            "structural_variants": {"population_af_below": 0.01, "max_other_families": 3, "min_supporting_reads": 4},
+        },
+        "pairs": [
+            {
+                "gene": "CFTR",
+                "variant": {
+                    "kind": "structural_variant",
+                    "variant_id": "sniffles2:7-117480000-117520000-DEL",
+                    "name": "DEL 7:117480000-117520000 (CFTR)",
+                },
+                "partner": {
+                    "kind": "small_variant",
+                    "variant_id": "7-117530975-G-A",
+                    "name": "CFTR c.1521_1523del p.Phe508del",
+                },
+                "phase": "trans",
+                "phase_evidence": "segregation",
+            }
+        ],
+    },
     "unreported_pathogenic": {
         "variants": [
             {
@@ -1697,6 +1732,7 @@ def record_sections() -> dict[str, Any]:
         "members": {"members": []},
         "clinical_question": {"phenotypes": [], "indications": []},
         "variant_descriptions": {"small": [], "structural": []},
+        "second_hits": {"cut_offs": None, "pairs": []},
         "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
         "marked_searches": {"searches": []},
         "known_pathogenic": None,
@@ -1870,6 +1906,7 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
             "package_source_changes": [],
             "reported_variants": [],
             "reported_structural_variants": [],
+            "second_hits": {"cut_offs": None, "pairs": []},
             "unreported_pathogenic": {"variants": [], "one_partner_only": 0},
             "marked_searches": {"searches": []},
             "carrier_couple": None,

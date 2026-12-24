@@ -25,6 +25,7 @@ const ALL_COLUMNS = {
   source: true,
   gene: true,
   gene_location: true,
+  second_hits: true,
   cytoband: true,
   inheritance: true,
   control_af: true,
@@ -77,6 +78,7 @@ const renderTable = (props: Partial<React.ComponentProps<typeof StructuralVarian
         familyId="F1"
         projectId="P1"
         linkSearch="?type=DEL"
+        listedAnalysis={null}
         members={[
           familyMember({ sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' }),
           familyMember({ sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' }),
@@ -104,6 +106,30 @@ describe('the "In CoGA" column', () => {
   it('says nothing for an SV that is rare enough', () => {
     renderTable();
     expect(within(row()).queryByText('Kept: known CNV')).toBeNull();
+  });
+});
+
+describe('the "Second hits" column', () => {
+  it('names the variants on the other copy, a dash where there is none, and says when they were not read', () => {
+    const hit = {
+      variant_id: '13-32316461-A-G', chr: '13', start: 32_316_461, end: 32_316_461, hgvsc: null, hgvsp: null,
+      phase: 'trans' as const, phase_evidence: 'read' as const,
+    };
+    renderTable({
+      listedAnalysis: 'long_read_wgs',
+      variants: [
+        sv({ id: 'one', second_hit_genes: [{ gene: 'BRCA2', small_variants: [hit], structural_variants: [] }] }),
+        sv({ id: 'none', second_hit_genes: [] }),
+        sv({ id: 'unread', second_hit_genes: null }),
+      ],
+    });
+    const column = screen.getAllByRole('columnheader').findIndex((header) => header.textContent === 'Second hits');
+    const cells = screen.getAllByRole('row').slice(1).map((line) => within(line).getAllByRole('cell')[column].textContent);
+    expect(cells).toEqual(['Second hit in BRCA213-32316461-A-G In trans · read-backed', '—', 'not read']);
+    expect(screen.getByRole('link', { name: '13-32316461-A-G' })).toHaveAttribute(
+      'href',
+      '/families/F1/small-variants?locus=13%3A32316461-32316461&analysis=long_read_wgs&project_id=P1',
+    );
   });
 });
 
@@ -257,6 +283,7 @@ describe('StructuralVariantTable', () => {
         <StructuralVariantTable
           familyId="F1"
           linkSearch=""
+          listedAnalysis={null}
           members={[]}
           variants={[sv()]}
           listSort={{ sort: null, onSort: vi.fn() }}
@@ -278,6 +305,7 @@ describe('StructuralVariantTable', () => {
           <StructuralVariantTable
             familyId="F1"
             linkSearch=""
+            listedAnalysis={null}
             members={[]}
             variants={[sv({ review: reviewOf({ variant_id: 'sv1', tags: ['report'] }) })]}
             listSort={{ sort: null, onSort: vi.fn() }}
@@ -475,6 +503,7 @@ describe('StructuralVariantTable', () => {
           familyId="F1"
           projectId="P1"
           linkSearch=""
+          listedAnalysis={null}
           members={[familyMember({ sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' })]}
           variants={[spectre, sniffles]}
           listSort={{ sort: null, onSort: vi.fn() }}

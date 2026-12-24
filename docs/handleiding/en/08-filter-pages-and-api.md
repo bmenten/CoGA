@@ -215,7 +215,16 @@ A small variant and an SV that counts also form a **pair** together (`small_vari
 - a pair in cis drops out, as do a heterozygous call inside the deletion, an SV that is the small variant itself and a man's one copy on X or Y;
 - an unknown phase is shown as *Not resolved by reads or segregation*: the two may then lie on one copy.
 
-The SV belongs to the gene that the small variant's card names. A variant without a pair keeps its mark. The pair has no review of its own: the small variant and the SV each keep theirs, and the signed record holds them apart.
+The SV belongs to the gene that the small variant's card names. A variant without a pair keeps its mark. The pair has no review of its own: the small variant and the SV each keep theirs.
+
+The **SV page** shows the same from the SV's side (`sv_second_hit_pairs.py`). An SV that counts gets a line *Second hit in BRCA2* on its card, and a column *Second hits* in the table and the CSV. It names what hits the other copy of the gene, or may, each with its phase and a link:
+
+- the small variants that pass the cut-offs of the *Compound het* preset. Those cut-offs are fixed here (`second_hit_small_variants.py`), whatever the filter on the small-variant page says;
+- any other SV that counts in that gene, by the same rules: every affected person has both SVs, no unaffected person has both, and they are not in cis. One SV that two callers found is never its own second hit, also when the callers give it another type.
+
+Three names are shown at once, those in trans first; a click on the number opens the rest. When CoGA cannot read the second hits, the page says so, and the table and the CSV say *not read*.
+
+When both variants of a pair with an SV are reported, the signed record holds the pair, with its phase and the cut-offs (`second_hits`, chapter 11).
 
 A deletion is a `DEL` (also `DEL:ME`), a `LOSS` or `CNV_LOSS`, or a `CNV`, unless the stored copy number of its carriers shows no loss; the ranking of the SVs reads a deletion the same way (chapter 12). For each family CoGA keeps an index of the genes its SVs overlap. Every change to a family's SVs (an import, an upload for one sample, a deletion) changes a version in ClickHouse (`SV/family_data_version`). When that has changed, or the gene reference was loaded again, CoGA rebuilds the index the next time the page opens. The full rules are in the app (*Docs → SNV + SV compound heterozygosity*, `frontend/src/content/docs/sv-second-hit.md`) and in `docs/snv-sv-compound-het.md`.
 
@@ -238,7 +247,7 @@ The result is listed **by gene**, like a pair: each gene is one result, with eve
 
 The built-in preset *Expanded carrier screening* turns the choice on, together with the gene panel *BeGECS v3* (the panel of that name in CoGA, in its current version; without such a panel the screen reads every gene), a population frequency below 5% (popmax included), impact HIGH or MODERATE, at most 1 other family with the allele in the same callset, and ClinVar pathogenic or likely pathogenic as an exception to the impact, the frequency and the recurrence limits. In this way a founder variant above 5% in a population stays in, as does a pathogenic synonymous or splice-region variant. The preset leaves out ClinVar benign and likely benign: such a variant never makes a gene one in which both partners carry a variant. Without an impact filter, a long-read genome contains hundreds of thousands of variants below that limit: the search then stops at its candidate limit long before chrX, and the X-linked rule never sees the partners' variants.
 
-**Where in the code:** the pairs in `small_variant_inheritance_pairs.py` and `SmallVariantGroupCards.tsx`; the phase rule via the parents in `backend/app/services/compound_het_phase.py`; the second hit in `sv_second_hit_partners.py` (which SV counts), `sv_second_hit_phase.py` (the phase and the mark), `small_variant_sv_pairs.py` (the pairs with an SV) and `sv_gene_index_service.py` (the index); the label in `one_of_two_alleles.py`, `gene_inheritance_fit.py` and `OneOfTwoAlleles.tsx`; the carrier screening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` and `SmallVariantGroupCards.tsx`.
+**Where in the code:** the pairs in `small_variant_inheritance_pairs.py` and `SmallVariantGroupCards.tsx`; the phase rule via the parents in `backend/app/services/compound_het_phase.py`; the second hit in `sv_second_hit_partners.py` (which SV counts), `sv_second_hit_phase.py` (the phase and the mark), `small_variant_sv_pairs.py` (the pairs with an SV), `sv_second_hit_pairs.py` and `SvSecondHits.tsx` (an SV's second hits) and `sv_gene_index_service.py` (the index); the label in `one_of_two_alleles.py`, `gene_inheritance_fit.py` and `OneOfTwoAlleles.tsx`; the carrier screening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` and `SmallVariantGroupCards.tsx`.
 
 ## Part A — Structural variants
 

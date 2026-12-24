@@ -4079,6 +4079,7 @@ export interface NiptVariantOut {
   one_of_two_alleles: OneOfTwoAllelesOut | null;
   sv_recurrence: SvRecurrenceOut | null;
   sv_parents: SvParentOut[];
+  second_hit_genes: SvSecondHitGeneOut[] | null;
   nipt: NiptClassificationOut;
 }
 
@@ -5403,6 +5404,7 @@ export interface ReportSnapshot {
   members: Unavailable | SnapshotMembers;
   clinical_question: Unavailable | SnapshotClinicalQuestion;
   variant_descriptions: Unavailable | SnapshotVariantDescriptions;
+  second_hits: Unavailable | SnapshotSecondHits;
   unreported_pathogenic: Unavailable | SnapshotUnreportedPathogenic;
   marked_searches: Unavailable | SnapshotMarkedSearches;
   known_pathogenic: Unavailable | SnapshotKnownPathogenic | null;
@@ -7341,6 +7343,62 @@ export interface SnapshotSecondHit {
   structural_variants_read: boolean;
 }
 
+export interface SnapshotSecondHitCutOffs {
+  small_variants: SnapshotSecondHitSmallCutOffs;
+  structural_variants: SnapshotSecondHitSvCutOffs;
+}
+
+/** Two reported variants of one gene, the SV first; of two SVs, the first by place. */
+export interface SnapshotSecondHitPair {
+  gene: string;
+  variant: SnapshotSecondHitVariant;
+  partner: SnapshotSecondHitVariant;
+  phase: "trans" | "unknown";
+  phase_evidence: "only_copy" | "read" | "segregation" | null;
+}
+
+/** What a small variant passed: the *Compound het* preset (``second_hit_small_variants``). */
+export interface SnapshotSecondHitSmallCutOffs {
+  impacts: string[];
+  canonical_transcript_only: boolean;
+  min_spliceai: number;
+  max_gnomad_af: number;
+  max_gnomad_popmax_af: number;
+  max_other_families: number;
+  clinvar_pathogenic_passes: boolean;
+  min_genotype_quality: number;
+  min_depth: number;
+  min_allele_fraction: number;
+  min_alt_reads: number;
+}
+
+/**
+ * What an SV passed (``sv_second_hit_partners``): its population frequency lies below the limit. An SV
+ * that the review of the analysis signed out puts in class 4 or 5 and a known syndrome's loss or gain pass
+ * whatever their frequency.
+ */
+export interface SnapshotSecondHitSvCutOffs {
+  population_af_below: number;
+  max_other_families: number;
+  min_supporting_reads: number;
+}
+
+/** A reported variant of a pair, by the ID it is reported under, and what names it to a reader. */
+export interface SnapshotSecondHitVariant {
+  kind: "small_variant" | "structural_variant";
+  variant_id: string;
+  name: string;
+}
+
+/**
+ * The pairs among the reported variants. ``cut_offs`` is null, and no pair was looked for, where there
+ * can be none: no reported SV beside another reported variant, or no affected member.
+ */
+export interface SnapshotSecondHits {
+  cut_offs: SnapshotSecondHitCutOffs | null;
+  pairs: SnapshotSecondHitPair[];
+}
+
 /**
  * The gene's place on the ACMG list of secondary findings, with which variants the list asks to
  * report, in its own words. ``possible``: false where it asks for two and the variant is one.
@@ -7800,6 +7858,16 @@ export interface SvSecondHitFilterOut {
 }
 
 /**
+ * A gene an SV hits on one copy, with the variants that hit the other, or may: one or more, those
+ * in trans first.
+ */
+export interface SvSecondHitGeneOut {
+  gene: string;
+  small_variants: SvSmallVariantPartnerOut[];
+  structural_variants: SvStructuralPartnerOut[];
+}
+
+/**
  * The gene of this small variant is also hit by a structural variant — the cross-type
  * "second hit" that can complete a recessive (compound-het) genotype.
  */
@@ -7834,6 +7902,32 @@ export interface SvSecondHitSvOut {
   phase: string;
   phase_evidence: string | null;
   not_counted: string | null;
+}
+
+/** A small variant that passes the cut-offs of the *Compound het* preset. */
+export interface SvSmallVariantPartnerOut {
+  variant_id: string;
+  chr: string;
+  start: number;
+  end: number;
+  phase: "trans" | "unknown";
+  phase_evidence: "only_copy" | "read" | "segregation" | null;
+  hgvsc: string | null;
+  hgvsp: string | null;
+}
+
+/** Another SV that counts as a second hit (``sv_second_hit_partners``). */
+export interface SvStructuralPartnerOut {
+  variant_id: string;
+  chr: string;
+  start: number;
+  end: number;
+  phase: "trans" | "unknown";
+  phase_evidence: "only_copy" | "read" | "segregation" | null;
+  source: string | null;
+  sv_type: string;
+  copy_change: "loss" | "gain" | null;
+  overlap: SvGeneOverlapBase;
 }
 
 export interface Token {
@@ -8135,6 +8229,7 @@ export interface VariantOut {
   one_of_two_alleles: OneOfTwoAllelesOut | null;
   sv_recurrence: SvRecurrenceOut | null;
   sv_parents: SvParentOut[];
+  second_hit_genes: SvSecondHitGeneOut[] | null;
 }
 
 export interface VariantPage {

@@ -720,6 +720,7 @@ const SIGNED_SNAPSHOT = {
     drifted: [],
     drifted_count: 0
   },
+  second_hits: { cut_offs: null, pairs: [] },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
   known_pathogenic: {
@@ -1851,6 +1852,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     drifted: [],
     drifted_count: 0
   },
+  second_hits: { cut_offs: null, pairs: [] },
   unreported_pathogenic: { variants: [], one_partner_only: 0 },
   marked_searches: { searches: [] },
   known_pathogenic: {

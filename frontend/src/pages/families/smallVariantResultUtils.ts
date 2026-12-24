@@ -1,6 +1,7 @@
 import { compareChromosomes, normalizeChrom } from '../../lib/chromosomes';
 import { type ClinvarClass, clinvarClass } from '../../lib/clinvar';
 import { decipherGeneHref } from '../../lib/decipher';
+import { withAnalysisParam } from '../../lib/familyAnalyses';
 import { geneInfoHref } from '../../lib/geneInfo';
 import { hgvsWithoutAccession } from '../../lib/hgvs';
 import { omimGeneHref } from '../../lib/omim';
@@ -640,6 +641,20 @@ export const buildSmallVariantGeneInfoHref = (
   projectId?: string,
 ) => geneInfoHref(variant.gene || variant.gene_id, familyId, projectId);
 
+/** The family's `list` of variants at a place, in the `analysis` a page reads when it names one. */
+export const buildVariantsAtHref = (
+  list: 'small-variants' | 'structural-variants',
+  { chr, start, end }: Pick<SvSecondHit, 'chr' | 'start' | 'end'>,
+  familyId?: string,
+  projectId?: string,
+  analysis?: string | null,
+) => {
+  if (!familyId) return null;
+  const params = withAnalysisParam(new URLSearchParams({ locus: `${chr}:${start}-${end}` }), analysis);
+  if (projectId) params.set('project_id', projectId);
+  return routePath`/families/${familyId}/${list}${raw(`?${params.toString()}`)}`;
+};
+
 /**
  * Where a second-hit badge goes, and an SV of a compound-het gene: the family's SV list over the span
  * of the gene's SVs, or of that SV.
@@ -653,12 +668,7 @@ export const buildSvSecondHitHref = (
   span: Pick<SvSecondHit, 'chr' | 'start' | 'end'>,
   familyId?: string,
   projectId?: string,
-) => {
-  if (!familyId) return null;
-  const params = new URLSearchParams({ locus: `${span.chr}:${span.start}-${span.end}` });
-  if (projectId) params.set('project_id', projectId);
-  return routePath`/families/${familyId}/structural-variants${raw(`?${params.toString()}`)}`;
-};
+) => buildVariantsAtHref('structural-variants', span, familyId, projectId);
 
 /**
  * SpliceAI's highest delta score with the change it describes and where SpliceAI places it:

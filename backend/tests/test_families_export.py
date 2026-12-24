@@ -26,12 +26,16 @@ from backend.app.schemas import (
     RecessiveGeneOut,
     SmallVariantFilterTranscriptOut,
     SmallVariantReviewOut,
+    SvSecondHitGeneOut,
     SvSecondHitOut,
     SvSecondHitSvOut,
+    SvSmallVariantPartnerOut,
+    SvStructuralPartnerOut,
     VariantOut,
     VariantPriorityOut,
 )
 from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.tests._second_hit_fakes import in_gene
 
 
 def _variant() -> VariantOut:
@@ -222,6 +226,37 @@ def test_family_export_names_each_sv_in_the_gene_with_its_phase_or_why_it_does_n
     assert _family_export_cell(_variant(), "sv_second_hit") == ""
     # An empty cell would read as a gene without an SV.
     assert _family_export_cell(_variant(), "sv_second_hit", svs_not_read=True) == "not read"
+
+
+def test_sv_export_names_each_second_hit_with_its_phase_or_that_they_were_not_read() -> None:
+    row = _variant().model_copy(
+        update={
+            "second_hit_genes": [
+                SvSecondHitGeneOut(
+                    gene="BRCA1",
+                    small_variants=[
+                        SvSmallVariantPartnerOut(
+                            variant_id="17-150-C-T", chr="17", start=150, end=150, phase="trans",
+                            phase_evidence="segregation", hgvsc="c.5C>T", hgvsp="p.(Pro2Leu)",
+                        )
+                    ],
+                    structural_variants=[
+                        SvStructuralPartnerOut(
+                            variant_id="17-3000-4000-INV", chr="17", start=3_000, end=4_000, phase="unknown",
+                            phase_evidence=None, source="sniffles", sv_type="INV", copy_change=None,
+                            overlap=in_gene(3, gene="BRCA1"),
+                        )
+                    ],
+                )
+            ]
+        }
+    )
+    assert _family_sv_export_cell(row, "second_hit_genes") == (
+        "BRCA1: 17-150-C-T c.5C>T p.(Pro2Leu) in trans by segregation; "
+        "BRCA1: INV 17:3000-4000 (sniffles) phase unknown"
+    )
+    assert _family_sv_export_cell(row.model_copy(update={"second_hit_genes": []}), "second_hit_genes") == ""
+    assert _family_sv_export_cell(_variant(), "second_hit_genes") == "not read"
 
 
 def test_family_export_writes_the_variants_clinvar_and_its_stars() -> None:

@@ -88,6 +88,7 @@ version also holds what the analysis looked at:
   the other samples of the same person;
 - the HPO terms of those members, and the family's indications;
 - each reported variant's description as you reviewed it, and who classified it last and when;
+- which reported variants are each other's second hit, one of them an SV, with the phase and the cut-offs;
 - the gene panels this analysis's searches applied;
 - the reference-data releases;
 - the repeat-expansion and Paraphase results, with each repeat count near a boundary marked, TRGT's own
@@ -268,6 +269,8 @@ was signed:
 - each reported variant's description, classification, criteria, evidence and note. The class is the
   one its review showed when you signed, with the ACMG or CNV score beside it as on the live report,
   and the condition it was given for;
+- two reported variants of one gene, one of them an SV, that lie on different copies of it, or may
+  (*Second hits*), with their phase and the cut-offs both passed;
 - in a PGT family, the embryo calls (*PGT embryo results*, with each call's QC verdict and the
   thresholds);
 - in a monogenic NIPT family, the pregnancy's NIPT results (*NIPT results*), with the

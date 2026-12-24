@@ -104,6 +104,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     handleSampleFieldChange,
     handleSearch,
     linkSearch,
+    listedAnalysis,
     orderedMembers,
     page,
     removeActiveFilterChip,
@@ -432,6 +433,13 @@ const FamilyStructuralVariantsPage: React.FC = () => {
         readOnly={Boolean(familyData.read_only)}
       />
 
+      {data?.sv_second_hit_unavailable ? (
+        <p className="status-note status-note--warning" role="alert">
+          The second hits could not be read: no SV here names one, and the ranking counts none. Look for the
+          gene in the Small Variants tab.
+        </p>
+      ) : null}
+
       <div className="variant-results-region">
         {/* A new search covers the previous results; the same search run again does not. */}
         {isFetching && isPlaceholderData ? (
@@ -459,6 +467,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
         filteredTotal={filteredTotal}
         filteredTotalIsEstimated={Boolean(data?.total_is_estimated)}
         linkSearch={linkSearch}
+        listedAnalysis={listedAnalysis}
         listSort={{ sort, onSort: sortBy }}
         members={orderedMembers}
         onPageChange={goToPage}

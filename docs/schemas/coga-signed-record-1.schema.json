@@ -11339,6 +11339,265 @@
       "title": "SnapshotSecondHit",
       "type": "object"
     },
+    "SnapshotSecondHitCutOffs": {
+      "additionalProperties": false,
+      "properties": {
+        "small_variants": {
+          "$ref": "#/$defs/SnapshotSecondHitSmallCutOffs"
+        },
+        "structural_variants": {
+          "$ref": "#/$defs/SnapshotSecondHitSvCutOffs"
+        }
+      },
+      "required": [
+        "small_variants",
+        "structural_variants"
+      ],
+      "title": "SnapshotSecondHitCutOffs",
+      "type": "object"
+    },
+    "SnapshotSecondHitPair": {
+      "additionalProperties": false,
+      "description": "Two reported variants of one gene, the SV first; of two SVs, the first by place.",
+      "properties": {
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "variant": {
+          "$ref": "#/$defs/SnapshotSecondHitVariant"
+        },
+        "partner": {
+          "$ref": "#/$defs/SnapshotSecondHitVariant"
+        },
+        "phase": {
+          "enum": [
+            "trans",
+            "unknown"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "phase_evidence": {
+          "anyOf": [
+            {
+              "enum": [
+                "only_copy",
+                "read",
+                "segregation"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Phase Evidence"
+        }
+      },
+      "required": [
+        "gene",
+        "variant",
+        "partner",
+        "phase",
+        "phase_evidence"
+      ],
+      "title": "SnapshotSecondHitPair",
+      "type": "object"
+    },
+    "SnapshotSecondHitSmallCutOffs": {
+      "additionalProperties": false,
+      "description": "What a small variant passed: the *Compound het* preset (``second_hit_small_variants``).",
+      "properties": {
+        "impacts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Impacts",
+          "type": "array"
+        },
+        "canonical_transcript_only": {
+          "title": "Canonical Transcript Only",
+          "type": "boolean"
+        },
+        "min_spliceai": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Min Spliceai"
+        },
+        "max_gnomad_af": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Max Gnomad Af"
+        },
+        "max_gnomad_popmax_af": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Max Gnomad Popmax Af"
+        },
+        "max_other_families": {
+          "title": "Max Other Families",
+          "type": "integer"
+        },
+        "clinvar_pathogenic_passes": {
+          "title": "Clinvar Pathogenic Passes",
+          "type": "boolean"
+        },
+        "min_genotype_quality": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Min Genotype Quality"
+        },
+        "min_depth": {
+          "title": "Min Depth",
+          "type": "integer"
+        },
+        "min_allele_fraction": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Min Allele Fraction"
+        },
+        "min_alt_reads": {
+          "title": "Min Alt Reads",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "impacts",
+        "canonical_transcript_only",
+        "min_spliceai",
+        "max_gnomad_af",
+        "max_gnomad_popmax_af",
+        "max_other_families",
+        "clinvar_pathogenic_passes",
+        "min_genotype_quality",
+        "min_depth",
+        "min_allele_fraction",
+        "min_alt_reads"
+      ],
+      "title": "SnapshotSecondHitSmallCutOffs",
+      "type": "object"
+    },
+    "SnapshotSecondHitSvCutOffs": {
+      "additionalProperties": false,
+      "description": "What an SV passed (``sv_second_hit_partners``): its population frequency lies below the limit. An SV\nthat the review of the analysis signed out puts in class 4 or 5 and a known syndrome's loss or gain pass\nwhatever their frequency.",
+      "properties": {
+        "population_af_below": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Population Af Below"
+        },
+        "max_other_families": {
+          "title": "Max Other Families",
+          "type": "integer"
+        },
+        "min_supporting_reads": {
+          "title": "Min Supporting Reads",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "population_af_below",
+        "max_other_families",
+        "min_supporting_reads"
+      ],
+      "title": "SnapshotSecondHitSvCutOffs",
+      "type": "object"
+    },
+    "SnapshotSecondHitVariant": {
+      "additionalProperties": false,
+      "description": "A reported variant of a pair, by the ID it is reported under, and what names it to a reader.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "small_variant",
+            "structural_variant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "variant_id": {
+          "title": "Variant Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "variant_id",
+        "name"
+      ],
+      "title": "SnapshotSecondHitVariant",
+      "type": "object"
+    },
+    "SnapshotSecondHits": {
+      "additionalProperties": false,
+      "description": "The pairs among the reported variants. ``cut_offs`` is null, and no pair was looked for, where there\ncan be none: no reported SV beside another reported variant, or no affected member.",
+      "properties": {
+        "cut_offs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotSecondHitCutOffs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pairs": {
+          "items": {
+            "$ref": "#/$defs/SnapshotSecondHitPair"
+          },
+          "title": "Pairs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cut_offs",
+        "pairs"
+      ],
+      "title": "SnapshotSecondHits",
+      "type": "object"
+    },
     "SnapshotSecondaryFinding": {
       "additionalProperties": false,
       "description": "The gene's place on the ACMG list of secondary findings, with which variants the list asks to\nreport, in its own words. ``possible``: false where it asks for two and the variant is one.",
@@ -13248,6 +13507,17 @@
       ],
       "title": "Variant Descriptions"
     },
+    "second_hits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unavailable"
+        },
+        {
+          "$ref": "#/$defs/SnapshotSecondHits"
+        }
+      ],
+      "title": "Second Hits"
+    },
     "unreported_pathogenic": {
       "anyOf": [
         {
@@ -13578,6 +13848,7 @@
     "members",
     "clinical_question",
     "variant_descriptions",
+    "second_hits",
     "unreported_pathogenic",
     "marked_searches",
     "known_pathogenic",

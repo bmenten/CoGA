@@ -43,6 +43,7 @@ const REPORT_SECTION_LABELS: Record<ReportContentSection, string> = {
   members: 'members the analysis read',
   clinical_question: 'phenotype and indications',
   variant_descriptions: 'variant descriptions',
+  second_hits: 'second hits',
   unreported_pathogenic: 'class 4 and 5 variants not on the report',
   marked_searches: 'marked searches',
   known_pathogenic: 'ClinVar pathogenic variants',

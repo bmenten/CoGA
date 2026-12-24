@@ -55,6 +55,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/schemas/signed_record_qc.py": 97.0,
     "backend/app/schemas/signed_record_searches.py": 97.0,
+    "backend/app/schemas/signed_record_second_hits.py": 97.0,
     "backend/app/schemas/signout_submissions.py": 97.0,
     # (100.0 measured locally: models only, every line a field)
     "backend/app/schemas/variant_explorer.py": 97.0,
@@ -295,6 +296,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/signed_record_nipt.py": 97.0,
     # (the phenotype and the indications the signed analysis record freezes)
     "backend/app/services/signed_record_question.py": 95.0,
+    # (100.0 measured locally: which reported variants of the signed analysis record are each other's second
+    # hit)
+    "backend/app/services/signed_record_second_hits.py": 97.0,
     # (100.0 measured locally: what the signed analysis record freezes of
     # what the analysis looked at)
     "backend/app/services/signed_record_sections.py": 97.0,
@@ -366,16 +370,19 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/sv_gene_location.py": 97.0,
     # (100.0 measured locally: which of the genes an SV overlaps is read first)
     "backend/app/services/sv_gene_ranking.py": 97.0,
-    # (100.0 measured locally: which SVs count as a second hit to a small variant, and the phase and
-    # badge drawn from them)
-    "backend/app/services/second_hit_small_variants.py": 97.0,
     # (which variants the searches marked for an analysis cover)
     "backend/app/services/marked_search_genes.py": 97.0,
+    # (100.0 measured locally: which small variants and SVs count as a second hit, and the phase and
+    # badge drawn from them)
+    "backend/app/services/second_hit_small_variants.py": 97.0,
     "backend/app/services/sv_second_hit_partners.py": 97.0,
     # (100.0, 99.0 and 99.4 measured locally: a carrier screen's couple over every data type)
     "backend/app/services/couple_rule.py": 97.0,
     "backend/app/services/couple_findings.py": 96.0,
     "backend/app/services/couple_screen.py": 96.0,
+    # (100.0 measured locally: which two SVs of a gene are a second hit to each other, and the second hits of
+    # each SV)
+    "backend/app/services/sv_second_hit_pairs.py": 97.0,
     "backend/app/services/sv_second_hit_phase.py": 97.0,
     # (100.0 measured locally: the ISCN code an SV's card names it by, its copies read from the calls)
     "backend/app/services/sv_iscn.py": 97.0,

@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.schemas import VariantPage
+from backend.app.schemas import SvSecondHitGeneOut, SvSmallVariantPartnerOut, VariantPage
 from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
@@ -39,6 +39,7 @@ from backend.app.services.family_variant_filters import (
 )
 from backend.app.services.monarch_phenotype_score import GenePhenotypeScore
 from backend.app.services.sv_gene_location import SvGeneLocation
+from backend.app.services.sv_second_hit_pairs import SecondHitsByRow
 from backend.app.services.variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
     RANK_BY_VARIANT_SCORE,
@@ -314,7 +315,7 @@ def test_the_order_key_takes_the_score_asked_for_first(rank_by: RankBy, key: tup
 
 def _sv(variant_id: str, sv_type: str, gene: str, *, start: int) -> StructuralVariantRecord:
     return StructuralVariantRecord(
-        variant_key=None,
+        variant_key=start,
         variant_id=variant_id,
         chr="1",
         start=start,
@@ -341,13 +342,25 @@ SV_KNOWN_DUP = _sv("sv-known-dup", "DUP", "KNOWN", start=1_000_000)
 SV_NOVEL_DEL = _sv("sv-novel-del", "DEL", "NOVEL", start=5_000_000)
 
 
-async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantPage:
+async def _sv_page(
+    monkeypatch: pytest.MonkeyPatch, rank_by: RankBy, second_hits: SecondHitsByRow | None = None
+) -> VariantPage:
+    async def _second_hits(*_a: Any, genes: Any) -> SecondHitsByRow | None:
+        # The ranking weighs every SV, not those of a page.
+        assert genes is None
+        return second_hits
 
     async def _fetch(*_a: Any, **_k: Any) -> list[StructuralVariantRecord]:
         return [SV_KNOWN_DUP, SV_NOVEL_DEL]
 
     async def _nothing(*_a: Any, **_k: Any) -> dict:
         return {}
+
+    async def _as_read(_context: Any, records: Any) -> Any:
+        return records
+
+    async def _no_frequencies(_context: Any, records: Any) -> list[tuple[None, None]]:
+        return [(None, None) for _ in records]
 
     async def _no_ids(*_a: Any, **_k: Any) -> set:
         return set()
@@ -367,6 +380,10 @@ async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantP
     patch_family_variant_name(monkeypatch, "earlier_structural_variant_classifications", _nothing)
     count_embryos_of(monkeypatch)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
+    patch_family_variant_name(monkeypatch, "read_second_hits_by_row", _second_hits)
+    patch_family_variant_name(monkeypatch, "_structural_rank_frequencies", _no_frequencies)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_with_structural_annotations", _as_read)
     # Each over the exons of its gene; the novel gene LoF-intolerant.
     place_svs_in_genes(
         monkeypatch,
@@ -398,6 +415,38 @@ async def test_the_sv_ranking_takes_the_order_asked_for(monkeypatch: pytest.Monk
     assert _order(by_variant) == ["sv-novel-del", "sv-known-dup"]
     assert _scores(by_variant) == _scores(combined)
     assert _ranks(combined) == _ranks(by_variant) == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_an_sv_with_a_second_hit_weighs_as_compound_heterozygous(monkeypatch: pytest.MonkeyPatch) -> None:
+    second_hit = SvSecondHitGeneOut(
+        gene="NOVEL",
+        small_variants=[
+            SvSmallVariantPartnerOut(
+                variant_id="1-5200000-C-T", chr="1", start=5_200_000, end=5_200_000, phase="unknown",
+                phase_evidence=None, hgvsc=None, hgvsp=None,
+            )
+        ],
+        structural_variants=[],
+    )
+    alone = await _sv_page(monkeypatch, RANK_BY_COMBINED_SCORE, {})
+    paired = await _sv_page(monkeypatch, RANK_BY_COMBINED_SCORE, {SV_NOVEL_DEL.variant_key: [second_hit]})
+
+    # The SV without a second hit keeps its weight; the other takes that of a pair of small variants.
+    def weights(page: VariantPage) -> dict[str, tuple[list[str], float]]:
+        return {
+            sv.id: (sv.priority.segregation_modes, sv.priority.segregation_weight) for sv in page.variants if sv.priority
+        }
+
+    assert weights(paired) == {**weights(alone), "sv-novel-del": (["compound_het"], 1.0)}
+    assert weights(alone)["sv-novel-del"][1] < 1.0
+    assert {sv.id: sv.second_hit_genes for sv in paired.variants} == {"sv-known-dup": [], "sv-novel-del": [second_hit]}
+    assert (alone.sv_second_hit_unavailable, paired.sv_second_hit_unavailable) == (False, False)
+
+    # Where they could not be read, the page says so, and no SV reads as one without a second hit.
+    unread = await _sv_page(monkeypatch, RANK_BY_COMBINED_SCORE, None)
+    assert unread.sv_second_hit_unavailable is True
+    assert [sv.second_hit_genes for sv in unread.variants] == [None, None]
 
 
 # --- what the page says of its order -----------------------------------------------------------

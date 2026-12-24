@@ -14,6 +14,9 @@ from ..schemas import (
     StructuralVariantFilterPresetCreate,
     StructuralVariantFilterPresetOut,
     StructuralVariantReviewUpdate,
+    SvSecondHitGeneOut,
+    SvSmallVariantPartnerOut,
+    SvStructuralPartnerOut,
     VariantOut,
     VariantPage,
 )
@@ -37,7 +40,7 @@ from ..services.structural_variant_inheritance import StructuralInheritanceFilte
 from ..services.sv_gene_location import gene_overlap_text
 from ..services.variant_list_sort import ListSort, StructuralVariantSortColumn
 from ..services.variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
-from .families_small_variants import PRIORITY_EXPORT_COLUMNS, _family_export_cell
+from .families_small_variants import PRIORITY_EXPORT_COLUMNS, _family_export_cell, second_hit_phase_text
 from .query_params import AnalysisParam, FiniteThreshold, structural_variant_list_sort
 
 
@@ -229,6 +232,9 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
     # holds no transcripts.
     ("gene_location", "Gene location"),
     ("gene_location_genes", "Exons or introns"),
+    # Each variant that hits the other copy of a gene it damages, or may, with its phase; "not read"
+    # where they could not be read.
+    ("second_hit_genes", "Second hits"),
     ("cytoband", "Cytoband"),
     # Its code as the card and the signed record name it (`sv_iscn`); empty for an SV that
     # changes no copy.
@@ -257,15 +263,34 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
 ]
 
 
+def _partner_name(partner: SvSmallVariantPartnerOut | SvStructuralPartnerOut) -> str:
+    if isinstance(partner, SvSmallVariantPartnerOut):
+        return " ".join(filter(None, (partner.variant_id, partner.hgvsc, partner.hgvsp)))
+    caller = f" ({partner.source})" if partner.source else ""
+    return f"{partner.sv_type} {partner.chr}:{partner.start}-{partner.end}{caller}"
+
+
+def _second_hits_text(genes: List[SvSecondHitGeneOut]) -> str:
+    """The second hits of an SV, by gene: "GENEA: 1-150-A-G c.150A>G in trans by segregation; GENEA: DEL
+    1:400-900 (Sniffles) phase unknown"."""
+    return "; ".join(
+        f"{gene.gene}: {_partner_name(partner)} {second_hit_phase_text(partner.phase, partner.phase_evidence)}"
+        for gene in genes
+        for partner in (*gene.small_variants, *gene.structural_variants)
+    )
+
+
 def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
-    """The SV-only columns, read from ``annotation_extra``, ``gene_location``, ``sv_parents``,
-    ``sv_recurrence`` and ``known_cnv_regions``; every other column as in the small-variant
+    """The SV-only columns, read from ``annotation_extra``, ``gene_location``, ``second_hit_genes``,
+    ``sv_parents``, ``sv_recurrence`` and ``known_cnv_regions``; every other column as in the small-variant
     export (priority, review, genotypes, plain attributes)."""
     location = variant.gene_location
     if field == "gene_location":
         return location.location if location else ""
     if field == "gene_location_genes":
         return "; ".join(gene_overlap_text(gene) for gene in location.genes) if location else ""
+    if field == "second_hit_genes":
+        return "not read" if variant.second_hit_genes is None else _second_hits_text(variant.second_hit_genes)
     if field == "sv_parents":
         return parents_text(variant.chr, variant.sv_parents)
     recurrence = variant.sv_recurrence

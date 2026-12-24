@@ -6,7 +6,8 @@ case is a **heterozygous SNV plus a deletion**: the deletion removes the other c
 fact on the only copy left.
 
 Small and structural variants are filtered on separate pages, so these pairs are easy to miss. CoGA
-flags them on the small-variant page and lists them there as compound-het pairs. How to use the filter is in the [user guide](/docs), section
+flags them on the small-variant page and lists them there as compound-het pairs. The structural-variant page
+names the same second hits from the SV's side. How to use the filter is in the [user guide](/docs), section
 *Small-variant prioritisation*.
 
 ---
@@ -55,12 +56,59 @@ either:
 A variant without a pair keeps its SV badge. In the ranking a variant of such a pair weighs
 as compound heterozygous.
 
-The pair has no review of its own. Review the small variant here and the SV on the structural-variant page; the
-signed analysis holds each reviewed variant, not the pair.
+The pair has no review of its own. Review the small variant here and the SV on the structural-variant page.
 
 When the SVs cannot be read, the page says that pairs with an SV are missing, and so do the name and the
 warning of a CSV export of *Compound heterozygous* or *Recessive*. The CSV column *SVs in the gene* gives
 each SV with its phase, or the reason it does not count.
+
+---
+
+## From the SV's side
+
+On the structural-variant page, an SV that counts as a second hit (below) has a line such as *Second hit in
+BRCA2*, on its card and in the table column *Second hits*. It names what hits the other copy of that gene, or
+may:
+
+- the **small variants** that pass the cut-offs of the *Compound het* preset (below);
+- any **other SV** that counts in that gene. The same conditions hold as for a small variant: every affected
+  person has both SVs, no unaffected person has both, and they are not in cis.
+
+Each has its phase, in the words of the pair above, and a link that opens it in a new tab. Those in trans come
+first. The line names three; *+2 more second hits* opens the rest.
+
+An SV without the line has no second hit by these rules, or does not count as one itself. The badge of a small
+variant in the gene says which SVs do not count, and why.
+
+The cut-offs of the *Compound het* preset are fixed here, whatever filters you use on the small-variant page:
+
+- HIGH or MODERATE impact on the canonical transcript, or a SpliceAI score of at least 0.2;
+- at most 2 % in gnomAD, and at most 1 other family in CoGA;
+- or (likely) pathogenic in ClinVar, whatever its impact and frequency;
+- in every affected member GQ at least 15, depth at least 6, allele fraction at least 0.18 and 3 ALT reads.
+
+A small variant outside them is not named on the SV, and can still pair with it in a search with wider filters.
+
+**One SV that two callers found** is one hit. CoGA never names it as its own second hit, also when the callers
+give it another type. When such an SV is the second hit of another, it is named once per caller; hover over the
+name for the place and the caller.
+
+In the ranking, an SV with a second hit weighs as compound heterozygous, as the small variant of a pair does.
+The CSV has the column *Second hits*. When the second hits cannot be read, the page says so, and the table and
+the CSV say *not read*.
+
+---
+
+## In the signed analysis
+
+When you report both variants of a pair with an SV, the signed analysis holds the pair under *Second hits*: the
+gene, both variants, the phase, what the phase rests on, and the cut-offs both passed. A pair of which one
+variant is not reported is not in it. The check of a signed version compares the pairs: it reports a change when,
+for example, a parent's data show later that the two are in cis, or when a variant has become too common in CoGA.
+
+An SV that is too common counts here only when the review in this analysis gives it class 4 or 5, not by a review
+in another family: the signed analysis is the same for everyone who reads it. To have such a pair in it, classify
+the SV in this analysis.
 
 ---
 
@@ -182,7 +230,7 @@ same way.
 - A small variant is matched against **every gene it overlaps**, not only its main annotation, so the
   badge and the filter agree. The badge names the first of them in which an SV counts. A pair reads only
   the gene the variant's card names.
-- CoGA works out *which genes the family's SVs hit* the first time you open the family's small variants.
+- CoGA works out *which genes the family's SVs hit* the first time you open the family's small variants or SVs.
   Any change to the family's SVs (a package import, an SV file uploaded for one sample, a deletion) or to
   the gene reference makes the next open work it out again.
 - Reviews and the number of other families are read at every open, so a class 4 or 5 or a new family

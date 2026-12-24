@@ -32,6 +32,8 @@ type StructuralVariantResultsProps = {
   /** The filtered total is a lower bound (the search read a capped window). */
   filteredTotalIsEstimated?: boolean;
   linkSearch: string;
+  /** The analysis whose SVs the list holds; null in a family without one. */
+  listedAnalysis: string | null;
   members: StructuralVariantFamilyMember[];
   onPageChange: (nextPage: number) => void;
   /** All the family's imported SVs; null when that count could not be loaded. */
@@ -64,6 +66,7 @@ export default function StructuralVariantResults({
   filteredTotal,
   filteredTotalIsEstimated = false,
   linkSearch,
+  listedAnalysis,
   members,
   onPageChange,
   overallTotal,
@@ -96,6 +99,7 @@ export default function StructuralVariantResults({
     source: true,
     gene: true,
     gene_location: true,
+    second_hits: true,
     cytoband: true,
     inheritance: true,
     control_af: true,
@@ -162,6 +166,7 @@ export default function StructuralVariantResults({
             assemblyName={assemblyName}
             assemblyVersion={assemblyVersion}
             linkSearch={linkSearch}
+            listedAnalysis={listedAnalysis}
             members={members}
             onEditReview={(variant) => {
               onOpenReview?.();
@@ -184,6 +189,7 @@ export default function StructuralVariantResults({
             <StructuralVariantTable
               familyId={familyId}
               linkSearch={linkSearch}
+              listedAnalysis={listedAnalysis}
               members={members}
               onEditReview={(variant) => {
                 onOpenReview?.();

@@ -53,6 +53,7 @@ import type {
   SnapshotRepeatLocus,
   SnapshotRepeatReview,
   SnapshotSampleQc,
+  SnapshotSecondHits,
   SnapshotSequencingQc,
   SnapshotStructuralDrift,
   SnapshotUnreportedPathogenic,
@@ -366,6 +367,8 @@ export interface SignedReport {
   reportedStructuralVariants: SignedStructuralVariant[];
   /** What the analysis looked at (signed_record_sections.py). */
   variantDescriptions: SignedRecordSection<SnapshotVariantDescriptions>;
+  /** The reported variants that are a second hit of one another, one of them an SV. */
+  secondHits: SignedRecordSection<SnapshotSecondHits>;
   /** The class 4 and 5 variants without the Report tag. */
   unreportedPathogenic: SignedRecordSection<SnapshotUnreportedPathogenic>;
   markedSearches: SignedRecordSection<SnapshotMarkedSearches>;
@@ -439,6 +442,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   reportedVariants: snapshot.reported_variants.map(signedSmallVariant),
   reportedStructuralVariants: snapshot.reported_structural_variants.map(signedStructuralVariant),
   variantDescriptions: recordSection(snapshot.variant_descriptions),
+  secondHits: recordSection(snapshot.second_hits),
   unreportedPathogenic: recordSection(snapshot.unreported_pathogenic),
   markedSearches: recordSection(snapshot.marked_searches),
   knownPathogenic: applicationSection(snapshot.known_pathogenic),

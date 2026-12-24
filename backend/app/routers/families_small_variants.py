@@ -401,7 +401,7 @@ PRIORITY_EXPORT_COLUMNS: list[tuple[str, str]] = [
 ]
 
 
-# What a phase of a small variant and an SV rests on (``SvSecondHitSvOut.phase_evidence``).
+# What the phase of two hits, one of them an SV, rests on (``SvSecondHitSvOut.phase_evidence``).
 _PHASE_EVIDENCE_TEXT = {
     "only_copy": "on the only copy left",
     "read": "by read phasing",
@@ -409,13 +409,19 @@ _PHASE_EVIDENCE_TEXT = {
 }
 
 
+def second_hit_phase_text(phase: str, evidence: str | None) -> str:
+    """The phase of two hits, one of them an SV: "in trans by segregation"."""
+    return f"in {phase} {_PHASE_EVIDENCE_TEXT[evidence]}" if evidence else "phase unknown"
+
+
 def _second_hit_text(hit: SvSecondHitOut) -> str:
     """Each SV in the small variant's gene with its phase against the variant, or why it is no second
     hit: "GENEA: DEL 1:100-900 in trans by segregation"."""
     listed: list[str] = []
     for sv in hit.svs:
-        phase = f"in {sv.phase} {_PHASE_EVIDENCE_TEXT[sv.phase_evidence]}" if sv.phase_evidence else "phase unknown"
-        verdict = f"not counted: {sv.not_counted}" if sv.not_counted else phase
+        verdict = (
+            f"not counted: {sv.not_counted}" if sv.not_counted else second_hit_phase_text(sv.phase, sv.phase_evidence)
+        )
         listed.append(f"{hit.gene}: {sv.sv_type} {sv.chr}:{sv.start}-{sv.end} {verdict}")
     return "; ".join(listed)
 

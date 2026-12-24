@@ -66,6 +66,7 @@ _COLUMNS = [
     "Gene",
     "Gene location",
     "Exons or introns",
+    "Second hits",
     "Cytoband",
     "ISCN",
     "Inheritance",

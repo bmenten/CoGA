@@ -104,6 +104,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   sv_second_hit: null,
   one_of_two_alleles: null,
   sv_parents: [],
+  second_hit_genes: null,
   sv_recurrence: null,
   earlier_classifications: null,
 };

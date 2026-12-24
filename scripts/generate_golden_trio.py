@@ -33,7 +33,9 @@ SAMPLES = ["FATHER", "MOTHER", "PROBAND"]
 
 # CSQ subfields the annotation parser maps: SYMBOL->gene, Gene->gene_id,
 # Consequence->effect, gnomAD_AF->frequency, etc.
-CSQ_FIELDS = ["Consequence", "IMPACT", "SYMBOL", "Gene", "Feature", "gnomAD_AF", "CADD_PHRED", "ClinVar_CLNSIG"]
+CSQ_FIELDS = [
+    "Consequence", "IMPACT", "SYMBOL", "Gene", "Feature", "gnomAD_AF", "CADD_PHRED", "ClinVar_CLNSIG", "CANONICAL",
+]
 
 
 def _gt(call: str, dp: int = 30) -> str:
@@ -47,7 +49,7 @@ def _gt(call: str, dp: int = 30) -> str:
 
 
 def _csq(consequence: str, impact: str, symbol: str, gnomad_af: str, cadd: str, clin: str) -> str:
-    return "|".join([consequence, impact, symbol, f"ENSG_{symbol}", f"ENST_{symbol}", gnomad_af, cadd, clin])
+    return "|".join([consequence, impact, symbol, f"ENSG_{symbol}", f"ENST_{symbol}", gnomad_af, cadd, clin, "YES"])
 
 
 # (pos, ref, alt, CSQ tuple, {sample: GT}, purpose)
