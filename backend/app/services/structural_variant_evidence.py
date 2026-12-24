@@ -16,23 +16,25 @@ names.
 
 What is frozen is what the CNV classification actually reads. The criteria engine
 (``frontend/src/lib/cnvAcmg/evaluate.ts``, scored again by ``cnv_acmg_points``) suggests
-from the SV record alone: its type (loss or gain), the genes it overlaps and their count
-(sections 1 and 3), the gene constraint (pLI, criterion 2H) and its inheritance, read from
-the parents' calls (section 5, ``structural_variant_inheritance``), beside what each parent's
-own call or depth shows, which the analyst weighs in section 5. It reads no
-clinical-CNV, dosage-score or DGV reference data; the analyst scores those criteria by
-hand. So the snapshot holds:
+from the SV's type (loss or gain), how many protein-coding genes it hits an exon of by the
+assembly's transcripts (sections 1 and 3), the gene constraint its caller names (pLI, criterion
+2H) and its inheritance, read from the parents' calls (section 5,
+``structural_variant_inheritance``), beside what each parent's own call or depth shows, which the
+analyst weighs in section 5. The gene count is the one the SV page serves, by the same function
+(``sv_gene_location.exon_hit_gene_count``), and None where the genes could not be read. The
+engine reads no clinical-CNV, dosage-score or DGV reference data; the analyst scores those criteria
+by hand. So the snapshot holds:
 
-* ``evidence`` — those inputs, the event they describe (its source, locus and extent) and
-  a hash of the SV's whole annotation record, which changes whenever any annotation of
-  the SV changes, as the annotation-set hash does for a small variant;
+* ``evidence`` — those inputs, the event they describe (its source, locus and extent), the genes
+  its caller names, and a hash of the SV's whole annotation record, which changes whenever any
+  annotation of the SV changes, as the annotation-set hash does for a small variant;
 * ``evidence_hash`` — the drift key: SHA-256 over ``evidence``;
 * ``versions`` — the annotation and reference versions they come from: those the
   annotation manifest of the analysis whose call it is records for its structural-variant
   callset (or for the pipeline run that produced it), and the reference assembly and gene
-  loci CoGA loaded (the gene loci
-  give a directly uploaded SV its genes). Recorded for the audit, not compared: evidence
-  that is unchanged under a new release has not drifted;
+  loci CoGA loaded (the gene loci count the genes, and give a directly uploaded SV its gene
+  names). Recorded for the audit, not compared: evidence that is unchanged under a new release
+  has not drifted;
 * ``captured_at``.
 """
 
@@ -56,6 +58,7 @@ from .family_variant_filters import StructuralVariantQueryFilters
 from .hash_chain import canonical_hash, jsonb_float, same_canonical_json as _same
 from .small_variant_inheritance_pairs import _family_pedigree
 from .sv_annotation_info import _structural_pli
+from .sv_gene_location import exon_hit_gene_count, fetch_sv_gene_locations
 from .structural_variant_inheritance import structural_inheritance_text, structural_parents
 from .sv_parent_evidence import with_parent_calls, with_parent_depths
 
@@ -65,7 +68,8 @@ _CHANGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("source", ("source",)),
     ("sv_type", ("sv_type",)),
     ("locus", ("chrom", "start", "end", "sv_len", "remote_chrom", "remote_start")),
-    ("gene_symbols", ("gene_symbols", "gene_count")),
+    ("gene_symbols", ("gene_symbols",)),
+    ("gene_count", ("gene_count",)),
     ("pli", ("pli",)),
     ("inheritance", ("inheritance",)),
     ("parents", ("parents",)),
@@ -73,21 +77,23 @@ _CHANGE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 # The reference modules that shape an SV's evidence: the assembly its coordinates are on,
-# and the gene loci that give a directly uploaded SV its genes.
+# and the gene loci its genes are counted on.
 _REFERENCE_MODULES = ("assembly", "gene_loci")
 # The manifest modalities an SV callset's versions are recorded under, the SV VCF's own
 # first (``by_modality``).
 _STRUCTURAL_MODALITIES = ("sv", "pipeline")
 
 
-def structural_evidence(record: StructuralVariantRecord, pedigree: FamilyPedigree) -> dict[str, Any]:
+def structural_evidence(
+    record: StructuralVariantRecord, pedigree: FamilyPedigree, gene_count: int | None
+) -> dict[str, Any]:
     """The inputs a CNV classification of ``record`` reads, as the SV page serves them.
 
     Extracted with the same helpers the page uses (``_structural_variant_out``), so the
     frozen values are the ones the classification dialog was given: the inheritance read
     from the calls through the family's ``pedigree``, and what each parent shows beside it.
+    ``gene_count`` is the SV's ``exon_hit_gene_count``.
     """
-    gene_symbols = list(record.gene_symbols)
     return {
         "source": record.source,
         "sv_type": record.sv_type,
@@ -97,8 +103,8 @@ def structural_evidence(record: StructuralVariantRecord, pedigree: FamilyPedigre
         "sv_len": record.sv_len,
         "remote_chrom": record.remote_chr,
         "remote_start": record.remote_start,
-        "gene_symbols": gene_symbols,
-        "gene_count": len(gene_symbols),
+        "gene_symbols": list(record.gene_symbols),
+        "gene_count": gene_count,
         "pli": jsonb_float(_structural_pli(record)),
         "inheritance": structural_inheritance_text(record, pedigree),
         "parents": [parent.model_dump() for parent in structural_parents(record, pedigree)],
@@ -131,16 +137,11 @@ def structural_evidence_versions(modules: Sequence[Any]) -> dict[str, str]:
 
 
 def build_structural_evidence_snapshot(
-    record: StructuralVariantRecord,
-    versions: Mapping[str, str],
-    *,
-    pedigree: FamilyPedigree,
-    captured_at: datetime,
+    evidence: Mapping[str, Any], versions: Mapping[str, str], *, captured_at: datetime
 ) -> dict[str, Any]:
-    """Freeze the evidence a CNV classification of ``record`` is saved with."""
-    evidence = structural_evidence(record, pedigree)
+    """Freeze the evidence a CNV classification is saved with (``read_structural_evidence``)."""
     return {
-        "evidence": evidence,
+        "evidence": dict(evidence),
         "evidence_hash": canonical_hash(evidence),
         "versions": dict(versions),
         "captured_at": captured_at.isoformat(),
@@ -198,6 +199,18 @@ async def fetch_structural_variant_records(
     return await with_parent_depths(session, context, records, pedigree)
 
 
+async def read_structural_evidence(
+    session: AsyncSession, context: FamilyMetadataContext, record: StructuralVariantRecord
+) -> dict[str, Any]:
+    """The evidence a CNV classification of ``record`` rests on now: the row as
+    ``fetch_structural_variant_records`` read it, and the genes it hits an exon of counted on the
+    transcripts its assembly holds now."""
+    locations = await fetch_sv_gene_locations(session, assembly_id=context.assembly_id, records=[record])
+    return structural_evidence(
+        record, _family_pedigree(context), exon_hit_gene_count(locations.get(record.variant_id))
+    )
+
+
 async def read_structural_evidence_versions(
     session: AsyncSession, *, context: FamilyMetadataContext, record: StructuralVariantRecord
 ) -> dict[str, str]:
@@ -231,13 +244,10 @@ def _changed_groups(frozen: Mapping[str, Any], current: Mapping[str, Any]) -> li
     ]
 
 
-def diff_structural_evidence(
-    snapshot: Any, current_record: StructuralVariantRecord | None, pedigree: FamilyPedigree
-) -> dict[str, Any]:
-    """Compare a frozen SV/CNV evidence snapshot with the SV as it is now:
-    ``current_record`` is the row of the caller the evidence was frozen from
-    (``frozen_evidence_source``), or None when the family's data no longer holds it, and
-    ``pedigree`` the family's, which its inheritance is read through.
+def diff_structural_evidence(snapshot: Any, current: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Compare a frozen SV/CNV evidence snapshot with the SV as it is now: ``current`` is the
+    evidence (``read_structural_evidence``) of the row of the caller it was frozen from
+    (``frozen_evidence_source``), or None when the family's data no longer holds that row.
 
     ``status`` is ``current`` (unchanged), ``drifted`` (``changed`` names what moved),
     ``unknown`` (the frozen evidence cannot be read, or does not name the caller whose row
@@ -248,14 +258,13 @@ def diff_structural_evidence(
     """
     frozen_hash = snapshot.get("evidence_hash") if isinstance(snapshot, Mapping) else None
     evidence_from = _frozen_evidence(snapshot)
-    if current_record is None:
+    if current is None:
         return {
             "status": "variant_missing",
             "changed": [],
             "evidence_from": evidence_from,
             "evidence_to": None,
         }
-    current = structural_evidence(current_record, pedigree)
     # Every snapshot CoGA froze names its caller (``structural_evidence``); one that does
     # not cannot say which caller's row it is to be compared with.
     if evidence_from is None or not frozen_hash or frozen_evidence_source(snapshot) is None:

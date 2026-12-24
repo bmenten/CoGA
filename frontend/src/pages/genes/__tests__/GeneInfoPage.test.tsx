@@ -368,7 +368,6 @@ describe('GeneInfoPage', () => {
                     Definitive: 5,
                     Strong: 1,
                   },
-                  haploinsufficiency_index: 13.4,
                   pli: 1.0,
                   loeuf: 0.16,
                   function: 'DNA repair and double-strand break signaling.',
@@ -446,7 +445,10 @@ describe('GeneInfoPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Disease-causing germline mutation/i)).toBeInTheDocument();
     expect(screen.getAllByText(/gene-disease validity/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/DECIPHER %HI/i)).toBeInTheDocument();
+    // dbNSFP's P(HI) under its own name and as the probability it is, never as DECIPHER's %HI, a
+    // rank that reads the other way round.
+    expect(screen.getByText('P(HI), probability of haploinsufficiency').nextElementSibling).toHaveTextContent(/^0\.134$/);
+    expect(screen.queryByText(/%HI|DECIPHER P/)).not.toBeInTheDocument();
     expect(screen.getByText(/Sufficient evidence for dosage pathogenicity/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'PMID 32375709' })).toHaveAttribute(
       'href',
@@ -514,6 +516,9 @@ describe('GeneInfoPage', () => {
     expect(screen.getByText('Breast neoplasm')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /show advanced constraint metrics/i }));
     expect(screen.getByText(/gnomAD missense OE/i)).toBeInTheDocument();
+    expect(screen.getAllByText('P(HI), probability of haploinsufficiency')).toHaveLength(2);
+    expect(screen.getByText('P(rec), probability of a recessive disease gene').nextElementSibling).toHaveTextContent('0.021');
+    expect(screen.queryByText(/%HI|DECIPHER P/)).not.toBeInTheDocument();
     expect(screen.getByText('0.270')).toBeInTheDocument();
     expect(screen.getByText(/GDI Phred/i)).toBeInTheDocument();
     expect(screen.getByText('48.20')).toBeInTheDocument();

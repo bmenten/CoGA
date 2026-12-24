@@ -20,6 +20,19 @@ import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../
 // The gene's conditions, which the dialog offers: none unless a test gives them.
 vi.mock('../../../lib/api', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
 
+// The protein-coding genes an SV overlaps by the assembly's transcripts, as the SV page serves
+// them (`gene_location`), each over an exon, with the server's count of them (`gene_count`): what
+// the suggestions read. The caller's own list (`gene_symbols`) is never read for them.
+const overExons = (...genes: string[]): Partial<StructuralVariant> => ({
+  gene_count: genes.length,
+  gene_location: svGeneLocation(
+    'exonic',
+    genes.map((gene) => svGeneOverlap(gene, { exons: [1], exon_count: 3 })),
+  ),
+});
+const overGenes = (count: number): Partial<StructuralVariant> =>
+  overExons(...Array.from({ length: count }, (_value, index) => `GENE${index + 1}`));
+
 const variant: StructuralVariant = structuralVariant({
   id: 'DEL-1-1000-2000000',
   chr: 'chr1',
@@ -28,21 +41,29 @@ const variant: StructuralVariant = structuralVariant({
   length: 1999000,
   type: 'DEL',
   gene: 'GENEX',
-  gene_count: 5,
+  ...overExons('GENEX'),
   genotypes: [],
 });
 
 const noop = vi.fn(async () => undefined);
 
-// A 30-gene deletion in a constrained gene. As a loss, 25–34 genes are 3B (+0.45) and the
-// pLI marks 2H, unticked: the criterion asks for two predictors. As a gain, 30 genes are 3A (0)
-// and 2H is not suggested.
+// A 30-gene deletion in a constrained gene. As a loss, 25–34 genes are 3B (+0.45), marked and
+// unticked as every row that carries points is, and the pLI marks 2H, which asks for two
+// predictors. As a gain, 30 genes are 3A (0) and 2H is not suggested.
 const CONSTRAINED_GENE_NOTE = 'Constrained gene (pLI 0.990).';
 const TWO_PREDICTORS_ASKED = 'The pLI is one haploinsufficiency predictor: 2H asks for two or more.';
-const constrainedDeletion: StructuralVariant = { ...variant, gene_count: 30, gene_pli: 0.99 };
+const THIRTY_GENES = "30 protein-coding genes with an exon hit, by the assembly's transcripts.";
+const FORTY_GENES = "40 protein-coding genes with an exon hit, by the assembly's transcripts.";
+const constrainedDeletion: StructuralVariant = { ...variant, ...overGenes(30), gene_pli: 0.99 };
 
 const criterionBox = (code: string) => screen.getByRole('checkbox', { name: new RegExp(`^${code}:`) });
 const criterionRow = (code: string) => criterionBox(code).closest('.cnv-criterion-row') as HTMLElement;
+// What CoGA suggests without scoring it, named above the sections.
+const suggested = () =>
+  screen
+    .queryAllByRole('listitem')
+    .filter((item) => item.closest('.cnv-suggestions'))
+    .map((item) => item.textContent);
 
 type SavedCnvScoring = NonNullable<StructuralVariantReviewSavePayload['cnv_acmg']>;
 
@@ -154,23 +175,26 @@ describe('CnvAcmgClassificationModal', () => {
         }}
       />,
     );
-    // As a loss: 3B ticked, and 2H marked with the constrained-gene note but not ticked.
-    expect(criterionBox('3B')).toBeChecked();
+    // As a loss: 1A ticked, its 3B and 2H marked with their notes but not ticked, and both named
+    // on top of the dialog, which opens at 0.00 whatever CoGA read.
+    expect(criterionBox('1A')).toBeChecked();
+    expect(criterionBox('3B')).not.toBeChecked();
+    expect(within(criterionRow('3B')).getByPlaceholderText('Note')).toHaveValue(THIRTY_GENES);
+    expect(suggested()).toEqual([`3B (+0.45): ${THIRTY_GENES}`, `2H (+0.15): ${CONSTRAINED_GENE_NOTE}`]);
     expect(criterionBox('2H')).not.toBeChecked();
     expect(within(criterionRow('2H')).getByLabelText('Auto-suggested')).toBeInTheDocument();
     expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
     // What 2H asks beyond the pLI stands under its row, and under no other.
     expect(within(criterionRow('2H')).getByText(TWO_PREDICTORS_ASKED)).toBeInTheDocument();
     expect(screen.getAllByText(TWO_PREDICTORS_ASKED)).toHaveLength(1);
-    expect(screen.getByText('+0.45 pts')).toBeInTheDocument();
+    expect(screen.getByText('0.00 pts')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'gain');
 
     // As a gain: the 30 genes are 3A, and neither the loss's 3B nor its 2H and note come along.
     expect(criterionBox('3A')).toBeChecked();
-    expect(within(criterionRow('3A')).getByPlaceholderText('Note')).toHaveValue(
-      '30 overlapped protein-coding genes.',
-    );
+    expect(within(criterionRow('3A')).getByPlaceholderText('Note')).toHaveValue(THIRTY_GENES);
+    expect(suggested()).toEqual([]);
     expect(criterionBox('3B')).not.toBeChecked();
     expect(criterionBox('2H')).not.toBeChecked();
     expect(within(criterionRow('2H')).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
@@ -187,7 +211,7 @@ describe('CnvAcmgClassificationModal', () => {
       code: '3A',
       points: 0,
       accepted: true,
-      evidence: '30 overlapped protein-coding genes.',
+      evidence: THIRTY_GENES,
       pmids: [],
       auto_suggested: true,
     });
@@ -208,28 +232,30 @@ describe('CnvAcmgClassificationModal', () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
     renderWithQueries(
       <CnvAcmgClassificationModal
-        variant={{ ...constrainedDeletion, id: 'DUP-1', type: 'DUP', gene_count: 40 }}
+        variant={{ ...constrainedDeletion, id: 'DUP-1', type: 'DUP', ...overGenes(40) }}
         onClose={vi.fn()}
         onSave={async (payload) => {
           saved = payload;
         }}
       />,
     );
-    // As a gain, 40 genes are 3B (35–49).
-    expect(criterionBox('3B')).toBeChecked();
-    expect(screen.getByText('+0.45 pts')).toBeInTheDocument();
+    // As a gain, 40 genes are 3B (35–49): marked, not ticked, and named on top.
+    expect(criterionBox('3B')).not.toBeChecked();
+    expect(suggested()).toEqual([`3B (+0.45): ${FORTY_GENES}`]);
+    expect(screen.getByText('0.00 pts')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'loss');
 
-    // As a loss, 40 genes are 3C (35 or more), and the constrained gene marks 2H without
-    // ticking it: its +0.15 would make the 3C's Likely pathogenic a Pathogenic by itself.
-    expect(criterionBox('3C')).toBeChecked();
+    // As a loss, 40 genes are 3C (35 or more), which alone would be Likely pathogenic, and the
+    // constrained gene marks 2H: neither is ticked, so the dialog still stands at 0.00.
+    expect(criterionBox('3C')).not.toBeChecked();
     expect(criterionBox('3B')).not.toBeChecked();
     expect(criterionBox('2H')).not.toBeChecked();
+    expect(suggested()).toEqual([`3C (+0.90): ${FORTY_GENES}`, `2H (+0.15): ${CONSTRAINED_GENE_NOTE}`]);
     expect(within(criterionRow('2H')).getByPlaceholderText('Note')).toHaveValue(CONSTRAINED_GENE_NOTE);
     // What the loss's 2H asks stands under its row once the dialog shows the loss.
     expect(within(criterionRow('2H')).getByText(TWO_PREDICTORS_ASKED)).toBeInTheDocument();
-    expect(screen.getByText('+0.90 pts')).toBeInTheDocument();
+    expect(screen.getByText('0.00 pts')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
 
@@ -237,8 +263,17 @@ describe('CnvAcmgClassificationModal', () => {
     expect(scoring.kind).toBe('loss');
     expect(scoring.criteria.filter((criterion) => criterion.accepted).map((criterion) => criterion.code)).toEqual([
       '1A',
-      '3C',
     ]);
+    // A marked row is saved unticked, with CoGA's note and as auto-suggested, so the audit trail
+    // and the signed view show what CoGA suggested and the evaluator did not take.
+    expect(scoring.criteria.find((criterion) => criterion.code === '3C')).toEqual({
+      code: '3C',
+      points: 0.9,
+      accepted: false,
+      evidence: FORTY_GENES,
+      pmids: [],
+      auto_suggested: true,
+    });
     expect(scoring.criteria.find((criterion) => criterion.code === '2H')).toEqual({
       code: '2H',
       points: 0.15,
@@ -247,12 +282,12 @@ describe('CnvAcmgClassificationModal', () => {
       pmids: [],
       auto_suggested: true,
     });
-    expect(scoring.point_total).toBe(0.9);
-    expect(scoring.classification).toBe('Likely pathogenic - class 4');
+    expect(scoring.point_total).toBe(0);
+    expect(scoring.classification).toBe('VUS - class 3');
     expect(serverRescoring(scoring, CNV_LOSS_CRITERIA)).toEqual({
       codes: CNV_LOSS_CRITERIA.map((def) => def.code),
       outOfRange: [],
-      pointTotal: 0.9,
+      pointTotal: 0,
     });
   });
 
@@ -267,7 +302,8 @@ describe('CnvAcmgClassificationModal', () => {
         }}
       />,
     );
-    // On loss: tick the suggested 2H, and score 4A with a note.
+    // On loss: tick the suggested 3B and 2H, and score 4A with a note.
+    await userEvent.click(criterionBox('3B'));
     await userEvent.click(criterionBox('2H'));
     await userEvent.click(criterionBox('4A'));
     fireEvent.change(within(criterionRow('4A')).getByRole('spinbutton'), { target: { value: '0.45' } });
@@ -286,6 +322,7 @@ describe('CnvAcmgClassificationModal', () => {
 
     // Back on loss, the loss's changes are as they were left, and the gain's 5A is not there.
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'CNV type' }), 'loss');
+    expect(criterionBox('3B')).toBeChecked();
     expect(criterionBox('2H')).toBeChecked();
     expect(criterionBox('4A')).toBeChecked();
     expect(within(criterionRow('4A')).getByRole('spinbutton')).toHaveValue(0.45);
@@ -297,6 +334,8 @@ describe('CnvAcmgClassificationModal', () => {
     const scoring = saved?.cnv_acmg as SavedCnvScoring;
     expect(scoring.kind).toBe('loss');
     const sent = Object.fromEntries(scoring.criteria.map((criterion) => [criterion.code, criterion]));
+    // The dialog lists a suggestion the evaluator took as ticked.
+    expect(suggested()).toEqual([`3B (+0.45): ${THIRTY_GENES} Ticked.`, `2H (+0.15): ${CONSTRAINED_GENE_NOTE} Ticked.`]);
     // A ticked 2H is saved with what CoGA read, not with what the criterion asks beyond it.
     expect(sent['2H']).toEqual({
       code: '2H',
@@ -313,6 +352,122 @@ describe('CnvAcmgClassificationModal', () => {
     expect(scoring.point_total).toBe(1.05);
     expect(scoring.classification).toBe('Pathogenic - class 5');
     expect(serverRescoring(scoring, CNV_LOSS_CRITERIA).pointTotal).toBe(1.05);
+  });
+
+  it('ticks no row that carries points, and names every suggestion on top', async () => {
+    // The owner's decision: a new classification opens at 0.00 (VUS), with what CoGA suggests
+    // named above the sections, so that no suggestion is overlooked and no class is saved that
+    // nobody chose. Only 1A and the gene-count tier of no points open ticked.
+    let saved: StructuralVariantReviewSavePayload | undefined;
+    renderWithQueries(
+      <CnvAcmgClassificationModal
+        variant={{ ...constrainedDeletion, annotation_extra: { inheritance: 'de_novo' } }}
+        onClose={vi.fn()}
+        onSave={async (payload) => {
+          saved = payload;
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Suggested by CoGA, not scored until you tick it:')).toBeInTheDocument();
+    expect(suggested()).toEqual([
+      `3B (+0.45): ${THIRTY_GENES}`,
+      `2H (+0.15): ${CONSTRAINED_GENE_NOTE}`,
+      "5A: De novo by the parents' calls.",
+    ]);
+    expect(screen.getByText('0.00 pts')).toBeInTheDocument();
+    const ticked = (screen.getAllByRole('checkbox') as HTMLInputElement[]).filter((box) => box.checked);
+    expect(ticked.map((box) => box.getAttribute('aria-label'))).toEqual(['1A: ' + CNV_LOSS_CRITERIA[0].name]);
+
+    await userEvent.click(screen.getByRole('button', { name: /save classification/i }));
+    expect(saved?.cnv_acmg?.point_total).toBe(0);
+    expect(saved?.classification).toBe('VUS - class 3');
+  });
+
+  it("counts the genes of the assembly's transcripts, never the caller's gene list", async () => {
+    // The caller lists 40 genes, non-coding and neighbouring ones among them; the SV hits an exon
+    // of 5. The gene count is 3A (0–24), not the 3C (+0.90) the caller's list would give.
+    renderWithQueries(
+      <CnvAcmgClassificationModal
+        variant={{
+          ...variant,
+          ...overGenes(5),
+          gene_symbols: Array.from({ length: 40 }, (_value, index) => `LISTED${index + 1}`),
+        }}
+        onClose={vi.fn()}
+        onSave={noop}
+      />,
+    );
+
+    expect(criterionBox('3A')).toBeChecked();
+    expect(within(criterionRow('3A')).getByPlaceholderText('Note')).toHaveValue(
+      "5 protein-coding genes with an exon hit, by the assembly's transcripts.",
+    );
+    expect(within(criterionRow('1A')).getByPlaceholderText('Note')).toHaveValue(
+      'Overlaps an exon of GENE1, GENE2, GENE3 and 2 more genes.',
+    );
+    expect(suggested()).toEqual([]);
+    expect(screen.getByText('0.00 pts')).toBeInTheDocument();
+  });
+
+  it('suggests no gene content and no gene count where the genes could not be read, and says so', () => {
+    // The caller's list says nothing about which protein-coding genes the SV hits, so CoGA
+    // suggests neither; silence would read as "no gene".
+    renderWithQueries(
+      <CnvAcmgClassificationModal
+        variant={{ ...variant, gene_count: null, gene_location: null, gene_symbols: ['GENEX'] }}
+        onClose={vi.fn()}
+        onSave={noop}
+      />,
+    );
+
+    expect(
+      screen.getByText(/CoGA could not read which protein-coding genes this SV hits.*count the genes yourself/s),
+    ).toBeInTheDocument();
+    ['1A', '1B', '3A', '3B', '3C'].forEach((code) => {
+      expect(criterionBox(code)).not.toBeChecked();
+      expect(within(criterionRow(code)).queryByLabelText('Auto-suggested')).not.toBeInTheDocument();
+      expect(within(criterionRow(code)).getByPlaceholderText('Note')).toHaveValue('');
+    });
+  });
+
+  it('names a suggestion of no points that a saved classification does not hold', async () => {
+    // Saved as 1B when no gene was read over the SV; CoGA now places it over an exon of GENEX. The
+    // classification reopens as saved, with 1B ticked, and the list says what CoGA reads now.
+    renderWithQueries(
+      <CnvAcmgClassificationModal
+        variant={{
+          ...variant,
+          review: review({
+            variant_id: variant.id,
+            cnv_acmg: {
+              kind: 'loss',
+              criteria: CNV_LOSS_CRITERIA.map((def) => ({
+                code: def.code,
+                points: def.defaultPoints,
+                accepted: ['1B', '3A'].includes(def.code),
+                evidence: null,
+                pmids: [],
+                auto_suggested: false,
+              })),
+              point_total: -0.6,
+              classification: 'VUS - class 3',
+            },
+          }),
+        }}
+        onClose={vi.fn()}
+        onSave={noop}
+      />,
+    );
+
+    expect(criterionBox('1B')).toBeChecked();
+    expect(criterionBox('1A')).not.toBeChecked();
+    // 3A is ticked, as CoGA suggests: nothing to name.
+    expect(suggested()).toEqual(['1A: Overlaps an exon of GENEX.']);
+
+    await userEvent.click(criterionBox('1B'));
+    await userEvent.click(criterionBox('1A'));
+    expect(suggested()).toEqual([]);
   });
 
   it('marks a de novo SV on 5A without ticking it, and suggests nothing for an inherited one', () => {
@@ -406,21 +561,22 @@ describe('CnvAcmgClassificationModal', () => {
     const onSave = vi.fn(async (payload: StructuralVariantReviewSavePayload) => {
       saved = payload;
     });
-    // A 30-gene deletion opens with 1A and the 3B of its gene count ticked.
-    renderWithQueries(<CnvAcmgClassificationModal variant={{ ...variant, gene_count: 30 }} onClose={vi.fn()} onSave={onSave} />);
+    // A 30-gene deletion opens with 1A ticked and the 3B of its gene count marked only.
+    renderWithQueries(<CnvAcmgClassificationModal variant={{ ...variant, ...overGenes(30) }} onClose={vi.fn()} onSave={onSave} />);
     const save = screen.getByRole('button', { name: /save classification/i });
     // Each section says of which of its rows one applies.
     expect(screen.getByText('Only one of 1A and 1B applies.')).toBeInTheDocument();
     expect(screen.getByText('Only one of 3A–3C applies.')).toBeInTheDocument();
     expect(screen.getByText('Only one of 4F–4H applies.')).toBeInTheDocument();
     expect(criterionBox('1A')).toBeChecked();
-    expect(criterionBox('3B')).toBeChecked();
+    expect(criterionBox('3B')).not.toBeChecked();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(save).toBeEnabled();
 
-    // The evaluator ticks 3C beside the 3B the dialog ticked: +1.35 and Pathogenic, where the
+    // The evaluator ticks the marked 3B and then 3C beside it: +1.35 and Pathogenic, where the
     // gene count gives +0.90. The dialog says so beside Save, which names the reason, and does
     // not save; it unticks neither row itself.
+    await userEvent.click(criterionBox('3B'));
     await userEvent.click(criterionBox('3C'));
     expect(screen.getByText('+1.35 pts')).toBeInTheDocument();
     const oneTier = 'Only one of 3A–3C applies: leave one ticked before you save.';
@@ -464,19 +620,19 @@ describe('CnvAcmgClassificationModal', () => {
 
   it('does not save two rows of which one applies of a gain either', async () => {
     const onSave = vi.fn(async () => undefined);
-    // A 40-gene duplication opens as a gain with the 3B of its gene count (35–49) ticked.
+    // A 40-gene duplication opens as a gain with the 3B of its gene count (35–49) marked.
     renderWithQueries(
       <CnvAcmgClassificationModal
-        variant={{ ...variant, type: 'DUP', gene_count: 40 }}
+        variant={{ ...variant, type: 'DUP', ...overGenes(40) }}
         onClose={vi.fn()}
         onSave={onSave}
       />,
     );
     expect(screen.getByRole('combobox', { name: 'CNV type' })).toHaveValue('gain');
-    expect(criterionBox('3B')).toBeChecked();
     const save = screen.getByRole('button', { name: /save classification/i });
     expect(save).toBeEnabled();
 
+    await userEvent.click(criterionBox('3B'));
     await userEvent.click(criterionBox('3A'));
     const reason = 'Only one of 3A–3C applies: leave one ticked before you save.';
     expect(screen.getByRole('alert')).toHaveTextContent(reason);

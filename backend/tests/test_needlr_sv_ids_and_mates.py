@@ -400,7 +400,7 @@ def test_a_record_without_an_id_keeps_its_id_and_its_annotation() -> None:
         },
     }
     assert record.annotations == [stored_before]
-    assert structural_evidence(record, FamilyPedigree())["annotation_hash"] == canonical_hash([stored_before])
+    assert structural_evidence(record, FamilyPedigree(), None)["annotation_hash"] == canonical_hash([stored_before])
 
 
 @pytest.mark.parametrize(
@@ -625,5 +625,5 @@ def test_the_list_shows_the_mate_and_a_search_by_it_finds_the_breakend() -> None
     assert found(remote_start=3_000_001) is False
 
     # The evidence a CNV classification freezes names the mate too.
-    evidence = structural_evidence(record, FamilyPedigree())
+    evidence = structural_evidence(record, FamilyPedigree(), None)
     assert (evidence["remote_chrom"], evidence["remote_start"]) == ("5", 3_000_000)

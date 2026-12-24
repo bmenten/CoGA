@@ -47,6 +47,22 @@ range runs to that evidence's maximum. Both sides hold a criterion's points to t
 a half rounded away from zero (`clamp_points`, `cnvPointsInRange`), so a total is the sum of the
 points its criteria show. A suggestion's note (`evidence`) holds what CoGA read from the SV; what
 the criterion asks beyond that (`asks`) is shown under its row and never saved.
+
+CoGA ticks no row that carries points: a new classification opens at 0.00, and every suggestion
+that does not open ticked is named in one list on top of the dialog (`CnvSuggestionList.tsx`), so
+that none is overlooked. A suggestion opens ticked only when it carries no points and asks nothing
+(`cnvSuggestionOpensTicked`: 1A over an exon and the 3A of a small gene count). The gene content
+(1A, 1B) and the gene count (section 3) read the protein-coding genes the SV overlaps on the
+assembly's transcripts: the count is the genes it hits an exon of
+(`sv_gene_location.exon_hit_gene_count`). An SV over an exon is suggested 1A, one outside every gene
+1B; for one in introns alone 1A is marked unticked, and the row asks whether the event affects the
+gene, as 1B applies when it does not. The caller's own gene list never stands in for the count, as
+that list names non-coding and neighbouring genes. There is no number (`gene_count` is null) where
+the genes could not be read at all of the SV (`SvGeneLocation.complete`): the assembly or the
+chromosome holds no transcripts, or the call does not name a breakend's mate. CoGA then
+suggests neither section and says so in the dialog. The SV page serves that number as
+`VariantOut.gene_count` and `read_structural_evidence` freezes it with the same function, so the
+dialog, the snapshot and the drift check hold one number.
 After changing the catalogue,
 run `python scripts/generate-cnv-criteria.py`: it writes `lib/cnvAcmg/criteria.generated.ts`, which
 the dialog and the signed view read. `test_acmg_frontend_parity.py` fails when that

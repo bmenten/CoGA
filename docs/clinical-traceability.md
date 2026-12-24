@@ -124,9 +124,10 @@ The source is `gene_profile` or `vcf`; it is `null`, with the value, when neithe
 A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its snapshot
 (`services/structural_variant_evidence.py`) is taken on every save of a CNV scoring and holds:
 
-- what the CNV classifier reads: the SV's type, the genes it overlaps and their count, the pLI and
-  its inheritance, read from the parents' calls (`services/structural_variant_inheritance.py`), so
-  the snapshot is read with the SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
+- what the CNV classifier reads: the SV's type, the genes its caller names, how many
+  protein-coding genes it hits an exon of (`gene_count`), the pLI and its inheritance, read from the
+  parents' calls (`services/structural_variant_inheritance.py`), so the snapshot is read with the
+  SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
   analyst scores those criteria by hand;
 - what each parent shows of the SV (`parents`), for the callers that call each sample apart
   (HiFiCNV, WisecondorX, QDNAseq, Sniffles, Spectre, a manual file): the parent's sample and role;
@@ -515,9 +516,15 @@ variant's current annotation, read as a classification saved now would freeze it
 hash, with the SV as the SV page reads it now, in the row of the caller the snapshot names
 (`evidence.source`); another caller's call of the SV is other evidence, not a change to this one.
 
-- `drifted` names what moved in `changed` (`gene_symbols`, `pli`, `inheritance`, `parents`,
-  `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence from → to. A
-  parent's calls or depth that a later import adds, moves or removes are a change under `parents`.
+- `drifted` names what moved in `changed` (`gene_symbols`, `gene_count`, `pli`, `inheritance`,
+  `parents`, `sv_type`, `locus`, or `annotations` for any other annotation), with the evidence
+  from → to. A parent's calls or depth that a later import adds, moves or removes are a change
+  under `parents`.
+- `gene_count` is how many protein-coding genes the SV hits an exon of, by the assembly's
+  transcripts (`exon_hit_gene_count`), which is what the gene count (section 3) of the
+  classification was suggested from; `gene_symbols` are the genes the caller's
+  annotation names, which are not counted. A gene reference that places the SV over other
+  transcripts moves the number. It is null (*not known*) where the genes could not be read.
 - `variant_missing`: that caller's call is no longer in the data, even while another caller still
   calls the SV. The drift banner and the signed version name that caller (*its needlr call is no
   longer present*).

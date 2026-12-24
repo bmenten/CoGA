@@ -19,9 +19,10 @@ this order. A gene ranks by, in this order (the owner's decisions of 1 December 
 5. Genomic order.
 
 The ranking orders what is read first, and the signed record freezes that order; no score,
-filter or classification reads it. The SV's own ``gene`` and ``gene_symbols`` stay its
-annotation's: the table's and the CSV's Gene, the CNV classification's suggestions, the report and
-the frozen evidence read those. The signed record freezes both: the genes the annotation names,
+filter or classification reads it: the CNV classification names the genes whose exons the SV hits in
+this order and counts them (``sv_gene_location.exon_hit_gene_count``). The SV's own ``gene`` and
+``gene_symbols`` stay its annotation's: the table's and the CSV's Gene, the report and the frozen
+evidence read those. The signed record freezes both: the genes the annotation names,
 and the genes the SV overlaps in this order (``signed_record_sections``). The facts are the gene
 reference's, as the variant cards read them (``list_gene_disease_links``), and the pLI the
 family's assembly's gene profile's (``fetch_gene_constraint_metrics``), as on a small variant's

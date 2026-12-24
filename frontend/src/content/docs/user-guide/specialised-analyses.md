@@ -199,7 +199,8 @@ gene are applied before the 50,000 are read, so the limit counts only the SVs th
 report's list of reported SVs is not cut by this limit: it reads the reported SVs themselves.
 
 **ACMG (CNV)** on a row opens the ClinGen copy-number classifier (Riggs et al. 2020): choose
-*Copy-number loss* or *Copy-number gain*, check the pre-selected criteria and add the rest.
+*Copy-number loss* or *Copy-number gain*, tick what CoGA suggests and holds, and add the rest. It
+opens at 0.00: no criterion that carries points is ticked for you.
 
 ### Repeat expansions
 

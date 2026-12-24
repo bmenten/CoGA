@@ -12,7 +12,7 @@ from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
 from .earlier_sv_classifications import earlier_structural_variant_classifications
 from .family_metadata_context import FamilyMetadataContext
 from .sv_cohort_recurrence import structural_recurrence_counts, uncounted_carriers
-from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
+from .sv_gene_location import SvGeneLocation, exon_hit_gene_count, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
 from .sv_parent_evidence import with_parent_depths
@@ -122,7 +122,8 @@ async def _structural_page_variants(
     (``with_parent_calls``): each with the parents' depth where they have none
     (``with_parent_depths``), its annotation, its review, how CoGA's other reviews classify it
     (``earlier_sv_classifications``), its cytoband, where it lies against the genes
-    (``sv_gene_location``) with those genes ranked for reading (``sv_gene_ranking``), the known CNV
+    (``sv_gene_location``) with those genes ranked for reading (``sv_gene_ranking``) and those with
+    an exon hit counted for its CNV classification (``exon_hit_gene_count``), the known CNV
     regions its loss or gain matches (``sv_known_cnv_regions``), whether the search kept it as one
     however common it is (``rarity``), and how many other families in CoGA carry it
     (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
@@ -191,8 +192,10 @@ async def _structural_page_variants(
             sv_recurrence=recurrence_map.get(record.variant_id),
             pedigree=pedigree,
         )
-        # Its genes, ranked for the copy change the row serves.
+        # Its genes, ranked for the copy change the row serves, and how many of them it hits an
+        # exon of, which its CNV classification reads.
         location = gene_locations.get(record.variant_id)
+        row.gene_count = exon_hit_gene_count(location)
         if location is not None:
             row.gene_location = ranked_location(location, references, row.copy_change)
         row.known_cnv_regions = known_cnv_region_overlaps(

@@ -1215,6 +1215,9 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
     assert variant.gene_location is not None
     assert [gene.gene for gene in variant.gene_location.genes] == ["GENEB", "GENEA"]
     assert {gene.ranked_dosage for gene in variant.gene_location.genes} == {"haploinsufficiency"}
+    # The gene count the CNV classification reads: the genes the SV hits an exon of, by those
+    # transcripts, never the one gene its caller lists.
+    assert variant.gene_count == 2
 
 
 @pytest.mark.asyncio
@@ -3066,6 +3069,9 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     )
 
     assert [str(variant.id) for variant in page.variants] == ["sv-1"]
+    # No transcripts place this SV: its gene count is not known, and the CNV classification
+    # suggests neither gene content nor gene count.
+    assert page.variants[0].gene_count is None
     assert seen[0]["include_variant_ids"] is None
     assert not seen[0]["exclude_variant_ids"]
 

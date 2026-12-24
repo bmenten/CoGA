@@ -212,7 +212,10 @@ def test_structural_variants_page_contract(api, expected):
     assert "DEL" in summary and "BND" in summary, summary
     by_type = {v["type"]: v for v in body["variants"]}
     assert by_type["DEL"]["length"] == -5000, by_type["DEL"]  # svLen, not end-start
-    assert by_type["DEL"]["gene_count"] >= 1
+    # The caller names the gene; the protein-coding genes the deletion hits an exon of are
+    # counted on the assembly's transcripts, of which the fixture ships none, so the page
+    # serves no count and the CNV classification suggests no gene content and no gene count.
+    assert (by_type["DEL"]["gene_symbols"], by_type["DEL"]["gene_count"]) == (["BRCA2"], None)
     # Both a DEL and a BND ingest via the Needlr path. The BND has the mate its ALT names
     # (N]chr5:3000000]), read as an upload reads it. The DEL has none.
     assert "BND" in by_type, by_type
