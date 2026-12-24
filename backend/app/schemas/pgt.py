@@ -113,6 +113,9 @@ class PgtReadMemberOut(BaseModel):
     # members contradict each other, of a grandparent who was not tested.
     status: Optional[Literal["affected", "carrier", "not_carrier"]]
     homologs: List[str]
+    # Where its blocks on that side change in the ROI or within ``rules.recombination_flank`` of it: a crossover
+    # beside the locus, which its markers there bear out (``pgt_relative_markers``) and the analyst is to see.
+    recombinations: List[int]
 
 
 class PgtDiseaseHaplotypeOut(BaseModel):
@@ -286,17 +289,18 @@ class PgtGatedMemberOut(BaseModel):
 class PgtUnusedRelativeOut(BaseModel):
     """A child of the couple or another relative the calls would rest on (one the disease haplotype would be read
     from, or whose X would tell that another one is clear) who is not used: its markers do not bear out its
-    haplotype block at the ROI (``pgt_relative_markers``)."""
+    haplotype block at the ROI or, with one known parent, the block changes near it (``pgt_relative_markers``)."""
 
     sample: str
     # The side of the embryos' parent whose homologs its block names.
     side: PgtParentSide
-    # block_changes: the homologs its block names are not the same all along the ROI and
-    # ``rules.recombination_flank`` on each side. too_few_markers: under
-    # ``rules.qc_thresholds.min_markers_per_flank`` on a flank. markers_off_block: more than
-    # ``max_marker_discordance`` of a flank's name another homolog, or both where the block names one.
+    # too_few_markers: under ``rules.qc_thresholds.min_markers_per_flank`` on a flank for the homologs its block
+    # names at the ROI; those past a crossover are not counted. markers_off_block: more than
+    # ``max_marker_discordance`` of a flank's name another homolog, or both where the block names one. block_changes:
+    # with one of the embryos' parents in the phased file, its block changes in the ROI or within
+    # ``rules.recombination_flank`` of it, which may be a switch in that parent's phase.
     reason: PgtUnusedRelativeReason
-    # Of the last two: the flank, its markers as counted for the check, and the share of them off the block.
+    # Of the first two: the flank, its markers as counted for the check, and the share of them off the block.
     flank: Optional[PgtQcFlank] = None
     markers: Optional[int] = None
     discordance: Optional[float] = None

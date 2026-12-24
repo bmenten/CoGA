@@ -122,7 +122,7 @@ from .pgt_embryo_qc import (
     qc_gates,
 )
 from .pgt_recessive_haplotype import counts_by_status
-from .pgt_relative_markers import failing_relatives
+from .pgt_relative_markers import changes_near, failing_relatives
 from .pgt_rule_members import recorded_status, rule_members
 from .phased_marker_service import get_family_phased_markers_response
 from .sex_chromosomes import hemizygous_interval
@@ -370,7 +370,12 @@ def _gated_members(
 
 
 def _read_on(
-    side: Origin, samples: Collection[tuple[str, Origin]], members: Sequence[Member], segments: SegmentMap, region: Region
+    side: Origin,
+    samples: Collection[tuple[str, Origin]],
+    members: Sequence[Member],
+    segments: SegmentMap,
+    region: Region,
+    markers: PhasedMarkerResponse | None,
 ) -> list[PgtReadMemberOut]:
     """Those of ``samples``, each with the sides it is read on (``sides_read``), read on this side: with a homolog
     there, or by their status alone, as a grandparent who is not a carrier, or an affected member who shows no
@@ -383,7 +388,10 @@ def _read_on(
         homologs = sorted(one.value for one in shown if one.origin == side)
         status = recorded_status(member)
         if homologs or status == "not_carrier" or (status and not shown):
-            on_side.append(PgtReadMemberOut(sample=member["sample_id"], status=status, homologs=homologs))
+            changes = changes_near(member, side, segments, region, markers)
+            on_side.append(
+                PgtReadMemberOut(sample=member["sample_id"], status=status, homologs=homologs, recombinations=changes)
+            )
     return on_side
 
 
@@ -601,14 +609,14 @@ async def _indication_analysis(
             kind=signature.kind,
             read_from=[
                 one
-                for one in _read_on(signature.origin, read_on, members, used, region)
+                for one in _read_on(signature.origin, read_on, members, used, region, markers)
                 if one.sample in telling
             ],
         )
         for signature in model.signatures
     ]
     analysis.contradictions = [
-        PgtContradictionOut(side=side, members=_read_on(side, rests_on, members, blocks, region))
+        PgtContradictionOut(side=side, members=_read_on(side, rests_on, members, blocks, region, markers))
         for side in model.contradicting_sides
     ]
     analysis.phase_corrections = sorted(

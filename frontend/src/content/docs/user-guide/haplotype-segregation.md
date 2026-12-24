@@ -88,13 +88,14 @@ ROI and that QC's verdict against the thresholds. Next to the badge may be:
   haplotype is resolved and no embryo is called at that indication: each reads *Uninformative*, and the page
   names the member and why. Read that member's phased markers at the ROI. Such a child, or another
   relative the disease haplotype is read from (an affected or tested grandparent, aunt or uncle, say), is not used where
-  its own markers do not bear out its block: the block changes near the ROI, or a flank has too few markers or
-  too many that disagree. The page names it and why. The calls then rest on the blocks of the other members. Where
+  its own markers do not bear out its block: a flank of the ROI has too few markers for the haplotype it has there,
+  or too many that disagree. With one known parent it is not used either where its block changes in the ROI or within
+  250 kb of it, which may be a switch in that parent's phase. The page names it and why. The calls then rest on the blocks of the other members. Where
   they tell no disease haplotype, no embryo is called.
 - **⚠ QC not counted** — no phasing QC was counted at the ROI, so nothing checks a call there and none
   is made; the tooltip says why.
 - **⚠ recombination** — a haplotype change inside the ROI or within 250 kb of it; the call may not hold
-  across the locus.
+  across the locus. The row *Disease haplotype* says so of a member it is read from.
 - **⚠ phase corrected** — CoGA undid a phase switch in a parent's haplotypes inside or close to the ROI.
   Where the phase switched is known only roughly, so the call across the locus is less certain: review
   the ROI markers.

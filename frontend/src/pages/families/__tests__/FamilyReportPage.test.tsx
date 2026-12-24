@@ -3131,7 +3131,7 @@ describe('FamilyReportPage', () => {
     });
 
     it('names a relative the signed calls did not rest on, and why', async () => {
-      const relative = { sample: 'AUNT', side: 'maternal' as const, reason: 'block_changes' as const, flank: null, markers: null, discordance: null };
+      const relative = { sample: 'AUNT', side: 'maternal' as const, reason: 'too_few_markers' as const, flank: 'left' as const, markers: 3, discordance: null };
       const indications = [{ ...SIGNED_PGT_INDICATION, unused_relatives: [relative] }];
       mockSignedCase({
         snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: PGT_SAMPLE_QC, pgt_analysis: { ...SIGNED_PGT_ANALYSIS, indications } },
@@ -3139,7 +3139,7 @@ describe('FamilyReportPage', () => {
       renderPage();
 
       expect(await pgtSection()).toHaveTextContent(
-        "⚠ Haplotype block not used for the disease haplotype: AUNT. AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it.",
+        "⚠ Haplotype block not used for the disease haplotype: AUNT. AUNT has 3 markers on the mother's side left of the ROI for the haplotype it has there (fewer than 6; markers past a change of its block are not counted).",
       );
     });
 

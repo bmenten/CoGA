@@ -620,11 +620,11 @@ _PGT = {
                     "origin": "paternal",
                     "homolog": "1",
                     "kind": "recessive-paternal",
-                    "read_from": [{"sample": "GRANDFATHER1", "status": "not_carrier", "homologs": ["0"]}],
+                    "read_from": [{"sample": "GRANDFATHER1", "status": "not_carrier", "homologs": ["0"], "recombinations": [27_350_000]}],
                 }
             ],
             "contradictions": [
-                {"side": "maternal", "members": [{"sample": "AUNT", "status": "carrier", "homologs": ["1"]}]}
+                {"side": "maternal", "members": [{"sample": "AUNT", "status": "carrier", "homologs": ["1"], "recombinations": []}]}
             ],
             "gated_members": [],
             "unused_relatives": [
