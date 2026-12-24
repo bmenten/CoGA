@@ -27,8 +27,9 @@ rows of the identity:
 * the replaced samples' calls are taken out of it;
 * with an uploaded row of the identity (the last in file order), a stored row left with calls
   keeps its own values and takes the uploaded calls, the calls sorted by sample, the FILTER
-  values and genes of both (its own first), and annotated in a gene when either is; one left
-  with no call is replaced by the uploaded row;
+  values and genes of both (its own first), and annotated in a gene when either is; a call left
+  that keeps no FILTER of its own (a multi-sample VCF's) takes the stored row's, and its QUAL,
+  which were its record's; a stored row left with no call is replaced by the uploaded row;
 * without one, the stored row is kept with the calls left, and dropped when none is left; an
   uploaded row with no stored row of its identity is written as uploaded.
 """
@@ -79,9 +80,16 @@ def _first_of_each(array: str, key: str) -> str:
     )
 
 
-def _row_value(index: int, column: str) -> str:
-    stored = f"tupleElement(stored_row, {index})"
-    uploaded = f"tupleElement(uploaded_row, {index})"
+def _row_field(row: str, column: str) -> str:
+    return f"tupleElement({row}, {_ROW_COLUMNS.index(column) + 1})"
+
+
+def _call_field(column: str) -> str:
+    return f"tupleElement(c, {_CALL_COLUMNS.index(column) + 1})"
+
+
+def _row_value(column: str) -> str:
+    stored, uploaded = _row_field("stored_row", column), _row_field("uploaded_row", column)
     single = f"if(has_kept, {stored}, {uploaded})"
     if column in _JOINED_COLUMNS:
         return f"if(merged, {_first_of_each(f'arrayConcat({stored}, {uploaded})', 'x')}, {single})"
@@ -90,12 +98,31 @@ def _row_value(index: int, column: str) -> str:
     return single
 
 
+# What a kept call ``c`` without a FILTER of its own takes from its stored row when an uploaded
+# one joins it, in the form of a call read for one sample (``vcf_call_metrics``): the record's
+# FILTER values (``.`` for none), and its QUAL as its metric.
+_RECORD_FILTERS, _RECORD_QUAL = _row_field("stored_row", "filters"), _row_field("stored_row", "qual")
+_RECORD_VALUES = {
+    "calls.filters": (
+        f"if(empty({_RECORD_FILTERS}), ['.'], "
+        f"arrayFlatten(arrayMap(value -> splitByChar(';', value), {_RECORD_FILTERS})))"
+    ),
+    "calls.metrics": (
+        f"if(isNull({_RECORD_QUAL}), {_call_field('calls.metrics')}, map('QUAL', assumeNotNull({_RECORD_QUAL})))"
+    ),
+}
+_CALL_WITH_ITS_RECORD = (
+    f"if(empty({_call_field('calls.filters')}), "
+    f"tuple({', '.join(_RECORD_VALUES.get(column, _call_field(column)) for column in _CALL_COLUMNS)}), c)"
+)
+
+
 def _output_value(column: str) -> str:
     if column == "sign":
         return "toInt8(1)"
     if column in _CALL_COLUMNS:
-        return f"arrayMap(c -> tupleElement(c, {_CALL_COLUMNS.index(column) + 1}), calls)"
-    return _row_value(_ROW_COLUMNS.index(column) + 1, column)
+        return f"arrayMap(c -> {_call_field(column)}, calls)"
+    return _row_value(column)
 
 
 def _merged_rows(staging: str) -> str:
@@ -111,7 +138,7 @@ FROM (
         has_kept AND has_uploaded AS merged,
         if(
             merged,
-            arraySort(c -> c.1, arrayConcat(kept_calls, uploaded_calls)),
+            arraySort(c -> c.1, arrayConcat(arrayMap(c -> {_CALL_WITH_ITS_RECORD}, kept_calls), uploaded_calls)),
             if(has_kept, kept_calls, uploaded_calls)
         ) AS calls
     FROM (

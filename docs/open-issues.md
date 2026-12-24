@@ -64,7 +64,6 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
 | CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
 | CLIN-93 | P3 | Decide whether a gnomAD field that lists several values may count as absent from gnomAD for PM2 | owner | |
-| CLIN-101 | P3 | Keep a family mtDNA VCF's FILTER with its members' calls when a later import replaces one member's | developer | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
@@ -431,11 +430,6 @@ The CNV classification suggests 2A, the points of Pathogenic, from 90 % of a reg
 - The laboratory writes who may see such a finding, who tells whom, and what is reported, for the relatedness as well as for a region marked a possible uniparental disomy. CoGA shows it to whoever may read the family's Sample QC and keeps it off every list page, log and audit text.
 - Until the policy exists the finding is not used clinically (TF-15 §3 item 15).
 - Done when: the policy is written and TF-15 names it.
-
-### CLIN-101 · A family mtDNA VCF, then one member's own
-
-- A family's chrM VCF can be uploaded whole (`source_format` `mito`): its calls keep no FILTER, and the site's is theirs. A package import with overwrite that brings the chrM file of one member then joins that file's FILTER into the site's (`small_variant_entry_rewrite.py`), and the other members' calls are read by both: *Pass variants only* can hold their variant back, and the changes to reviewed variants name them with the member whose filter changed.
-- When a stored row is merged with an uploaded one, give each kept call without a FILTER the stored row's, as it was before the two were joined.
 
 ### TRACE-23 · Sign-out after a refused delivery
 
