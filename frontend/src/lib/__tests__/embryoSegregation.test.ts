@@ -511,8 +511,8 @@ describe('embryoClassificationsAt', () => {
   });
 
   describe('a relative who is not used for the disease haplotype', () => {
-    const unused = { sample: 'AUNT', side: 'maternal' as const, flank: null, markers: null, discordance: null };
-    const few = { ...unused, reason: 'too_few_markers' as const, flank: 'left' as const, markers: 3 };
+    const unused = { sample: 'AUNT', side: 'maternal' as const };
+    const few = { ...unused, reason: 'too_few_markers' as const, flank: 'left' as const, markers: 3, discordance: null };
     const off = { ...unused, reason: 'markers_off_block' as const, flank: 'right' as const, markers: 40, discordance: 0.45 };
     const served = (over: Partial<PgtIndicationOut>) => {
       const out = analysis([embryo({ call: 'uninformative', undecided_sides: ['maternal'] })], over);
@@ -521,14 +521,14 @@ describe('embryoClassificationsAt', () => {
     const unresolved = { disease_haplotype_resolved: false, disease_haplotypes: [] };
 
     it.each([
-      [few, "AUNT has 3 markers on the mother's side left of the ROI (fewer than 6)"],
+      [few, "AUNT has 3 markers on the mother's side left of the ROI for the haplotype it has there (fewer than 6; markers past a change of its block are not counted)"],
       [
         off,
         "AUNT's markers right of the ROI disagree with its haplotype block on the mother's side (45% of 40 markers off the block; above 10%)",
       ],
       [
-        { ...unused, reason: 'block_changes' as const },
-        "AUNT's haplotype block on the mother's side changes or is grey in the ROI or within 250 kb of it",
+        { ...unused, reason: 'block_changes' as const, flank: null, markers: null, discordance: null },
+        "AUNT's haplotype block on the mother's side changes in the ROI or within 250 kb of it, which may be a switch in the phase of the one known parent",
       ],
     ])('is named with the reason ($reason) where no disease haplotype is resolved without it', (relative, finding) => {
       const { out, indication } = served({ ...unresolved, unused_relatives: [relative] });
@@ -541,7 +541,7 @@ describe('embryoClassificationsAt', () => {
     it('is noted where the others resolve one without it, with the call it might have told', () => {
       const { out, indication } = served({ inheritance_model: 'XLR', unused_relatives: [few, off] });
       const note =
-        "Haplotype block not used for the disease haplotype: AUNT. AUNT has 3 markers on the mother's side left of the ROI (fewer than 6); " +
+        "Haplotype block not used for the disease haplotype: AUNT. AUNT has 3 markers on the mother's side left of the ROI for the haplotype it has there (fewer than 6; markers past a change of its block are not counted); " +
         "AUNT's markers right of the ROI disagree with its haplotype block on the mother's side (45% of 40 markers off the block; above 10%). " +
         'The block may name the wrong homolog at the ROI, so the calls rest on the blocks of the other members alone.';
       expect(unusedRelativesNote(out, indication)).toBe(note);

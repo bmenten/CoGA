@@ -26,7 +26,7 @@ const READ_FROM_MGF: PgtIndicationOut['disease_haplotypes'] = [
     origin: 'maternal',
     homolog: '0',
     kind: 'recessive-maternal',
-    read_from: [{ sample: 'MGF', status: 'not_carrier', homologs: ['1'] }],
+    read_from: [{ sample: 'MGF', status: 'not_carrier', homologs: ['1'], recombinations: [] }],
   },
 ];
 const PASS = { status: 'pass' as const, sides: ['maternal' as const], findings: [] };
@@ -48,8 +48,8 @@ const CONTRADICTING: PgtAnalysisOut = pgtAnalysis(
       {
         side: 'maternal',
         members: [
-          { sample: 'AUNT', status: 'not_carrier', homologs: ['0'] },
-          { sample: 'MGF', status: 'not_carrier', homologs: ['1'] },
+          { sample: 'AUNT', status: 'not_carrier', homologs: ['0'], recombinations: [] },
+          { sample: 'MGF', status: 'not_carrier', homologs: ['1'], recombinations: [] },
         ],
       },
     ],
@@ -75,9 +75,9 @@ const HEALTHY_GRANDMOTHER: PgtAnalysisOut = pgtAnalysis([pgtEmbryo({ sample: 'EM
       homolog: '1',
       kind: 'dominant',
       read_from: [
-        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'] },
-        { sample: 'PGF', status: 'affected', homologs: [] },
-        { sample: 'PGM', status: 'not_carrier', homologs: ['0'] },
+        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'], recombinations: [] },
+        { sample: 'PGF', status: 'affected', homologs: [], recombinations: [] },
+        { sample: 'PGM', status: 'not_carrier', homologs: ['0'], recombinations: [] },
       ],
     },
   ],

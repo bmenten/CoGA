@@ -175,9 +175,9 @@ def test_relatives_who_disagree_are_named_and_no_embryo_is_called(monkeypatch) -
         PgtContradictionOut(
             side="maternal",
             members=[
-                PgtReadMemberOut(sample="AUNT", status="not_carrier", homologs=["1"]),
-                PgtReadMemberOut(sample="MGF", status="not_carrier", homologs=["0"]),
-                PgtReadMemberOut(sample="MOTHER", status="carrier", homologs=["0", "1"]),
+                PgtReadMemberOut(sample="AUNT", status="not_carrier", homologs=["1"], recombinations=[]),
+                PgtReadMemberOut(sample="MGF", status="not_carrier", homologs=["0"], recombinations=[]),
+                PgtReadMemberOut(sample="MOTHER", status="carrier", homologs=["0", "1"], recombinations=[]),
             ],
         )
     ]
@@ -343,21 +343,21 @@ def test_the_other_models_name_whom_the_haplotype_was_read_from_too(monkeypatch)
 
 
 def test_a_child_who_is_not_used_for_one_side_is_named_on_neither(monkeypatch) -> None:
-    # The father and his father tell F1. The affected child has it too, and a crossover of the mother's beside the
-    # region: none of the child's blocks is read, that on the father's side neither.
+    # The father and his father tell F1. The affected child has it too, and a crossover of the mother's so close to the
+    # region that too few markers lie between: none of the child's blocks is read, that on the father's side neither.
     homologs = {"PGF": GRANDFATHERS["PGF"], **COUPLE, "CHILD": ("F1", "GF0"), **EMBRYOS}
     before, after = (
         phased_genotypes({**homologs, "CHILD": child}, start=4_000, end=30 * MB, step=2_500)
         for child in (("F1", "GM0"), homologs["CHILD"])
     )
-    genotypes = [early if early[0] < ROI["roi_start"] - 100_000 else late for early, late in zip(before, after)]
+    genotypes = [early if early[0] < ROI["roi_start"] - 10_000 else late for early, late in zip(before, after)]
     indication = analysis(
         monkeypatch, homologs, {}, affected=("PGF", "FATHER", "CHILD"), genotypes=genotypes, model="AD"
     )
 
     assert indication.gated_members == []
     assert [(one.sample, one.side, one.reason) for one in indication.unused_relatives] == [
-        ("CHILD", "maternal", "block_changes")
+        ("CHILD", "maternal", "too_few_markers")
     ]
     assert _haplotypes(indication) == {
         ("paternal", "1"): [("FATHER", "affected", ["0", "1"]), ("PGF", "affected", ["1"])]

@@ -129,6 +129,7 @@ def _markers(*, truncated: bool = False) -> PhasedMarkerResponse:
                 ],
                 qc=PhasedSampleQc(informative_sites=39),
             ),
+            PhasedMarkerSample(sample="MOTHER", reference=True),
         ],
     )
 
@@ -536,9 +537,10 @@ def _beside(homolog: int, count: int) -> list[PhasedMarker]:
         # Fewer than the 20 markers the embryos' gates need.
         (_beside(0, 6), None, ("markers_off_block", "left", 6, 1.0)),
         (_beside(1, 5), None, ("too_few_markers", "left", 5, None)),
-        (_beside(1, 6), 30_800_000, ("block_changes", None, None, None)),
+        # Her block changes 25 kb from the ROI: the markers past that bear out her other homolog.
+        (_beside(1, 6), 30_625_000, ("too_few_markers", "right", 0, None)),
     ],
-    ids=["off the block", "too few", "a crossover 200 kb from the ROI"],
+    ids=["off the block", "too few", "a crossover between the ROI and the markers"],
 )
 def test_a_reference_child_the_embryos_gates_pass_is_not_used_where_its_block_is_not_borne_out(
     monkeypatch, markers, crossover, reason
@@ -556,6 +558,21 @@ def test_a_reference_child_the_embryos_gates_pass_is_not_used_where_its_block_is
     assert (unused.sample, unused.reason, unused.flank, unused.markers, unused.discordance) == ("INDEX", *reason)
     assert at.disease_haplotype_resolved is False
     assert {embryo.call for embryo in at.embryos} == {"uninformative"}
+
+
+def test_a_reference_child_with_a_crossover_beside_the_roi_is_used_and_the_crossover_is_named(monkeypatch) -> None:
+    # 200 kb from the ROI, with six markers on each flank before it, as an embryo with one is called too.
+    haplotypes = _haplotypes()
+    haplotypes.samples[3].segments = [
+        HaplotypeSegment(**_block("1", "0", end=30_800_000)), HaplotypeSegment(**_block("0", "0", start=30_800_000))
+    ]
+    _patch_reads(monkeypatch, haplotypes=haplotypes, markers=_with_markers("INDEX", _beside(1, 6)))
+    at = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context())))
+
+    assert (at.gated_members, at.unused_relatives) == ([], [])
+    [haplotype] = at.disease_haplotypes
+    assert {member.sample: member.recombinations for member in haplotype.read_from} == {"FATHER": [], "INDEX": [30_800_000]}
+    assert [embryo.call for embryo in at.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
 
 
 def test_an_affected_child_read_wrongly_on_one_side_hides_no_disease_haplotype_there(monkeypatch) -> None:
@@ -790,9 +807,8 @@ def test_two_samples_of_one_affected_person_resolve_no_dominant_haplotype(monkey
     index = next(sample for sample in haplotypes.samples if sample.sample == "INDEX")
     haplotypes.samples.append(index.model_copy(update={"sample": "INDEX_2"}))
     markers = _markers()
-    markers.samples += [
-        markers.samples[-1].model_copy(update={"sample": "INDEX_2"}), PhasedMarkerSample(sample="MOTHER", reference=True)
-    ]
+    [read] = [sample for sample in markers.samples if sample.sample == "INDEX"]
+    markers.samples.append(read.model_copy(update={"sample": "INDEX_2"}))
     _patch_reads(monkeypatch, haplotypes=haplotypes, markers=markers)
     link = {"relationship_type": "same_individual", "sample_id_a": "INDEX", "sample_id_b": "INDEX_2"}
 

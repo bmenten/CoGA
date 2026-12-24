@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.schemas import PhasedMarkerResponse, PhasedMarkerSample, PhasedSite
+from backend.app.schemas import PhasedMarker, PhasedMarkerResponse, PhasedMarkerSample, PhasedSampleQc, PhasedSite
 from backend.app.schemas.pgt import PgtIndicationOut, PgtUnusedRelativeOut
 from backend.app.services import pgt_analysis
 from backend.app.services import pgt_disease_haplotype as disease
@@ -23,7 +23,7 @@ from backend.app.services.haplotype_lineage_service import annotate_lineage
 from backend.app.services.haplotype_pedigree import build_pedigree, member_places
 from backend.app.services.pgt_embryo_calls import assess_member
 from backend.app.services.pgt_haplotype_blocks import SIDES, Member, Origin, Region, SegmentMap, segment_map
-from backend.app.services.pgt_relative_markers import failing_relatives
+from backend.app.services.pgt_relative_markers import changes_near, failing_relatives
 from backend.app.services.pgt_rule_members import rule_members
 from backend.app.services.phased_marker_service import compute_phased_markers
 from backend.tests._pgt_haplotype_pipeline import (
@@ -319,21 +319,29 @@ def test_a_site_without_the_relative_s_genotype_is_no_marker() -> None:
 
 
 def _judged(
-    markers: Sequence[tuple[int, bool | None]], *, blocks: Sequence[tuple[int, int, str]] = ((60 * MB, 64 * MB, "0"),)
+    markers: Sequence[tuple[int, bool | None]],
+    *,
+    blocks: Sequence[tuple[int, int, str]] = ((60 * MB, 64 * MB, "0"),),
+    father: bool = True,
 ) -> PgtUnusedRelativeOut | None:
     """The check of an aunt whose block names homolog 0 of the mother's, with one marker at each position
-    from the region's start, or beyond its end: whether it names the other homolog, or None for both."""
+    from the region's start, or beyond its end: whether it names the other homolog, or None for both. Without the
+    ``father`` the mother is the one known parent."""
     lanes = {"chr": "1", "hap1_lineage": "maternal", "hap2_lineage": "untransmitted", "hap2": "0"}
     segments: SegmentMap = {
         "MOTHER": [{**lanes, "start": 60 * MB, "end": 64 * MB, "hap1": "0", "hap2": "1", "hap2_lineage": "maternal"}],
         "AUNT": [{**lanes, "start": start, "end": end, "hap1": homolog} for start, end, homolog in blocks],
     }
+    if father:
+        segments["FATHER"] = [{**segments["MOTHER"][0], "hap1_lineage": "paternal", "hap2_lineage": "paternal"}]
     members = [
         {"sample_id": "MOTHER", "role": "mother", "parent_side": "maternal"},
+        {"sample_id": "FATHER", "role": "father", "parent_side": "paternal"},
         {"sample_id": "AUNT", "role": "relative", "parent_side": None},
     ]
     own = {False: "0|0", True: "1|1", None: "0|1"}
-    genotypes: Genotypes = [(pos, ["MOTHER", "AUNT"], ["0|1", own[off]]) for pos, off in markers]
+    names, his = (["MOTHER", "AUNT", "FATHER"], ["0|0"]) if father else (["MOTHER", "AUNT"], [])
+    genotypes: Genotypes = [(pos, names, ["0|1", own[off], *his]) for pos, off in markers]
     genotypes.sort(key=lambda site: site[0])
     return failing_relatives(members, _response(genotypes, REGION), segments, REGION, []).get(("AUNT", "maternal"))
 
@@ -399,40 +407,111 @@ def test_the_markers_within_250_kb_are_read_or_the_nearest_twenty() -> None:
     assert failure is not None and (failure.markers, failure.discordance) == (20, 0.5)
 
 
-@pytest.mark.parametrize(("distance", "fails"), [(200_000, True), (300_000, False)])
+@pytest.mark.parametrize(("distance", "failure"), [(32_000, None), (27_000, ("too_few_markers", "right", 5))])
 @pytest.mark.parametrize("beyond", ["1", "?"], ids=["the other homolog", "a grey stretch"])
-def test_the_block_must_name_the_same_homolog_250_kb_around(distance: int, fails: bool, beyond: str) -> None:
+def test_a_crossover_beside_the_region_leaves_a_relative_with_enough_markers_before_it(
+    distance: int, failure: tuple[Any, ...] | None, beyond: str
+) -> None:
     change = REGION.end + distance
-    # The markers follow the block, and on each flank enough of them lie nearer than the change.
+    # A marker every 5 kb, and each follows the block.
     markers = [(pos, pos >= change) for pos in range(REGION.start - MB, REGION.end + MB, 5_000)]
 
-    failure = _judged(markers, blocks=[(60 * MB, change - 1, "0"), (change, 64 * MB, beyond)])
+    failed = _judged(markers, blocks=[(60 * MB, change - 1, "0"), (change, 64 * MB, beyond)])
 
-    assert (failure.reason if failure else None) == ("block_changes" if fails else None)
-
-
-def test_a_crossover_that_may_lie_within_250_kb_is_one() -> None:
-    # The one block ends 300 kb before the region and the next begins 200 kb before it: it lies between the two.
-    markers = _flanks(_spaced(19))
-    apart = [(60 * MB, REGION.start - 300_000, "1"), (REGION.start - 200_000, 64 * MB, "0")]
-    failure = _judged(markers, blocks=apart)
-    assert failure is not None and failure.reason == "block_changes"
+    assert (failed and (failed.reason, failed.flank, failed.markers)) == failure
 
 
-@pytest.mark.parametrize("flank", ["left", "right"])
-def test_an_end_of_the_file_without_a_marker_is_no_crossover(flank: str) -> None:
-    # A region close to a chromosome's end: her block starts, or stops, at her outermost marker, 100 kb from it.
-    edge, sign = (REGION.start, -1) if flank == "left" else (REGION.end, 1)
-    end, beyond = edge + sign * 100_000, edge + sign * 200_000
-    near, far = _spaced(10), _spaced(40)
-    markers = _flanks(near, far) if flank == "left" else _flanks(far, near)
-    held = (end, 64 * MB, "0") if flank == "left" else (60 * MB, end, "0")
-    blocks = [(*sorted((end, beyond)), "?"), held]
+@pytest.mark.parametrize(("distance", "used"), [(249_000, False), (251_000, True)])
+def test_with_one_known_parent_a_relative_whose_block_changes_near_the_region_is_not_used(
+    distance: int, used: bool
+) -> None:
+    # It may be a switch in the mother's phase, which an embryo's block may read through.
+    change = REGION.end + distance
+    markers = [(pos, pos >= change) for pos in range(REGION.start - MB, REGION.end + MB, 5_000)]
 
-    assert _judged(markers, blocks=blocks) is None
-    # With a marker there, something is not read.
-    failure = _judged([*markers, (beyond, True)], blocks=blocks)
-    assert failure is not None and failure.reason == "block_changes"
+    failed = _judged(markers, blocks=[(60 * MB, change - 1, "0"), (change, 64 * MB, "1")], father=False)
+
+    assert failed == (None if used else PgtUnusedRelativeOut(sample="AUNT", side="maternal", reason="block_changes"))
+
+
+@pytest.mark.parametrize(("before", "after", "flank"), [("0", "1", "right"), ("0", "?", "right"), ("?", "0", "left")])
+def test_a_block_that_changes_in_the_region_leaves_a_flank_without_a_marker(before: str, after: str, flank: str) -> None:
+    change = REGION.start + 50_000
+    failed = _judged(_flanks(_spaced(40)), blocks=[(60 * MB, change, before), (change + 1, 64 * MB, after)])
+
+    assert failed is not None and (failed.reason, failed.flank, failed.markers) == ("too_few_markers", flank, 0)
+
+
+NEAR, FAR = 249_000, 251_000
+
+
+@pytest.mark.parametrize(
+    ("blocks", "named"),
+    [
+        ([(60 * MB, REGION.start - NEAR - 1, "1"), (REGION.start - NEAR, 64 * MB, "0")], [REGION.start - NEAR]),
+        ([(60 * MB, REGION.start - FAR - 1, "1"), (REGION.start - FAR, 64 * MB, "0")], []),
+        ([(60 * MB, REGION.end + NEAR - 1, "0"), (REGION.end + NEAR, 64 * MB, "1")], [REGION.end + NEAR]),
+        ([(60 * MB, REGION.end + FAR - 1, "0"), (REGION.end + FAR, 64 * MB, "1")], []),
+        # One block ends or begins beyond the 250 kb and the other one within them: the crossover lies between the two.
+        ([(60 * MB, REGION.start - FAR, "1"), (REGION.start - NEAR, 64 * MB, "0")], [REGION.start - NEAR]),
+        ([(60 * MB, REGION.end + NEAR, "0"), (REGION.end + FAR, 64 * MB, "1")], [REGION.end + FAR]),
+        # She has no homolog of that parent's there.
+        ([(60 * MB, REGION.end, "0"), (REGION.end + 1, 64 * MB, None)], [REGION.end + 1]),
+    ],
+)
+def test_a_crossover_within_250_kb_of_the_region_is_named_on_its_own_side(
+    blocks: list[tuple[int, int, str | None]], named: list[int]
+) -> None:
+    aunt: Member = {"sample_id": "AUNT", "role": "relative", "parent_side": None}
+    segments: SegmentMap = {
+        "AUNT": [
+            {
+                "chr": "1", "start": start, "end": end,
+                "hap1": homolog or "0", "hap1_lineage": "paternal" if homolog else "untransmitted",
+                "hap2": "0", "hap2_lineage": "maternal",
+            }
+            for start, end, homolog in blocks
+        ]
+    }
+
+    assert changes_near(aunt, "paternal", segments, REGION, None) == named
+    assert changes_near(aunt, "maternal", segments, REGION, None) == []
+
+
+@pytest.mark.parametrize("homolog", ["paternal", "maternal"])
+@pytest.mark.parametrize("marked", [True, False], ids=["an end left unread", "no marker yet"])
+def test_a_child_s_grey_end_is_a_crossover_only_where_it_has_markers_there(homolog: Origin, marked: bool) -> None:
+    # Its block is grey up to its first marker, and where the markers of an end name the other homolog.
+    child: Member = {"sample_id": "CHILD", "role": "proband", "parent_side": None}
+    lane = "hap1" if homolog == "paternal" else "hap2"
+    change = REGION.start - 100_000
+    blocks = {"chr": "1", "hap1": "0", "hap1_lineage": "paternal", "hap2": "0", "hap2_lineage": "maternal"}
+    segments: SegmentMap = {
+        "CHILD": [{**blocks, lane: "?", "start": 60 * MB, "end": change - 1}, {**blocks, "start": change, "end": 64 * MB}]
+    }
+    # The other parent's markers there tell nothing of this one's homolog.
+    before = PhasedMarker(pos=change - 1_000, **{"hap1": 1, "hap2": 1, **({} if marked else {lane: None})})
+    markers = PhasedMarkerResponse(
+        chr="1", start=60 * MB, end=64 * MB,
+        samples=[PhasedMarkerSample(sample="CHILD", markers=[before], qc=PhasedSampleQc(informative_sites=1))],
+    )
+
+    assert changes_near(child, homolog, segments, REGION, markers) == ([change] if marked else [])
+
+
+def test_a_parent_of_the_embryos_has_no_crossover_of_its_own() -> None:
+    # The father's blocks go from both his X's in the pseudo-autosomal region to his one X past its edge.
+    father: Member = {"sample_id": "FATHER", "role": "father", "sex": "male", "parent_side": "paternal"}
+    lanes = {"chr": "1", "hap1": "0", "hap1_lineage": "paternal", "hap2": "1"}
+    segments: SegmentMap = {
+        "FATHER": [
+            {**lanes, "hap2_lineage": "paternal", "start": 60 * MB, "end": REGION.start - NEAR - 1},
+            {**lanes, "hap2_lineage": "untransmitted", "start": REGION.start - NEAR, "end": 64 * MB},
+        ]
+    }
+
+    assert changes_near(father, "paternal", segments, REGION, None) == []
+    assert changes_near({**father, "parent_side": None}, "paternal", segments, REGION, None) == [REGION.start - NEAR]
 
 
 def test_markers_past_a_crossover_do_not_bear_out_the_homolog_at_the_region() -> None:

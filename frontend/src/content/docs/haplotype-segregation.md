@@ -305,11 +305,13 @@ on any side the model is **uninformative**: no risk lane is drawn and every embr
 one side, some embryos may still (see [A side the statuses leave open](#a-side-the-statuses-leave-open)). The model is
 uninformative too where a child the haplotype is read from fails one of the embryos' marker checks at the ROI: its
 block there may name the wrong homolog. So it is where that child or another relative is not used, as its markers do
-not bear out its block, and nobody else tells the disease haplotype (see [Markers of a member the disease haplotype is
-read from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
+not bear out its block (or, with one known parent, as that changes near the ROI), and nobody else tells the disease
+haplotype (see [Markers of a member the disease haplotype is read
+from](#markers-of-a-member-the-disease-haplotype-is-read-from)).
 
 The row *Disease haplotype* of the **Embryo results** table, signed too, names that of each indication (P1, P2, M1 or
-M2) with the members it was read from, their status and their haplotypes, or says that none was resolved.
+M2) with the members it was read from, their status, their haplotypes and any recombination in or near the ROI, or
+says that none was resolved.
 
 ### Relatives who were tested
 
@@ -871,11 +873,11 @@ is read by its markers in the ROI marker review. Any other relative is read agai
 side: where that parent is heterozygous, a homozygous relative shows which of the parent's homologs they share, and
 one who is hardly ever homozygous has both. CoGA does not use the child or relative where
 
-- its block changes, or is grey, in the ROI or within 250 kb of it (but not where the phased file merely starts or
-  ends there);
-- a flank of the ROI has fewer than 6 markers for the haplotype it has at the ROI, as when the parent on that side
-  is not in the phased file, or the ROI lies near a chromosome's end;
-- more than 10% of a flank's markers (those within 250 kb of the ROI, or the nearest 20) are off its block.
+- a flank of the ROI has fewer than 6 markers for the haplotype it has at the ROI, as when its block changes in the
+  ROI or very close to it, the parent on that side is not in the phased file, or the ROI lies near a chromosome's end;
+- more than 10% of a flank's markers (those within 250 kb of the ROI, or the nearest 20) are off its block;
+- the embryos have one known parent, and the block of the child or relative changes in the ROI or within 250 kb of
+  it: that may be a switch in the parent's phase, which the embryos' blocks may not show.
 
 A note above the table names the relative and the reason, and **Sign out report** freezes both. The disease haplotype
 is then the one the blocks of the other members tell (a grandparent's status may count still). Where they tell none,
@@ -883,6 +885,12 @@ every embryo reads *Uninformative* with **⚠ reference markers**. Under X-linke
 other X then stays open, as a relative with the disease may have it there, unless one who is not a carrier has that X:
 an embryo with it reads *Uninformative*, though the others tell the disease haplotype. The mother's own parents are
 checked too where they tell which of her X's came from her father. These limits are provisional, like the embryos'.
+
+With both of the embryos' parents known, a recombination beside the ROI does not by itself leave a relative out, as it
+does not leave an embryo uncalled: at least 6 markers have to lie between the two. The row *Disease haplotype* then
+says *⚠ recombination in or near the ROI* beside what the relative has, and where: [review the ROI markers](#review-roi-markers) to see that
+the haplotype holds at the ROI. A grandparent gave the embryos' parent one haplotype whole: there the change is a
+switch in that parent's phase.
 
 ---
 

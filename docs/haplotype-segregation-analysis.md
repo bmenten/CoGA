@@ -276,15 +276,24 @@ father's one X has no other homolog: a homozygous relative with another allele h
 not judged on it. The markers are those read for the embryos' QC, once for all, with the parents' phase corrected
 as in the blocks. The relative is not used where
 
-- its block does not name the same homologs all over the ROI and 250 kb on each side
-  (`ROI_RECOMBINATION_FLANK`), or is grey there, but for an end of the phased file without a marker of its own;
 - a flank of the ROI has fewer than 6 markers (`MIN_MARKERS_PER_FLANK`) under the homologs the block names at the
-  ROI: those past a crossover bear out another one. A relative whose parent on that side is not in the phased file
-  has none;
+  ROI: those past a crossover bear out another one. One whose block changes, or turns grey, in the ROI itself has
+  none on a flank, and so has a relative whose parent on that side is not in the phased file;
 - more than 10 % (`MAX_MARKER_DISCORDANCE`) of a flank's markers are off its block: those within 250 kb of the
   ROI or, where they are fewer than 20 (`MIN_DISCORDANCE_MARKERS`), the nearest 20. Each flank is judged apart.
   Where the block names one homolog, a relative who is homozygous at no more than 10 % of the sites at which that
-  parent is heterozygous, read over the same stretch, has both homologs and is off its block too.
+  parent is heterozygous, read over the same stretch, has both homologs and is off its block too;
+- one parent of the embryos alone is in the phased file, and the relative's block changes in the ROI or within
+  250 kb of it (`ROI_RECOMBINATION_FLANK`). The change may be a switch in that parent's phase, which only a couple's
+  children correct, and the blocks of the embryos may read through the same switch (CLIN-61).
+
+With both parents in the file, a crossover beside the ROI does not by itself leave a relative out, as it does not
+leave an embryo uncalled (the owner's decision of 2026-12-24): enough markers between the two tell what the relative
+has at the ROI. It is named as an embryo's is: each member read for a disease haplotype comes with the places where
+its blocks on that side change in the ROI or within 250 kb of it (`PgtReadMemberOut.recombinations`,
+`pgt_relative_markers.changes_near`), and the family page, the live report and the signed record show them with
+*⚠ recombination* beside what the member has. A child's block that is grey up to its first marker does not change
+there; an end left grey for the markers that name the other homolog does.
 
 `pgt_disease_haplotype.infer_from_checked` then reads the disease haplotype without the blocks of the relatives
 not used, and a failure only takes away. A disease haplotype stands where the others tell the same one without

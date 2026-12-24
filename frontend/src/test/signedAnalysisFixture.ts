@@ -834,8 +834,8 @@ export const SIGNED_PGT_INDICATION: PgtIndicationOut = {
       homolog: '1',
       kind: 'dominant',
       read_from: [
-        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'] },
-        { sample: 'INDEX', status: 'affected', homologs: ['1'] },
+        { sample: 'FATHER', status: 'affected', homologs: ['0', '1'], recombinations: [] },
+        { sample: 'INDEX', status: 'affected', homologs: ['1'], recombinations: [] },
       ],
     },
   ],

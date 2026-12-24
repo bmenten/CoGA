@@ -4555,7 +4555,7 @@ _PGT_ANALYSIS = {
                     "origin": "paternal",
                     "homolog": "1",
                     "kind": "dominant",
-                    "read_from": [{"sample": "FATHER", "status": "affected", "homologs": ["0", "1"]}],
+                    "read_from": [{"sample": "FATHER", "status": "affected", "homologs": ["0", "1"], "recombinations": []}],
                 }
             ],
             "contradictions": [],

@@ -205,6 +205,29 @@ def test_where_a_man_has_two_homologs_his_affected_son_may_have_the_father_s(mon
     assert _calls(indication) == [WITHHELD, AT_RISK, WITHHELD, WITHHELD]
 
 
+@pytest.mark.parametrize("father", ["in the phased file", "not in the phased file"])
+def test_the_mother_s_brother_with_a_crossover_beside_the_region_tells_the_disease_haplotype(monkeypatch, father) -> None:
+    # He has her M1 from 250 kb before the region on. With her alone in the file it may be a switch in her phase.
+    unread = ["SON"] if father == "in the phased file" else ["SON", "FATHER"]
+    indication = _indication(
+        monkeypatch, {"BROTHER": ("N1",), "GRANDMOTHER": ("M1", "N1")},
+        {"MOTHER": (None, "GRANDMOTHER"), "BROTHER": (None, "GRANDMOTHER")},
+        affected=["BROTHER"], carriers=["MOTHER"], unread=unread, near={"BROTHER": ("M1",)},
+    )
+    unused = [(one.sample, one.side, one.reason) for one in indication.unused_relatives]
+    crossovers = {
+        member.sample: member.recombinations for one in indication.disease_haplotypes for member in one.read_from
+    }
+
+    if father == "in the phased file":
+        [crossover] = crossovers["BROTHER"]
+        assert (unused, 0 <= crossover - (ROI[0] - 250_000) < 50_000) == ([], True)
+        assert _calls(indication) == EVERY_EMBRYO_CALLED
+    else:
+        assert (unused, crossovers) == ([("BROTHER", "maternal", "block_changes")], {})
+        assert set(_calls(indication)) == {WITHHELD}
+
+
 # --- An affected daughter of the mother's, beside the affected son -----------------------------
 
 OTHER_X_WITHHELD = [WITHHELD, AT_RISK, WITHHELD, CARRIER]

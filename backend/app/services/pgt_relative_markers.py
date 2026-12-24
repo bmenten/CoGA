@@ -24,11 +24,15 @@ judged on it: he has no other X to give her.
 
 The check fails, and the relative is not used (``pgt_disease_haplotype.infer_from_checked``), where
 
-* its blocks do not name the same homologs all along the region and ``ROI_RECOMBINATION_FLANK`` (250 kb) on
-  each side: it, or the parent, has a crossover there, or a stretch is grey, but for an end of the phased file
-  without a marker;
 * a flank of the region has fewer than ``MIN_MARKERS_PER_FLANK`` markers in the window. Only those count that lie
-  under the homologs named at the region: past a crossover they bear out another one;
+  under the homologs named at the region: past a crossover they bear out another one. So a crossover near the region
+  does not by itself leave a relative out, as it does not leave an embryo uncalled: enough markers between the two
+  tell what the relative has at the region, unless its own happen to look alike there. One in the region itself
+  leaves none on a flank;
+* one parent of the embryos alone is in the phased file, and the block changes in the region or within
+  ``ROI_RECOMBINATION_FLANK`` (250 kb) of it. That may be a switch in the parent's phase, which only a couple's
+  children correct. An embryo's block may read through the same switch, as there it changes only after 50 markers over
+  500 kb (``haplotype_lineage_service``), and would then be read against the wrong homolog;
 * more than ``MAX_MARKER_DISCORDANCE`` of the markers of a flank, with the region's own, contradict the block.
   Read are those within 250 kb of the region, and where fewer than ``MIN_DISCORDANCE_MARKERS`` lie there the
   nearest that many: in a sparse file a wrong block shows only further out. Each flank is judged apart, or
@@ -43,7 +47,7 @@ Pure: no I/O.
 
 from __future__ import annotations
 
-from itertools import groupby
+from itertools import groupby, pairwise, product
 from typing import Any, Iterable, NamedTuple, Sequence
 
 from ..schemas import PgtQcFlank, PhasedMarkerResponse
@@ -90,25 +94,39 @@ def _stretches(member: Member, side: Origin, segments: SegmentMap, chrom: str | 
     return [_Stretch(run[0][0], max(end for _, end, _ in run), run[0][2]) for run in joined]
 
 
-def _over(stretches: Sequence[_Stretch], region: Region) -> list[int]:
-    """The places of the stretches that lie over the region."""
+def _markers_of_children(markers: PhasedMarkerResponse | None, side: Origin) -> dict[str, list[tuple[int, str]]]:
+    """The markers the ROI marker review counts for each child of the couple on that side, each with the homolog
+    it names."""
+    return {
+        child.sample: [
+            (one.pos, str(homolog))
+            for one in child.markers
+            if (homolog := one.hap1 if side == "paternal" else one.hap2) is not None
+        ]
+        for child in (markers.samples if markers else [])
+        if child.qc is not None
+    }
+
+
+def changes_near(
+    member: Member, side: Origin, segments: SegmentMap, region: Region, markers: PhasedMarkerResponse | None
+) -> list[int]:
+    """Where a relative's blocks go over to other homologs of that parent's, or to none, within
+    ``ROI_RECOMBINATION_FLANK`` of the region: a crossover near it, as ``recombinations_near`` reads an embryo's. A
+    child's block is grey up to its first marker, which is no change; an end left grey for markers that name the
+    other homolog (``haplotype_segmentation.unread_ends``) is one. A parent of the embryos has none: its homologs are
+    its own."""
+    if member["parent_side"]:
+        return []
+    stretches = _stretches(member, side, segments, region.chr)
+    own = _markers_of_children(markers, side).get(str(member["sample_id"]))
+    if own is not None:
+        stretches = [one for one in stretches if one.named or any(one.start <= pos <= one.end for pos, _ in own)]
     return [
-        place for place, one in enumerate(stretches) if one.end >= region.start and one.start <= region.end
+        after.start
+        for before, after in pairwise(stretches)
+        if before.end <= region.end + ROI_RECOMBINATION_FLANK and after.start >= region.start - ROI_RECOMBINATION_FLANK
     ]
-
-
-def _changes_near(stretches: Sequence[_Stretch], place: int, region: Region, markers: Sequence[_Marker]) -> bool:
-    """Whether the blocks may name other homologs within ``ROI_RECOMBINATION_FLANK`` of the region than the stretch at
-    ``place`` over it: one stretch may have ended, and the next one begun, between the two. An end of the phased file
-    that is grey for want of a single marker is no change: a block starts at its first one."""
-    here = stretches[place]
-    sides = (
-        (here.start >= region.start - ROI_RECOMBINATION_FLANK, stretches[:place], any(pos < here.start for pos, _ in markers)),
-        (here.end <= region.end + ROI_RECOMBINATION_FLANK, stretches[place + 1 :], any(pos > here.end for pos, _ in markers)),
-    )
-    return any(
-        near and bool(beside) and (len(beside) > 1 or bool(beside[0].named) or marked) for near, beside, marked in sides
-    )
 
 
 class _Parent(NamedTuple):
@@ -234,7 +252,7 @@ def failing_relatives(
     if markers.truncated:
         return {}
     order = [one.sample for one in markers.samples]
-    children = {one.sample: one.markers for one in markers.samples if one.qc is not None}
+    children = {side: _markers_of_children(markers, side) for side in SIDES}
     stretches = {
         (str(member["sample_id"]), side): _stretches(member, side, segments, region.chr)
         for member in members
@@ -262,28 +280,27 @@ def failing_relatives(
     not_judged |= {str(member["sample_id"]) for member in members if member["parent_side"]}
 
     def markers_of(sample: str, side: Origin, named: frozenset[str]) -> tuple[list[_Marker], list[_Marker]]:
-        if sample in children:
-            homologs = ((one.pos, one.hap1 if side == "paternal" else one.hap2) for one in children[sample])
-            return [(pos, str(homolog) not in named) for pos, homolog in homologs if homolog is not None], []
+        if sample in children[side]:
+            return [(pos, homolog not in named) for pos, homolog in children[side][sample]], []
         if side in parents and sample in order:
             return _shared_markers(parents[side], order.index(sample), named)
         return [], []
 
     failing: dict[tuple[str, Origin], PgtUnusedRelativeOut] = {}
-    for (sample, side), own in stretches.items():
-        over = _over(own, region)
-        if sample in not_judged or not any(own[place].named for place in over):
+    for member, side in product(members, SIDES):
+        sample = str(member["sample_id"])
+        over = (one for one in stretches[(sample, side)] if one.end >= region.start and one.start <= region.end)
+        here = next((one for one in over if one.named), None)
+        if sample in not_judged or here is None:
             continue
-        if sample in children and father_one_x and side == "paternal":
+        if sample in children[side] and father_one_x and side == "paternal":
             continue  # He has one X to give: her block cannot name another one.
-        here = own[over[0]]
-        told, heterozygous = markers_of(sample, side, here.named)
-        failure: PgtUnusedRelativeOut | None
-        if len(over) > 1 or _changes_near(own, over[0], region, told):
-            failure = PgtUnusedRelativeOut(sample=sample, side=side, reason="block_changes")
-        else:
-            under = ([one for one in read if here.start <= one[0] <= here.end] for read in (told, heterozygous))
-            failure = _failure(sample, side, *under, region=region)
-        if failure:
+        if len(parents) == 1 and changes_near(member, side, segments, region, markers):
+            failing[(sample, side)] = PgtUnusedRelativeOut(sample=sample, side=side, reason="block_changes")
+            continue
+        told, heterozygous = (
+            [one for one in read if here.start <= one[0] <= here.end] for read in markers_of(sample, side, here.named)
+        )
+        if failure := _failure(sample, side, told, heterozygous, region=region):
             failing[(sample, side)] = failure
     return failing

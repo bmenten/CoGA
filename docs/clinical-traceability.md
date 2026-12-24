@@ -1275,18 +1275,19 @@ analysis at each of the family's indications, the object the family page reads i
     who is no embryo, its state at the ROI against the disease haplotypes, as the haplotype tracks show it
     (`risk_state`; the signed version does not show it), and the
     disease haplotype(s) found at the ROI (side, homolog, kind) or that none was, each with the members it was
-    read from, their status and their homologs there (`read_from`; one without a homolog counts by its status alone);
+    read from, their status, their homologs there and where their blocks change in the ROI or within 250 kb of it
+    (`read_from`; one without a homolog counts by its status alone);
   - the members whose carrier test the disease haplotypes rest on (`carrier_tests_of`,
     `services/pgt_carrier_tests.py`): a member recorded as not a carrier or as a proven carrier, where some of
     the tests tell the same as all of them and no longer do without this member's. Empty where the affected
     relatives tell them whatever is recorded of the others;
   - recessive, the members whose statuses and haplotypes contradict each other on a parent's side
-    (`contradictions`, each with its status and homologs): no disease haplotype is told there and no embryo is called;
+    (`contradictions`, each with its status, homologs and recombinations): no disease haplotype is told there and no embryo is called;
   - the members the calls rest on whose markers at the ROI, on a side they are read on for them, fail a gate
     below (`gated_members`, each with its phasing QC and the gates it fails):
     with any, no disease haplotype is resolved and no embryo is called;
   - the couple's children and other relatives not used for the disease haplotype, as their markers at the ROI do
-    not bear out their block (`unused_relatives`, each with the parent's side, the reason, and the flank and
+    not bear out their block or, with one known parent, it changes near the ROI (`unused_relatives`, each with the parent's side, the reason, and the flank and
     measure; a child that fails a gate is in `gated_members` alone);
   - the parents' phase corrections near the ROI;
   - per embryo: its recorded sex; its call (affected / at risk, carrier, unaffected,
@@ -2849,10 +2850,12 @@ anchors can be deleted without trace unless a copy is kept outside the database.
     haplotype from her mother. Where one fails any, no disease haplotype is resolved and no embryo is called at
     that indication: the record names the member and why.
   - **Gate: every reference relative.** Whoever the calls would rest on in that way, a child of the couple or
-    another relative but no parent of the embryos, is not used where its block changes or is grey in the ROI or
-    within 250 kb of it, where a flank of the ROI has fewer than 6 markers, or where more than 10 % of a flank's
-    markers (those within 250 kb, or the nearest 20) are off its block (`services/pgt_relative_markers.py`, the
-    owner's decision of 2026-12-23). A child is read by the markers the ROI marker review counts for it, another
+    another relative but no parent of the embryos, is not used where a flank of the ROI has fewer than
+    6 markers for the homologs its block names there, or where more than 10 % of a flank's markers (those within
+    250 kb, or the nearest 20) are off its block (`services/pgt_relative_markers.py`, the owner's decision of
+    2026-12-23), or, with one known parent, where its block changes in the ROI or within 250 kb of it. With both
+    parents known a crossover beside the ROI is no gate: it is named with a warning beside the member
+    (`recombinations`, the owner's decision of 2026-12-24). A child is read by the markers the ROI marker review counts for it, another
     relative against the embryos' parent on its side. The disease haplotype is then resolved only as the other
     members tell it: the record names the relative and why.
   - **Warnings.** A call whose phasing QC does not meet the other thresholds of

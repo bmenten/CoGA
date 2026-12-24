@@ -3577,12 +3577,20 @@
           },
           "title": "Homologs",
           "type": "array"
+        },
+        "recombinations": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Recombinations",
+          "type": "array"
         }
       },
       "required": [
         "sample",
         "status",
-        "homologs"
+        "homologs",
+        "recombinations"
       ],
       "title": "PgtReadMemberOut",
       "type": "object"
@@ -3824,7 +3832,7 @@
       "type": "object"
     },
     "PgtUnusedRelativeOut": {
-      "description": "A child of the couple or another relative the calls would rest on (one the disease haplotype would be read\nfrom, or whose X would tell that another one is clear) who is not used: its markers do not bear out its\nhaplotype block at the ROI (``pgt_relative_markers``).",
+      "description": "A child of the couple or another relative the calls would rest on (one the disease haplotype would be read\nfrom, or whose X would tell that another one is clear) who is not used: its markers do not bear out its\nhaplotype block at the ROI or, with one known parent, the block changes near it (``pgt_relative_markers``).",
       "properties": {
         "sample": {
           "title": "Sample",

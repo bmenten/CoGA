@@ -40,9 +40,9 @@
  *     mother's other one, or the father's, is clear, fails one of them, on a side it is read on (under a dominant model
  *     each side the member shows a homolog on): none is resolved, and no embryo is called at that
  *     indication. So it is where a child of the couple or another relative is not used, since its markers do
- *     not bear out its block (`unused_relatives`, backend/app/services/pgt_relative_markers.py), and the
- *     other members do not tell the haplotype (`diseaseHaplotypeWithheldWarning`). Where they do, the calls
- *     rest on them alone (`unusedRelativesNote`).
+ *     not bear out its block or, with one known parent, it changes near the ROI (`unused_relatives`,
+ *     backend/app/services/pgt_relative_markers.py), and the other members do not tell the haplotype
+ *     (`diseaseHaplotypeWithheldWarning`). Where they do, the calls rest on them alone (`unusedRelativesNote`).
  *
  * This is DERIVED FROM THE ANALYSIS — it is not entered by an analyst or user.
  */
@@ -586,17 +586,17 @@ export const noMarkersWarning = (sides: PgtParentSide[]): string =>
   'nothing there bears out its haplotype block, so no call is made. Check that the phased genotypes hold this embryo and its parents at the ROI.';
 
 /** Why a relative is not used for the disease haplotype: "AUNT has 3 markers on the mother's side left of the
- * ROI (fewer than 6)", "AUNT's markers left of the ROI disagree with its haplotype block on the mother's side
- * (45% of 40 markers off the block; above 10%)". */
+ * ROI for the haplotype it has there (fewer than 6; markers past a change of its block are not counted)", "AUNT's
+ * markers left of the ROI disagree with its haplotype block on the mother's side (45% of 40 markers off the block; above 10%)". */
 const unusedRelativeFinding = (
   { sample, side, reason, flank, markers, discordance }: PgtUnusedRelativeOut,
   { qc_thresholds: thresholds, recombination_flank: recombinationFlank }: PgtAnalysisOut['rules'],
 ): string => {
   switch (reason) {
     case 'block_changes':
-      return `${sample}'s haplotype block on ${parent(side)} side changes or is grey in the ROI or within ${(recombinationFlank / 1000).toLocaleString()} kb of it`;
+      return `${sample}'s haplotype block on ${parent(side)} side changes in the ROI or within ${(recombinationFlank / 1000).toLocaleString()} kb of it, which may be a switch in the phase of the one known parent`;
     case 'too_few_markers':
-      return `${sample} has ${count(markers ?? 0, 'marker', 'markers')} on ${parent(side)} side${flankText(flank)} (fewer than ${thresholds.min_markers_per_flank.toLocaleString()})`;
+      return `${sample} has ${count(markers ?? 0, 'marker', 'markers')} on ${parent(side)} side${flankText(flank)} for the haplotype it has there (fewer than ${thresholds.min_markers_per_flank.toLocaleString()}; markers past a change of its block are not counted)`;
     case 'markers_off_block':
       return markersOffBlockFinding(
         `${sample}'s`,

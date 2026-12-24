@@ -363,7 +363,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   - for each indication: its ROI, the inheritance model, its causal variants (with **⚠** at one outside the ROI;
     CoGA gives no genotype of an embryo at them), the members' statuses it lists with their carrier tests, whose tests the calls rest on, what it
     states of an egg or sperm donor where the calls read it, and the disease haplotype with the members it was
-    read from; for a recessive disorder, the members whose statuses and haplotypes contradict each other;
+    read from and any recombination of theirs near the ROI; for a recessive disorder, the members whose statuses and haplotypes contradict each other;
   - for each embryo there: its call, the haplotypes it inherited at the ROI, and its warnings (missing
     data, a parent's homolog the statuses leave open, what one parent's side alone tells of it, an unrecorded sex, a recombination or a parent's
     phase correction near the ROI);

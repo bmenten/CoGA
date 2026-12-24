@@ -39,12 +39,16 @@ const STATUS_WORDS: Record<NonNullable<PgtReadMemberOut['status']>, string> = {
   not_carrier: 'is not a carrier',
 };
 
-/** What each member read on a side is and has there: "MGF is not a carrier and has M2; MGM is a carrier". */
+/** What each member read on a side is and has there: "MGF is not a carrier and has M2; MGM is a carrier". One with a
+ * crossover beside the locus has it named, as an embryo has: "… has M2 (⚠ recombination in or near the ROI, at 5,180,000)". */
 const describeReadMembers = (members: readonly PgtReadMemberOut[], origin: HaplotypeOrigin): string =>
   members
-    .map(({ sample, status, homologs }) => {
+    .map(({ sample, status, homologs, recombinations }) => {
       const has = homologs.length ? `has ${joinWithAnd(homologs.map((homolog) => homologLabel({ origin, homolog })))}` : '';
-      return `${sample} ${[status && STATUS_WORDS[status], has].filter(Boolean).join(' and ')}`;
+      const crossover = recombinations.length
+        ? ` (⚠ recombination in or near the ROI, at ${joinWithAnd(recombinations.map((position) => position.toLocaleString()))})`
+        : '';
+      return `${sample} ${[status && STATUS_WORDS[status], has].filter(Boolean).join(' and ')}${crossover}`;
     })
     .join('; ');
 

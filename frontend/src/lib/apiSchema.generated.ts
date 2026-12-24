@@ -4899,6 +4899,7 @@ export interface PgtReadMemberOut {
   sample: string;
   status: "affected" | "carrier" | "not_carrier" | null;
   homologs: string[];
+  recombinations: number[];
 }
 
 /** The indication's region of interest, as set on the family page: the embryos are called there. */
@@ -4963,7 +4964,7 @@ export interface PgtSexDependentCallOut {
 /**
  * A child of the couple or another relative the calls would rest on (one the disease haplotype would be read
  * from, or whose X would tell that another one is clear) who is not used: its markers do not bear out its
- * haplotype block at the ROI (``pgt_relative_markers``).
+ * haplotype block at the ROI or, with one known parent, the block changes near it (``pgt_relative_markers``).
  */
 export interface PgtUnusedRelativeOut {
   sample: string;

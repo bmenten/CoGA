@@ -19,15 +19,15 @@ const MATERNAL: PgtDiseaseHaplotypeOut = {
   homolog: '0',
   kind: 'recessive-maternal',
   read_from: [
-    { sample: 'MGF', status: 'not_carrier', homologs: ['1'] },
-    { sample: 'MGM', status: 'carrier', homologs: [] },
+    { sample: 'MGF', status: 'not_carrier', homologs: ['1'], recombinations: [] },
+    { sample: 'MGM', status: 'carrier', homologs: [], recombinations: [] },
   ],
 };
 const PATERNAL: PgtDiseaseHaplotypeOut = {
   origin: 'paternal',
   homolog: '1',
   kind: 'recessive-paternal',
-  read_from: [{ sample: 'FATHER', status: 'carrier', homologs: ['0', '1'] }],
+  read_from: [{ sample: 'FATHER', status: 'carrier', homologs: ['0', '1'], recombinations: [] }],
 };
 
 const indicationWith = (changes: Parameters<typeof pgtAnalysis>[1]) =>
@@ -56,8 +56,15 @@ describe('whom a disease haplotype is read from', () => {
     ]);
   });
 
+  it('says where a member read has a crossover in or near the ROI', () => {
+    const readFrom = [{ sample: 'MGF', status: 'not_carrier' as const, homologs: ['1'], recombinations: [5_180_000] }];
+    expect(describeDiseaseHaplotypes(indicationWith({ disease_haplotypes: [{ ...MATERNAL, read_from: readFrom }] }))).toEqual([
+      'M1 (recessive, the mother’s side): MGF is not a carrier and has M2 (⚠ recombination in or near the ROI, at 5,180,000)',
+    ]);
+  });
+
   it('gives the two homologs of one side on one line, a member of no recorded status by what it has', () => {
-    const shared = [{ sample: 'MGM', status: null, homologs: ['0', '1'] }];
+    const shared = [{ sample: 'MGM', status: null, homologs: ['0', '1'], recombinations: [] }];
     const homologs = ['0', '1'].map((homolog) => ({ origin: 'maternal' as const, homolog, kind: 'x-linked' as const, read_from: shared }));
     expect(describeDiseaseHaplotypes(indicationWith({ disease_haplotypes: homologs }))).toEqual([
       'M1 and M2 (X-linked): MGM has M1 and M2',
@@ -80,8 +87,8 @@ describe('members who contradict each other', () => {
           {
             side: 'maternal',
             members: [
-              { sample: 'AUNT', status: 'not_carrier', homologs: ['0'] },
-              { sample: 'MGF', status: 'not_carrier', homologs: ['1'] },
+              { sample: 'AUNT', status: 'not_carrier', homologs: ['0'], recombinations: [] },
+              { sample: 'MGF', status: 'not_carrier', homologs: ['1'], recombinations: [] },
             ],
           },
         ],

@@ -101,17 +101,27 @@ def test_beside_an_affected_child_the_record_of_the_grandfather_does_not_count(m
     assert (_calls(indication), indication.carrier_tests_of) == (CALLS, [])
 
 
-@pytest.mark.parametrize(
-    ("step", "reason"),
-    # With many sites the switch is seen, and her block changes there. With few the block goes on naming the homolog it
-    # began with, and her markers do not bear that out.
-    [(2_500, "block_changes"), (10_000, "markers_off_block")],
-)
-def test_a_healthy_grandmother_who_switches_homolog_beside_the_region_is_not_used(monkeypatch, step: int, reason: str) -> None:
-    genotypes = _switching({**FAMILY, "PGM": ("F1", "PM1")}, "PGM", PGM, beside=100_000, step=step)
+def test_a_healthy_grandmother_who_switches_homolog_beside_the_region_tells_it_still(monkeypatch) -> None:
+    # With many sites the switch is seen, and the markers between it and the region bear out what she has there.
+    genotypes = _switching({**FAMILY, "PGM": ("F1", "PM1")}, "PGM", PGM, beside=100_000, step=2_500)
     indication = _dominant(monkeypatch, genotypes=genotypes)
 
-    assert [(one.sample, one.side, one.reason) for one in indication.unused_relatives] == [("PGM", "paternal", reason)]
+    assert (indication.unused_relatives, _calls(indication)) == ([], CALLS)
+    # The crossover is named beside her, at her first marker past it.
+    [haplotype] = indication.disease_haplotypes
+    [her] = [member for member in haplotype.read_from if member.recombinations]
+    [crossover] = her.recombinations
+    assert her.sample == "PGM" and 0 <= crossover - (ROI["roi_start"] - 100_000) < 20_000
+
+
+def test_a_healthy_grandmother_whose_switch_beside_the_region_is_not_seen_is_not_used(monkeypatch) -> None:
+    # With few sites her block goes on naming the homolog it began with, and her markers do not bear that out.
+    genotypes = _switching({**FAMILY, "PGM": ("F1", "PM1")}, "PGM", PGM, beside=100_000)
+    indication = _dominant(monkeypatch, genotypes=genotypes)
+
+    assert [(one.sample, one.side, one.reason) for one in indication.unused_relatives] == [
+        ("PGM", "paternal", "markers_off_block")
+    ]
     assert (indication.disease_haplotypes, _calls(indication)) == ([], NOT_CALLED)
 
 
