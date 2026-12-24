@@ -84,6 +84,7 @@ from .variant_upload_service import (
     _parse_info,
     _sample_call_ids,
 )
+from .vcf_fields import info_rsid
 from .vcf_header_provenance import merge_module_maps
 
 logger = logging.getLogger(__name__)
@@ -350,7 +351,7 @@ def merged_site_record(
         ref=lead.ref,
         alt=lead.alt,
         source=source,
-        rsid=info.get("RS") or info.get("dbSNP") or None,
+        rsid=info_rsid(info),
         filters=list(dict.fromkeys(record.filt for record in group if record.filt not in {"", "."})),
         gene_symbols=[],
         annotations=extract_small_variant_annotations(

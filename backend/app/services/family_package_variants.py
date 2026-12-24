@@ -146,7 +146,7 @@ def needlr_query_ids(text_value: str) -> set[str]:
         parts = line.split("\t")
         if len(parts) < 8:
             continue
-        query_id = _first_info_value(parse_info(parts[7], flags=True), "Query_ID", "QueryId", "Sample", "SAMPLE")
+        query_id = _first_info_value(parse_info(parts[7]), "Query_ID", "QueryId", "Sample", "SAMPLE")
         if query_id is not None:
             queries.add(query_id)
     return queries
@@ -241,7 +241,7 @@ def _needlr_records(
         start = field_int(pos_raw)
         if start is None:
             continue
-        info = parse_info(info_raw, flags=True)
+        info = parse_info(info_raw)
         sv_type = _first_info_value(info, "SVTYPE") or sv_type_from_alt(ref, alt) or "SV"
         # A breakend's mate as every SV reader reads it (``breakend_mate``), so a NeedlR
         # translocation names its partner in the SV list.
@@ -462,7 +462,7 @@ def _iter_cnv_structural_records(
         start = field_int(pos_raw)
         if start is None:
             continue
-        info = parse_info(info_raw, flags=True)
+        info = parse_info(info_raw)
         sv_type = _first_info_value(info, "SVTYPE") or sv_type_from_alt(ref, alt) or "CNV"
         sv_len = field_int(_first_info_value(info, "SVLEN"))
         end_written = _first_info_value(info, "END", "End_Pos")
@@ -770,7 +770,7 @@ def _iter_mito_sv_records(
         start = field_int(pos_raw)
         if start is None:
             continue
-        info = parse_info(info_raw, flags=True)
+        info = parse_info(info_raw)
         sv_type = (_first_info_value(info, "SVTYPE") or sv_type_from_alt(ref, alt) or "SV").upper()
         sv_len = field_int(_first_info_value(info, "SVLEN"))
         if extent_not_stated(alt=alt, sv_len=sv_len, end=_first_info_value(info, "END")):

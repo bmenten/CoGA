@@ -17,7 +17,8 @@ from backend.app.services import (
     variant_upload_stream,
 )
 from backend.app.services.family_package_variants import _iter_cnv_structural_records
-from backend.app.services.vcf_fields import field_float, parse_format, parse_info
+from backend.app.services.variant_annotation_parser import AnnotationHeaderState, extract_small_variant_annotations
+from backend.app.services.vcf_fields import INFO_FLAG, field_float, info_rsid, parse_format, parse_info
 
 # --- INFO ------------------------------------------------------------------------------------
 
@@ -26,21 +27,46 @@ def test_info_reads_each_item_as_a_key_and_its_value_split_at_the_first_equals_s
     assert parse_info("SVTYPE=DEL;END=2000;ANN=a=b") == {"SVTYPE": "DEL", "END": "2000", "ANN": "a=b"}
 
 
-def test_a_flag_is_left_out_unless_the_reader_keeps_flags() -> None:
-    # The family-package readers keep a flag as "true"; the other readers leave it out.
-    assert parse_info("IMPRECISE;SVTYPE=DEL") == {"SVTYPE": "DEL"}
-    assert parse_info("IMPRECISE;SVTYPE=DEL", flags=True) == {"IMPRECISE": "true", "SVTYPE": "DEL"}
+def test_a_flag_is_kept_and_never_takes_the_place_of_a_value() -> None:
+    assert parse_info("IMPRECISE;SVTYPE=DEL") == {"IMPRECISE": INFO_FLAG, "SVTYPE": "DEL"}
+    assert parse_info("AF=0.1;AF") == parse_info("AF;AF=0.1") == {"AF": "0.1"}
 
 
 @pytest.mark.parametrize("info_field", ["", ".", ";", ";;"])
 def test_a_missing_info_and_empty_items_give_nothing(info_field: str) -> None:
     assert parse_info(info_field) == {}
-    assert parse_info(info_field, flags=True) == {}
 
 
 def test_an_empty_value_is_kept_and_a_key_given_twice_keeps_its_last_value() -> None:
     assert parse_info("DB=;AF=0.1;AF=0.2") == {"DB": "", "AF": "0.2"}
     assert parse_info("=1") == {"": "1"}
+
+
+@pytest.mark.parametrize(
+    ("info_field", "rsid"),
+    [
+        ("RS=80357906", "80357906"),
+        ("dbSNP=rs80357906", "rs80357906"),
+        ("RS=80357906;dbSNP=rs1", "80357906"),
+        # A flag says that dbSNP lists the variant, not under which name.
+        ("dbSNP;AF=0.1", None),
+        ("RS;dbSNP=rs80357906", "rs80357906"),
+        ("RS=", None),
+        ("AF=0.1", None),
+    ],
+)
+def test_a_record_names_its_rsid_by_a_value_never_by_a_flag(info_field: str, rsid: str | None) -> None:
+    assert info_rsid(parse_info(info_field)) == rsid
+
+
+def test_an_info_flag_marks_the_transcript_and_is_read_as_no_text() -> None:
+    # A record without a CSQ or ANN entry: its annotation is what its INFO states.
+    info = parse_info("CANONICAL;MANE_SELECT;DBSNP;LOF;SIFT;REVEL;gnomAD_AF;SpliceAI_pred;SYMBOL=GENE1")
+    (annotation,) = extract_small_variant_annotations(info, AnnotationHeaderState(), ref="A", alt="G")
+    assert annotation["canonical"] is True and annotation["mane_select"] is True
+    assert annotation["gene"] == "GENE1"
+    assert "true" not in annotation.values()
+    assert annotation.get("revel") is annotation.get("gnomad_af") is None
 
 
 # --- FORMAT ----------------------------------------------------------------------------------
