@@ -538,3 +538,24 @@ async def test_a_per_sample_mito_file_gives_its_sample_its_own_column_only(
     proband = [key for key in calls if key[0] == 3243 and key[1] in {"PROBAND", "proband-uuid"}]
     assert len(proband) == 1 and calls[proband[0]] == ("0/1", [0.5])
     assert not any("STRANGER" in sample for _pos, sample in calls)
+
+
+@pytest.mark.asyncio
+async def test_a_column_of_a_family_mito_file_keeps_the_records_filter_and_qual_with_its_call(
+    storage, scratch: Path, recorded_mtdna, tmp_path: Path
+) -> None:
+    # The rows then join the FILTER values of several files, which are no one call's. The
+    # record's INFO describes both of the file's samples, so none of its metrics is the call's.
+    header, columns, *_records = _PROBAND_VCF.splitlines()
+    family_file = "\n".join([
+        header,
+        columns + "\tMOTHER",
+        "chrM\t73\t.\tA\tG\t41\tstrand_bias;weak_evidence\tTLOD=9\tGT:DP:AD:AF\t1/1:500:0,500:1\t0/1:500:400,100:0.2",
+        "chrM\t3243\t.\tA\tG\t.\t.\tTLOD=9\tGT:DP:AD:AF\t0/1:500:250,250:0.5\t0/1:500:400,100:0.2",
+    ]) + "\n"
+
+    await family_package_datasets_mito._import_mito_dataset(_mito_job(tmp_path / "package", family_file))
+
+    assert [
+        (record.start, call.filters, call.metrics) for record in storage["records"] for call in record.calls
+    ] == [(73, ["strand_bias", "weak_evidence"], {"QUAL": 41.0}), (3243, ["."], {})]

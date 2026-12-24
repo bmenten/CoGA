@@ -47,9 +47,9 @@ from .homozygosity import (
 )
 from .kept_computations import KeptComputations
 from .sample_integrity_qc import MIN_GENOTYPE_QUALITY
-from .small_variant_locus_filters import _PASSING_FILTER_VALUES
+from .small_variant_locus_filters import call_passed_condition
 from .sv_copy_change import COPY_LOSS, copy_change
-from .variant_query_common import _XPOS_LAST_POSITION, _visible_clickhouse_sample_ids
+from .variant_query_common import _XPOS_LAST_POSITION
 
 # A child, its father and its mother, each by the sample read of it.
 Trio = tuple[str, str, str]
@@ -78,12 +78,11 @@ class _ReadingKey:
 
 @dataclass(frozen=True, slots=True)
 class _ReadingInputs:
-    """What a reading is made from besides the family's rows: their data version, the members read,
-    those whose own FILTER a row can hold, and the trios."""
+    """What a reading is made from besides the family's rows: their data version, the members read
+    and the trios."""
 
     data_version: str | None
     members: tuple[str, ...]
-    visible: tuple[str, ...]
     trios: tuple[Trio, ...]
 
 
@@ -105,7 +104,6 @@ async def read_family_genotypes(
         # First: a write of the family's variants after it moves it.
         data_version=await data_version(),
         members=tuple(members),
-        visible=tuple(_visible_clickhouse_sample_ids(context)),
         trios=tuple(trios),
     )
     key = _ReadingKey(context.family_uuid, assembly_name, tuple(sorted(context.project_ids)), source)
@@ -130,8 +128,6 @@ def _window_query(key: _ReadingKey, inputs: _ReadingInputs) -> tuple[str, dict[s
         "last": _xpos(AUTOSOMES[-1], _XPOS_LAST_POSITION),
         "min_genotype_quality": MIN_GENOTYPE_QUALITY,
         "min_depth": MIN_DEPTH,
-        "passing_filter_values": _PASSING_FILTER_VALUES,
-        "visible_sample_ids": inputs.visible,
     }
     # The columns' numbers are this function's own; every value is bound.
     calls: list[str] = []
@@ -142,11 +138,7 @@ def _window_query(key: _ReadingKey, inputs: _ReadingInputs) -> tuple[str, dict[s
         is_het = clickhouse_genotype_condition(gt, {HET}, param="gt_het", params=params)
         is_hom = clickhouse_genotype_condition(gt, {HOM_ALT}, param="gt_hom", params=params)
         is_reference = clickhouse_genotype_condition(gt, {HOM_REF}, param="gt_ref", params=params)
-        # A call has passed when its own FILTER has (a callset of one file per sample), else its row's.
-        passed = (
-            f"arrayAll(value -> value IN %(passing_filter_values)s, "
-            f"if(own_filtered, arrayElement(e.calls.filters, at_{number}), e.filters))"
-        )
+        passed = call_passed_condition(f"arrayElement(e.calls.filters, at_{number})", params)
         calls.append(
             f"indexOf(e.calls.sampleId, %(member_{number})s) AS at_{number}, "
             f"arrayElement(e.calls.dp, at_{number}) AS depth_{number}, "
@@ -179,10 +171,6 @@ def _window_query(key: _ReadingKey, inputs: _ReadingInputs) -> tuple[str, dict[s
             SELECT
                 intDiv(e.xpos, {_BASES_PER_RANK}) AS rank,
                 intDiv(modulo(e.xpos, {_BASES_PER_RANK}) - 1, {WINDOW}) AS window,
-                arrayExists(
-                    (sample, own) -> sample IN %(visible_sample_ids)s AND notEmpty(own),
-                    e.calls.sampleId, e.calls.filters
-                ) AS own_filtered,
                 {', '.join(calls)}
             FROM {_small_table_name(key.assembly_name, 'entries')} AS e
             WHERE e.family_guid = %(family_guid)s

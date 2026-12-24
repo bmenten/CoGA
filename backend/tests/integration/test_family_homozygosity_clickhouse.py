@@ -60,7 +60,7 @@ _SITES = 8
 def _call(sample: str, gt: str, *, depth: int = 30, quality: float = 99.0, own_filter: bool) -> SmallVariantCall:
     return SmallVariantCall(
         sample=sample, gt=gt, gq=quality, dp=depth, af=[0.5], ad=[depth // 2, depth // 2], ps=None,
-        filters=["PASS"] if own_filter else [],
+        filters=["."] if own_filter else [],
     )
 
 
@@ -133,7 +133,10 @@ def _places(reading: Any) -> list[tuple[str, int, int]]:
 def test_the_genotypes_give_the_stretches_and_the_regions_of_one_parents_alleles(per_sample: bool) -> None:
     async def body() -> None:
         family, project = str(uuid4()), str(uuid4())
-        await write_small_variants(_ASSEMBLY, family, [project], _records(per_sample=per_sample))
+        # One file per sample: a sample taken out of the family failed its filter at every site, and
+        # the members' files state none.
+        filters = ("PASS", "lowQUAL") if per_sample else ("PASS",)
+        await write_small_variants(_ASSEMBLY, family, [project], _records(per_sample=per_sample, filters=filters))
         reading = await _read(_context(family, [project]))
 
         # The child is homozygous over the chromosome it holds twice from its mother, and over the

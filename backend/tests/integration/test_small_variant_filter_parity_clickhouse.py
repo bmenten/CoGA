@@ -1215,6 +1215,9 @@ PS_HIDDEN = "11-95101000-C-T"
 PS_VISIBLE = "11-95101010-G-A"
 HIDDEN_CALL_FAILED = "11-95101020-A-G"
 HIDDEN_CALL_OWN_FILTER = "11-95101030-T-C"
+CARRIER_BY_THE_SITES_FILTER = "11-95101035-G-A"
+REFERENCE_BY_THE_SITES_FILTER = "11-95101036-G-A"
+NO_MEMBER_CARRIES = "11-95101037-G-A"
 OUT_OF_RANGE = "11-95101040-C-A"
 GENE_ID_KEY = "11-95101050-G-T"
 GENE_SYMBOL_KEY = "11-95101060-A-C"
@@ -1300,6 +1303,28 @@ _DIVERGENCES: dict[str, _Variant] = {
         csq=[],
         annotations=(_annotation("SYNH", "ENST_SYNH_1", canonical=True),),
         calls={**_trio("0/1"), _HIDDEN: _Call("0/1", filters=("PASS",))},
+        filters=("LowQual",),
+    ),
+    # The son's call from a file of his own, his parents' from a family VCF whose site FILTER
+    # failed (an mtDNA callset can hold both): his passed. His mother carries the variant too, or
+    # is reference, whose call holds nothing back.
+    CARRIER_BY_THE_SITES_FILTER: _Variant(
+        csq=[],
+        annotations=(_annotation("SYNH", "ENST_SYNH_1", canonical=True),),
+        calls=_own_filters(_trio("0/1", mother="0/1"), proband=("PASS",), mother=(), father=()),
+        filters=("PASS", "LowQual"),
+    ),
+    REFERENCE_BY_THE_SITES_FILTER: _Variant(
+        csq=[],
+        annotations=(_annotation("SYNH", "ENST_SYNH_1", canonical=True),),
+        calls=_own_filters(_trio("0/1"), proband=("PASS",), mother=(), father=()),
+        filters=("PASS", "LowQual"),
+    ),
+    # A family VCF's site FILTER counts whoever carries the ALT allele.
+    NO_MEMBER_CARRIES: _Variant(
+        csq=[],
+        annotations=(_annotation("SYNH", "ENST_SYNH_1", canonical=True),),
+        calls={**_trio("0/0"), _HIDDEN: _Call("0/1")},
         filters=("LowQual",),
     ),
     # Values no 32-bit column holds: stored as unknown, which passes a ceiling.
@@ -1440,6 +1465,9 @@ DIVERGENCE_CASES: dict[str, _Case] = {
     ),
     "pass only, a hidden member's call has its own filter": _divergence(
         set(), pass_only=True, intervals="11:95101030"
+    ),
+    "pass only, calls without a filter of their own": _divergence(
+        {REFERENCE_BY_THE_SITES_FILTER}, pass_only=True, intervals="11:95101035-95101037"
     ),
     # A value no column holds is stored as unknown, and an unknown frequency passes.
     "gnomAD exomes AF no 32-bit float holds": _divergence(

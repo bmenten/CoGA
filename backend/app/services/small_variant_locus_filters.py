@@ -3,7 +3,7 @@ locus, gene, region and panel."""
 
 from __future__ import annotations
 
-from typing import Any, Final, Protocol, Sequence
+from typing import Any, Protocol, Sequence
 from .analysis_scope import left_out_source_clauses
 from .clickhouse_variant_ids import _small_table_name, _xpos
 from .family_metadata_context import FamilyMetadataContext
@@ -26,33 +26,38 @@ from .small_variant_annotation_filters import (
     _small_annotation_scope_clauses,
     _small_native_sample_filter_clauses,
 )
+from .vcf_call_metrics import PASSING_FILTER_VALUES
 
 
-# The FILTER values of a call that passed its caller's filters: PASS, and "." or nothing,
-# which say no filter was applied. Every other value names a filter the call failed.
-_PASSING_FILTER_VALUES: Final[tuple[str, ...]] = ("", ".", "PASS")
+_SITE_PASSED = "arrayAll(value -> value IN %(passing_filter_values)s, e.filters)"
+
+
+def call_passed_condition(own: str, params: dict[str, Any]) -> str:
+    """Whether a call of the entries row ``e`` passed its caller's FILTER (PASS, ``.`` or none).
+    ``own``, the SQL of its ``calls.filters``, decides: a callset read one sample at a time keeps
+    the record's FILTER with the call. A call that keeps none, a multi-sample VCF's, is read by
+    the row's, which is every sample's (the owner's decision of 2026-11-03)."""
+    params["passing_filter_values"] = PASSING_FILTER_VALUES
+    return f"if(empty({own}), {_SITE_PASSED}, arrayAll(value -> value IN %(passing_filter_values)s, {own}))"
 
 
 def _small_pass_only_condition(params: dict[str, Any]) -> str:
     """*Pass variants only*, on the entries row ``e``: every call that carries the ALT allele
-    passed its caller's FILTER (PASS, ``.`` or none). Once one call of the row has a FILTER of
-    its own (a callset of one file per sample), each call is read by its own; otherwise the
-    row's FILTER is every call's (a multi-sample VCF; the owner's decision of 2026-11-03).
+    passed (``call_passed_condition``). A row none of whose calls keeps a FILTER is a multi-sample
+    VCF's site: its FILTER counts whoever carries the ALT allele.
     Only the calls of the family's members are read (``%(visible_sample_ids)s``, which the
     caller binds), as the record a search reads holds their calls alone. A member the family
     does not show neither holds a variant back nor decides how its calls are read (the
     owner's decision of 2026-11-06)."""
-    params["pass_only_filter_values"] = _PASSING_FILTER_VALUES
     carries_alt = clickhouse_genotype_condition(
         "gt", ALT_CLASSES, param="pass_only_alt_genotypes", params=params
     )
-    passing = "arrayAll(value -> value IN %(pass_only_filter_values)s, {values})"
     visible = "sample_id IN %(visible_sample_ids)s"
     return (
         f"if(arrayExists((sample_id, own) -> {visible} AND notEmpty(own), e.calls.sampleId, e.calls.filters), "
         f"arrayAll((sample_id, gt, own) -> NOT ({visible}) OR NOT ({carries_alt}) "
-        f"OR {passing.format(values='own')}, e.calls.sampleId, e.calls.gt, e.calls.filters), "
-        f"{passing.format(values='e.filters')})"
+        f"OR {call_passed_condition('own', params)}, "
+        f"e.calls.sampleId, e.calls.gt, e.calls.filters), {_SITE_PASSED})"
     )
 
 

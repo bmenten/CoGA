@@ -305,9 +305,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     more pass the filters. The phase-set filter reads the calls of the family's members alone.
   - *Pass variants only* keeps a variant when every member's call that carries the ALT allele
     passed its caller's filters (`PASS`, `.` or none): by the call's own FILTER in a callset of
-    one file per sample, so a parent's reference call (DeepVariant's `RefCall`) holds nothing
-    back while a parent's failed call with the ALT allele does; by the record's FILTER in a
-    multi-sample VCF (open: CLIN-92).
+    one file per sample, so a parent's reference call (DeepVariant's `RefCall`) and a sample
+    taken out of the family hold nothing back while a parent's failed call with the ALT allele
+    does; by the record's FILTER in a multi-sample VCF, which is every sample's.
   - The Variant Explorer: the filters it shares with the family page (location, type, gene, gene
     panel, consequence, ClinVar, frequency, in-silico scores) follow the family page's rules, on
     each family's own annotation (ClinVar in CoGA's one release), so a variant annotated

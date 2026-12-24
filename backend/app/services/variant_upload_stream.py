@@ -190,7 +190,10 @@ class VcfRecordStreamParser:
 
         calls: list[SmallVariantCall] = []
         calls_by_sample: dict[str, SmallVariantCall] = {}
-        single_sample = header_column_count == 1
+        # A joint VCF read for one sample gives that sample's call the record's FILTER and QUAL, as
+        # a file of its own does; its INFO describes every sample.
+        single_sample = len(read.sample_names) == 1
+        call_info = info_field if header_column_count == 1 else "."
         for sample_name, sample_field in zip(read.sample_names, sample_fields):
             fmt_vals = parse_format(fmt, sample_field)
             gt_val = fmt_vals.get("GT", "./.")
@@ -204,7 +207,7 @@ class VcfRecordStreamParser:
                     ),
                 )
             call = small_variant_call(
-                sample_name, fmt_vals, filt=filt, info=info_field, qual=qual, single_sample=single_sample
+                sample_name, fmt_vals, filt=filt, info=call_info, qual=qual, single_sample=single_sample
             )
             calls.append(call)
             calls_by_sample[sample_name] = call

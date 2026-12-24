@@ -55,7 +55,6 @@ from ..schemas import (
 from .analysis_scope import AnalysisScope, left_out_source_clauses
 from .clickhouse_family_shared import _execute_clickhouse
 from .clickhouse_variant_ids import _small_table_name
-from .small_variant_locus_filters import _PASSING_FILTER_VALUES
 from .variant_query_common import (
     IMPUTED_SMALL_VARIANT_SOURCES,
     _stored_sample_id,
@@ -67,6 +66,7 @@ from .family_metadata_context import FamilyMetadataContext
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, clickhouse_genotype_condition
 from .haplotype_lineage_service import build_pedigree
 from .kept_computations import KeptComputations
+from .small_variant_locus_filters import call_passed_condition
 
 # VEP's consequence terms, most severe first (Ensembl's order), in the lower case the
 # annotation tables store them in (``clickhouse_variant_records._annotation_terms``).
@@ -314,8 +314,6 @@ async def _variant_counts(context: FamilyMetadataContext, entries: str) -> _Vari
     subcolumn: no annotation table, which every family on the assembly shares."""
     members = _members(context)
     params: dict[str, Any] = {
-        "visible_sample_ids": tuple(_visible_clickhouse_sample_ids(context)),
-        "passing_filter_values": _PASSING_FILTER_VALUES,
         "consequence_terms": list(CONSEQUENCE_ORDER),
         "consequence_ranks": list(range(1, len(CONSEQUENCE_ORDER) + 1)),
         "other_term_rank": _OTHER_TERM_RANK,
@@ -331,15 +329,10 @@ async def _variant_counts(context: FamilyMetadataContext, entries: str) -> _Vari
         f"arrayFirstIndex(stored -> stored IN %(member_ids_{index})s, e.calls.sampleId)"
         for index in range(len(members))
     )
-    # A call passed when its own FILTER does (a callset of one file per sample) or, when no
-    # call of the row has one, the row's (``_small_pass_only_condition``'s reading).
-    passing = (
-        "if(own_filtered, arrayAll(value -> value IN %(passing_filter_values)s, own), "
-        "arrayAll(value -> value IN %(passing_filter_values)s, e.filters))"
-    )
+    passed = call_passed_condition("own", params)
     code = (
         f"toUInt8(if({carries_alt}, {_ALT_BIT} + if({is_het}, {_HET_BIT}, 0) + if({is_hom}, {_HOM_BIT}, 0) "
-        f"+ if({passing}, {_PASS_BIT}, 0), 0))"
+        f"+ if({passed}, {_PASS_BIT}, 0), 0))"
     )
     # The row's terms, over all its transcripts, each ranked through ``transform``, a hash
     # lookup: on a trio's 6.3 M rows it took 0.2 s, where a scan of the term list (``indexOf``)
@@ -378,10 +371,6 @@ async def _variant_counts(context: FamilyMetadataContext, entries: str) -> _Vari
                     [{positions}] AS positions,
                     arrayMap(position -> arrayElement(e.calls.gt, position), positions) AS gts,
                     arrayMap(position -> arrayElement(e.calls.filters, position), positions) AS owns,
-                    arrayExists(
-                        (call_sample, call_filters) -> call_sample IN %(visible_sample_ids)s AND notEmpty(call_filters),
-                        e.calls.sampleId, e.calls.filters
-                    ) AS own_filtered,
                     arrayMap((g, own) -> {code}, gts, owns) AS codes
                 FROM {entries} AS e
                 WHERE {' AND '.join(where)}
