@@ -2865,10 +2865,10 @@ export interface ImportDeliveryArchive {
 
 /**
  * One field of a delivery's package set to a value, or removed (``value`` null). ``path``
- * names it: ``["project"]``, ``["analysis_type"]``, ``["pregnancy_id"]``, ``["family",
- * "indications"]`` (the whole list), ``["members", <sample ID>]`` (a member added, its fields the
- * value, or removed), ``["members", <sample ID>, <field>]``, ``["couples"]``, or ``["datasets",
- * <dataset>]`` (import_delivery_revisions.py says which may change).
+ * names it: ``["project"]``, ``["analysis_type"]``, ``["pregnancy_id"]``, ``["pregnancy_facts"]``
+ * (both), ``["family", "indications"]`` (the whole list), ``["members", <sample ID>]`` (a member
+ * added, its fields the value, or removed), ``["members", <sample ID>, <field>]``, ``["couples"]``,
+ * or ``["datasets", <dataset>]`` (import_delivery_revisions.py says which may change).
  */
 export interface ImportDeliveryChange {
   path: string[];
@@ -4766,6 +4766,34 @@ export interface PhenotypeTermRefOut {
   label: string | null;
 }
 
+/** The facts stated for one NIPT; null: not stated. */
+export interface PregnancyFacts {
+  gestational_age: string | null;
+  circumstances: ("vanishing_twin" | "maternal_transplant" | "recent_transfusion" | "maternal_malignancy" | "egg_donation")[] | null;
+}
+
+/**
+ * Correct the facts of one of the family's NIPTs, both at once. ``replaces`` holds the facts
+ * the change was made from: a save made from others is refused.
+ */
+export interface PregnancyFactsUpdate {
+  analysis: string;
+  facts: PregnancyFacts;
+  replaces: PregnancyFacts;
+}
+
+/**
+ * One NIPT's pregnancy: its facts, the fetuses its package lists, and what they mean for the
+ * test, as one line (``statement``).
+ */
+export interface PregnancyOut {
+  analysis: string;
+  fetuses: string[];
+  facts: PregnancyFacts;
+  population: "within" | "outside" | "unknown";
+  statement: string;
+}
+
 /**
  * A project as the catalogue lists it (the dashboard, the Projects page): its families are
  * counted, not listed; ``GET /families?project_id=`` pages through them.
@@ -5487,6 +5515,7 @@ export interface ReportSnapshot {
   gene_coverage: Unavailable | SnapshotGeneCoverage;
   package_intake: Unavailable | SnapshotPackageIntake;
   carrier_couple: Unavailable | CoupleScreenOut | null;
+  pregnancy: Unavailable | PregnancyOut | null;
   pgt_analysis: Unavailable | PgtAnalysisOut | null;
   nipt: Unavailable | SnapshotNipt | null;
   cnipt: Unavailable | SnapshotCnipt | null;

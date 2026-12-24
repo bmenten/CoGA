@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { PregnancyFacts } from '../../../lib/apiSchema.generated';
 import { deliveryPackage as pkg } from '../../../test/deliveryPackage';
 import {
   changesBetween,
@@ -249,6 +250,30 @@ describe('changesBetween', () => {
     ]);
   });
 
+  it('corrects what a NIPT package states of its pregnancy: the facts stated, or none', () => {
+    const nipt: PackageDocument = {
+      project: 'NIPT',
+      analysis_type: 'monogenic_nipt',
+      pregnancy_id: 'ZW1',
+      pregnancy_facts: { circumstances: ['egg_donation'], gestational_age: '12+3' },
+    };
+    const form = toForm(nipt);
+    expect(form.pregnancy_facts).toEqual({ gestational_age: '12+3', circumstances: ['egg_donation'] });
+    expect(changesBetween(nipt, form)).toEqual([]);
+    const changed = (pregnancy_facts: PregnancyFacts) => changesBetween(nipt, { ...form, pregnancy_facts });
+    // "None known" is a fact; a fact not stated is left out.
+    expect(changed({ gestational_age: null, circumstances: [] })).toEqual([
+      { path: ['pregnancy_facts'], value: { circumstances: [] } },
+    ]);
+    expect(changed({ gestational_age: null, circumstances: null })).toEqual([{ path: ['pregnancy_facts'], value: null }]);
+    expect(Object.keys(JSON.parse(packageJson(nipt)))).toEqual([
+      'project',
+      'analysis_type',
+      'pregnancy_id',
+      'pregnancy_facts',
+    ]);
+  });
+
   it('corrects what the family is in CoGA for', () => {
     const eqa: PackageDocument = { project: 'WGS', family: { family_id: 'FAM001', purpose: 'eqa' } };
     const form = toForm(eqa);
@@ -265,6 +290,7 @@ describe('changesBetween', () => {
       project: '',
       analysis_type: '',
       pregnancy_id: '',
+      pregnancy_facts: { gestational_age: null, circumstances: null },
       purpose: '',
       indications: [],
       members: [],

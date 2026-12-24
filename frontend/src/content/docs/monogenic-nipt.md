@@ -63,6 +63,35 @@ CoGA is not told the zygosity, so the note appears for every multiple pregnancy.
 pregnancy chrX outside the pseudo-autosomal regions is left unclassified: one fetus's chrY signal or
 paternal X alleles say nothing of another's X (see *chrX and the fetal sex*).
 
+### The validated population
+
+The monogenic NIPT is validated for **singleton pregnancies of more than 12 weeks**. The line on top of
+the NIPT page, of its report and of the signed version says whether the pregnancy lies within that
+population:
+
+| It says | When |
+| --- | --- |
+| Within the validated population | every fact is stated and none is outside |
+| Outside the validated population | at least one fact is outside: 12 weeks + 0 days or less, or two or more fetuses |
+| Not known to be within the validated population | nothing is outside, but a fact is not stated, or the population does not say whether a circumstance is included |
+
+The facts are those of this analysis's blood sample:
+
+- the **gestational age at sampling**, in weeks and days (`12+3`);
+- the **number of fetuses** the package lists; a package that lists none does not state it;
+- the **special circumstances** that can make cell-free DNA misleading: a vanishing twin; an organ or
+  bone-marrow transplant, a recent blood transfusion or a malignancy of the mother; egg donation. *None
+  known* is a statement; a circumstance left blank is not stated. The validated population mentions none of
+  them, so a pregnancy with one reads as not known to be within it.
+
+The package states them (`pregnancy_facts`), and an analyst corrects the age and the circumstances with
+**Correct the facts** on the line. Each change is on the family's audit trail. An import gives the analysis
+the facts of its own package, but never replaces what an analyst saved: it says so when the package states
+others, or none. Check then that the facts are those of this blood sample.
+
+The line is only shown. It changes no result, asks no reason and holds back no sign-out, so read it before
+you sign.
+
 ### What the input must contain
 
 CoGA takes either input; the analysis is the same for both.
@@ -675,7 +704,8 @@ at the top of a printout: how many it lists of how many, where the list stops, a
 counts only the candidates it lists. Narrow the scope with a gene panel or a gene, then open the report
 again.
 
-Its header carries the warnings of every family page when they apply, *Import incomplete* and
+Its header says whether the pregnancy lies within the validated population (*The validated population*,
+above), on screen and in print. It carries the warnings of every family page when they apply, *Import incomplete* and
 *Not validated for clinical use*, and prints them: the report itself prints without a sign-out to
 stop on a partly imported family. It is a live report: beside the latest signed version it says
 *This is the live report, not signed version N*, or that the analysis has not been signed out. It

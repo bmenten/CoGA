@@ -94,6 +94,14 @@ _MIXED_SCA_CALL = "DISCORDANT_MIXED"
 _FOCAL_MB = 3.0
 _ARM_MB = 35.0
 
+#: ccnv's warnings that put the pregnancy itself in doubt, in plain words with their code.
+CCNV_SUSPICIONS: dict[str, str] = {
+    "suspected_twin_discordance": "a twin pregnancy of a boy and a girl is suspected (suspected_twin_discordance)",
+    "WARN_CHAOTIC_GENOME_SUSPECTED_MALIGNANCY": (
+        "a malignancy of the mother is suspected (WARN_CHAOTIC_GENOME_SUSPECTED_MALIGNANCY)"
+    ),
+}
+
 _SEVERITY: dict[str, int] = {"low_risk": 1, "inconclusive": 2, "high_risk": 3}
 
 AUTOSOMES = tuple(str(number) for number in range(1, 23))
@@ -336,6 +344,18 @@ def _rule(bounds: Mapping[str, CniptBound]) -> _Rule | None:
     return _Rule(z_error=z, z_warn=bounds[CALL_ZSCORE].warn_value, ratio_min=low, ratio_max=high, sca_min_confidence=sca)
 
 
+def twin_setting_conflict(gestation: str | None, fetuses: int) -> str | None:
+    """The warning when ccnv read a singleton pregnancy and its package lists several ``fetuses``,
+    or the reverse; None when they agree, or when either is not known."""
+    if gestation is None or not fetuses or (gestation.lower() == "singleton") == (fetuses == 1):
+        return None
+    listed = "1 fetus" if fetuses == 1 else f"{fetuses} fetuses"
+    return (
+        f"ccnv read a {gestation} pregnancy, but the package lists {listed}: check ccnv's twin setting "
+        "against the request"
+    )
+
+
 def evaluate_cnipt(
     qc: CcnvQc,
     segments: Sequence[CcnvSegment],
@@ -365,7 +385,9 @@ def evaluate_cnipt(
         warnings.append("ccnv warns of a low fetal fraction")
     for source, entries in (("ccnv", prenatal.get("warnings")), ("ccnv fragmentomics", (payload.get("fragmentomics") or {}).get("warnings"))):
         if isinstance(entries, list):
-            warnings.extend(f"{source}: {entry}" for entry in entries if isinstance(entry, str))
+            warnings.extend(
+                f"{source}: {CCNV_SUSPICIONS.get(entry, entry)}" for entry in entries if isinstance(entry, str)
+            )
     # ccnv reads twins (owner, 2026-11-19: in scope, one fetal fraction and one result per plasma).
     gestation = prenatal.get("gestation") if isinstance(prenatal.get("gestation"), str) else None
     if gestation is not None and gestation.lower() != "singleton":

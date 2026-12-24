@@ -31,6 +31,8 @@ from ..schemas import (
     UserRefOut,
 )
 from ..schemas.families import AnalysisRequestUpdate, FamilyPurpose
+from ..schemas.pregnancy import PregnancyFactsUpdate, PregnancyOut
+from ..services.analysis_pregnancy import get_analysis_pregnancy, update_pregnancy_facts_for_user
 from ..services.analysis_request import update_analysis_request_for_user
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_assignment_mail import notify_family_assignment
@@ -167,6 +169,31 @@ async def update_analysis_request(
     user: CurrentUser = Depends(get_current_user),
 ) -> FamilyOut:
     return await update_analysis_request_for_user(session, family_id=family_id, update=update, user=user)
+
+
+@router.get("/{family_id}/pregnancy", response_model=PregnancyOut)
+async def get_nipt_pregnancy(
+    family_id: str,
+    analysis: str = Query(
+        max_length=ANALYSIS_KEY_MAX_LENGTH, description="The NIPT, by the analysis's key (monogenic_nipt:ZW1)."
+    ),
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> PregnancyOut:
+    """What is stated of the pregnancy one of the family's NIPTs is of, and whether it lies within
+    the population the test is validated for."""
+    return await get_analysis_pregnancy(session, family_id=family_id, analysis=analysis, user=user)
+
+
+@router.put("/{family_id}/pregnancy", response_model=PregnancyOut)
+async def update_nipt_pregnancy(
+    family_id: str,
+    update: PregnancyFactsUpdate,
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> PregnancyOut:
+    """Correct what is stated; a clinical audit event of the analysis."""
+    return await update_pregnancy_facts_for_user(session, family_id=family_id, update=update, user=user)
 
 
 # The users the family's "Assigned to" and "Reviewed by" pickers offer: its projects' active

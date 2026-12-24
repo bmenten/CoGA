@@ -509,6 +509,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     claims it, the others shown *outside the validated claim*; the analyst's assessment beside the
     result, asked for at sign-out of each target that is not low risk; the ccnv tracks drawn with the
     lines where a fetal trisomy and monosomy lie at the fetal fraction.
+  - Whether the pregnancy of a monogenic or a conventional NIPT lies within the validated population
+    (TF-01 §3.1, §3.7): said to be within it only when every fact is stated and none is outside, each
+    fact that is not stated named; shown with the result and frozen, without an effect on either.
   - The Sample QC read from sites across every autosome, so sibling embryos read as siblings,
     and its sex check from chrX outside the pseudo-autosomal regions; each pair compared with
     the relationship the recorded parents give it, to the third degree, and a member linked by

@@ -559,7 +559,7 @@ with the delivery.
   it again after the list showed it and its warnings changed, the approval is refused: look at
   them again.
 - **Correct…** completes or corrects what the package says, before you approve it: the project,
-  the analysis, a NIPT's pregnancy, each indication's region of interest, inheritance model, egg or sperm donor (XLR), affected
+  the analysis, a NIPT's pregnancy and what is stated of it, each indication's region of interest, inheritance model, egg or sperm donor (XLR), affected
   parent and index, each member's sex, parents, **Related to**, role, clinical status, carrier status and HPO terms, and
   which datasets are in the import. Give a reason and save: the pipeline's file stays as it was, the correction is
   kept beside it on the audit trail, and the delivery is checked again at once. The list then says
@@ -705,6 +705,12 @@ pregnancy.
   samples IDs of their own, or correct its pregnancy ID with **Correct…** if it is that pregnancy.
 - A pregnancy whose package lists two or more fetuses is a multiple pregnancy, and its NIPT results
   carry a note about it.
+- The package may state the gestational age at sampling and the special circumstances known
+  (`pregnancy_facts`); **Correct…** completes them. The NIPT page then says whether the pregnancy lies
+  within the validated population (see the NIPT references). What the package leaves out is *not stated*.
+  An import never replaces facts an analyst saved on the NIPT page: when the package states others, or
+  none, the delivery and the import warn (`package_pregnancy_facts_not_taken`). Check then that the
+  facts are those of this blood sample.
 
 Two imports of one family run one after the other: the second waits until the first has ended,
 and its log says so.

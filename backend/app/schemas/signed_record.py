@@ -17,10 +17,11 @@ Every value is JSON as the record stores it: timestamps are ISO 8601 strings, a 
 number the writer froze (``Number``: an integer stays an integer through the round trip), and
 a section that could not be read is the fixed sentence frozen in its place
 (:class:`Unavailable`). No field has a default: a value the writer always writes is required. A
-section only one application's families hold (``carrier_couple``, ``pgt_analysis``, ``nipt``,
-``cnipt``, ``known_pathogenic``) is null in every other record. The carrier couple and the PGT
-section are the live page's own models (``schemas/couple_screen.py``, ``schemas/pgt.py``); the ACMG
-and CNV scorings and a ClinVar value are the review's own models, frozen as the review saved them.
+section only one application's families hold (``carrier_couple``, ``pregnancy``, ``pgt_analysis``,
+``nipt``, ``cnipt``, ``known_pathogenic``) is null in every other record. The carrier couple, the
+pregnancy and the PGT section are the live pages' own models (``schemas/couple_screen.py``,
+``schemas/pregnancy.py``, ``schemas/pgt.py``); the ACMG and CNV scorings and a ClinVar value are the
+review's own models, frozen as the review saved them.
 
 The QC is in ``signed_record_qc``, the repeat and Paraphase sections in ``signed_record_findings``,
 the mitochondrial section in ``signed_record_mito``, the NIPT and conventional NIPT sections in
@@ -51,6 +52,7 @@ from .families import (
     PgtRole,
 )
 from .pgt import PgtAnalysisOut
+from .pregnancy import PregnancyOut
 from .reviews import AcmgClassificationPayload, ClassifiedFor, CnvAcmgClassificationPayload
 from .signed_record_base import Number, SnapshotClinicalCnvRelease, SnapshotGenePanel, SnapshotModel, Unavailable
 from .signed_record_findings import (
@@ -699,6 +701,7 @@ class ReportSnapshotBody(SnapshotModel):
     package_intake: Union[Unavailable, SnapshotPackageIntake]
     # One application's section each: null in every other family's record.
     carrier_couple: Union[Unavailable, CoupleScreenOut, None]
+    pregnancy: Union[Unavailable, PregnancyOut, None]
     pgt_analysis: Union[Unavailable, PgtAnalysisOut, None]
     nipt: Union[Unavailable, SnapshotNipt, None]
     cnipt: Union[Unavailable, SnapshotCnipt, None]

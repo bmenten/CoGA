@@ -289,6 +289,9 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   and concordance included), not only those outside a cut-off;
 - whether the family's data imported completely, and if not, which datasets failed;
 - the laboratory's **request number** the analysis answers;
+- of a monogenic or a conventional NIPT, what is **stated of its pregnancy** (the gestational age at
+  sampling, the fetuses, the special circumstances) and whether that lies within the validated population,
+  as the NIPT page showed it. A fact corrected afterwards reads as a change of the record;
 - what the analysis looked at:
   - the **members** whose samples the analysis read: each one's role, sex, affected status and the
     tissue its DNA was taken from, and the other samples of the same person;
@@ -791,6 +794,8 @@ It shows what the record holds (section 4):
 - what the family is in CoGA for: a patient, a control, an EQA case or training. A record that is no
   patient's says so at the top;
 - the laboratory's request number the analysis answers, or that it had none;
+- of a NIPT, above all else, whether its pregnancy lay within the validated population, with each fact as it
+  was stated then;
 - the members whose samples the analysis read (*Members*), each with its role, sex, affected status
   and tissue, and the other samples of the same person;
 - their HPO terms and the family's indications (*Phenotype and indications*), or that none was

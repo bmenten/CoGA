@@ -71,19 +71,20 @@ def manifest_pregnancy_issues(manifest: PackageManifest) -> list[FamilyImportVal
     """What is wrong with the pregnancy a package names (``pregnancy_id``, the owner's decision of
     2026-11-21): a monogenic or a conventional NIPT names the pregnancy it is of, by the rule of a
     family ID and of at most ``PREGNANCY_ID_MAX_LENGTH`` characters (``pregnancy_id_problem``), and
-    a package of any other analysis names none."""
+    a package of any other analysis names none and states nothing of one (``pregnancy_facts``)."""
     analysis_type = (manifest.analysis_type or "").strip()
     pregnancy = manifest.pregnancy_id
+    stated = [name for name in ("pregnancy_id", "pregnancy_facts") if getattr(manifest, name) is not None]
     if not analysis_type:
-        if pregnancy is not None:
+        if stated:
             return [_issue("pregnancy_without_analysis", "The package names a pregnancy but no analysis_type")]
         return []
     if not is_pregnancy_analysis_type(analysis_type):
-        if pregnancy is not None:
+        if stated:
             return [
                 _issue(
                     "pregnancy_not_nipt",
-                    f"The package names a pregnancy (pregnancy_id), which only a "
+                    f"The package names a pregnancy ({', '.join(stated)}), which only a "
                     f"{' or a '.join(PREGNANCY_ANALYSIS_TYPES)} package names; this is a {analysis_type} package",
                 )
             ]

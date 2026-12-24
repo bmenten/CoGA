@@ -8,6 +8,7 @@ import { READ_ONLY_HINT } from '../../../lib/familyAccess';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { servingSignouts } from '../../../test/reportSignouts';
 import { renderFamilyRoute } from '../../../test/familyRoute';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
 import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import { INCOMPLETE_IMPORT_METADATA, findImportIncompleteBanner } from '../../../test/familyPageBanners';
 
@@ -126,7 +127,33 @@ const renderPage = (search = '?panel_id=panel-1') => {
   return renderFamilyRoute('/families/:familyId/nipt/report', `/families/NIPT001/nipt/report${search}`, <FamilyNiptReportPage />, queryClient);
 };
 
+const PREGNANCY_FAMILY = { family_id: 'NIPT001', members: [], metadata: { analyses: ['monogenic_nipt:ZW1'] } };
+
 describe('FamilyNiptReportPage', () => {
+  it('heads the report, printed too, with whether the pregnancy lies within the validated population', async () => {
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === '/families/NIPT001'
+            ? PREGNANCY_FAMILY
+            : url === '/families/NIPT001/pregnancy?analysis=monogenic_nipt%3AZW1'
+              ? aPregnancy('monogenic_nipt:ZW1', NOT_STATED)
+              : url === '/families/NIPT001/nipt/variants'
+                ? { family_id: 'NIPT001', total: 0, variants: [] }
+                : {},
+      }),
+    );
+    renderPage('');
+
+    const line = await screen.findByTestId('pregnancy-statement');
+    expect(line).toHaveTextContent(`Pregnancy ZW1. ${NOT_STATED.statement}`);
+    expect(line).toHaveClass('status-note--warning');
+    expect(line.closest('header')).toHaveTextContent('Monogenic NIPT report');
+    expect(line.closest('.no-print')).toBeNull();
+    // The correction is not printed.
+    expect(screen.getByRole('button', { name: 'Correct the facts' })).toHaveClass('no-print');
+  });
+
   it('names the reviewed variants an overwrite import changed in its analysis, until their review is saved', async () => {
     const changes = '/families/NIPT001/reviewed-variant-changes?analysis=monogenic_nipt';
     const answers: Record<string, unknown> = {
@@ -517,6 +544,18 @@ describe('FamilyNiptReportPage', () => {
       expect(screen.queryByText(/No target regions were available/)).not.toBeInTheDocument();
       // The candidates that did load are still reported.
       expect(screen.getByText(/De novo in fetus \(1\)/)).toBeInTheDocument();
+    });
+
+    it('says what is stated of the pregnancy could not be loaded, on screen and in print', async () => {
+      failing('/families/NIPT001/pregnancy?analysis=monogenic_nipt%3AZW1');
+      const base = apiMock.get.getMockImplementation()!;
+      apiMock.get.mockImplementation((url: string) =>
+        url === '/families/NIPT001' ? Promise.resolve({ data: PREGNANCY_FAMILY }) : base(url),
+      );
+      renderPage();
+
+      expect(await screen.findByText(/^Could not load what is stated of pregnancy ZW1/)).toBeInTheDocument();
+      expect(screen.getByText(/^Incomplete — what is stated of the pregnancy could not be loaded/)).toBeInTheDocument();
     });
 
     // The locked candidates are what the sign-out freezes: a printout without them is not complete.

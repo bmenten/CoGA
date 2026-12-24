@@ -78,6 +78,7 @@ import { useNiptSummary } from './useNiptSummary';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import AnalysisSelect from './AnalysisSelect';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
+import PregnancyLine from './PregnancyLine';
 import NiptTargetCoverage from './NiptTargetCoverage';
 import VariantResultsLoading from './VariantResultsLoading';
 import { apiPath } from '../../lib/apiPath';
@@ -653,6 +654,7 @@ const FamilyNiptPage: React.FC = () => {
         }
       />
 
+      <PregnancyLine familyId={familyId ?? ''} analysis={niptAnalysis} readOnly={Boolean(family?.read_only)} />
       <MultiplePregnancyNote note={summary?.multiple_pregnancy_note} fetuses={summary?.fetuses} />
       <NiptDiagnosticPanel
         // A pregnancy's own form: a choice or an error is never carried to another.

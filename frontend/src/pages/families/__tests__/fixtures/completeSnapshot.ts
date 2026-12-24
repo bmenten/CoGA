@@ -11,6 +11,7 @@ import {
 import { knownPathogenic } from '../../../../test/knownPathogenic';
 import { markedSearch } from '../../../../test/markedSearch';
 import { coupleFinding, coupleGene, coupleScreen } from '../../../../test/coupleScreen';
+import { NOT_STATED, aPregnancy } from '../../../../test/pregnancy';
 import type {
   ReportSnapshot,
   SnapshotCnipt,
@@ -380,6 +381,7 @@ export const COMPLETE_SNAPSHOT: ReportSnapshot = {
     },
   ],
   carrier_couple: COUPLE,
+  pregnancy: aPregnancy('conventional_nipt:ZW1', NOT_STATED),
   pgt_analysis: SIGNED_PGT_ANALYSIS,
   nipt: SIGNED_NIPT,
   cnipt: CNIPT,

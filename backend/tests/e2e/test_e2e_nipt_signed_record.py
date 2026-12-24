@@ -399,6 +399,14 @@ def test_the_record_holds_the_nipt_results_the_page_showed(signed) -> None:
     assert not {"groups", "chromosomes", "caller_filters", "father_genotypes"} & set(nipt)
 
 
+def test_the_record_of_a_family_of_one_nipt_says_what_is_not_stated_of_its_pregnancy(signed) -> None:
+    # The demo's package states no fact: signed out all the same, and never as within the population.
+    pregnancy = ok_json(signed, "detail")["snapshot"]["pregnancy"]
+    assert pregnancy["fetuses"] == [signed["ids"]["FETUS_NIPT"]]
+    assert pregnancy["facts"] == {"gestational_age": None, "circumstances": None}
+    assert pregnancy["population"] == "unknown"
+
+
 def test_the_outcome_is_asked_and_frozen_in_the_words_of_the_fetus(signed) -> None:
     refused = signed["responses"]["refused_outcome"]
     assert refused["status"] == 409, refused["text"]

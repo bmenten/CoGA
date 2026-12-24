@@ -36,6 +36,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from ..schemas.families import RequestNumber
+from ..schemas.pregnancy import StatedPregnancyFacts
 from .family_analysis_types import PREGNANCY_ANALYSIS_TYPES, PREGNANCY_ID_MAX_LENGTH, pregnancy_id_problem
 from .family_identifiers import identifier_problem
 from .family_indications import MAX_INDICATIONS
@@ -289,6 +290,9 @@ class CogaPackage(_Strict):
     # of one woman, each pregnancy's NIPT an analysis of its own. A monogenic and a conventional
     # NIPT that name the same pregnancy are one pregnancy.
     pregnancy_id: PregnancyId | None = None
+    # What the request says of that pregnancy at the sampling, a NIPT package's only
+    # (``analysis_pregnancy``).
+    pregnancy_facts: StatedPregnancyFacts | None = None
     family: PackageFamily | None = None
     members: list[PackageMember] | None = None
     couples: list[PackageCouple] = Field(default_factory=list)
@@ -346,13 +350,13 @@ def coga_package_json_schema() -> dict[str, Any]:
             },
             "then": {"required": ["pregnancy_id"], "properties": {"pregnancy_id": {"type": "string"}}},
         },
-        # A package of any other analysis names none.
+        # A package of any other analysis names none, and states nothing of one.
         {
             "if": {
                 "properties": {"analysis_type": {"type": "string", "not": {"enum": list(PREGNANCY_ANALYSIS_TYPES)}}},
                 "required": ["analysis_type"],
             },
-            "then": {"properties": {"pregnancy_id": {"type": "null"}}},
+            "then": {"properties": {"pregnancy_id": {"type": "null"}, "pregnancy_facts": {"type": "null"}}},
         },
         # A complete PGT package names each indication's inheritance model.
         {

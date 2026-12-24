@@ -54,6 +54,11 @@ NIPT an analysis of its own (the owner's decision of 2026-11-21).
   in one fetus or in more than one, which does not apply to a monozygotic twin; the parents'
   carrier status is read as in a singleton pregnancy. CoGA is not told the zygosity, so the note is
   shown for every multiple pregnancy (the owner's decision of 2026-11-21).
+- What is stated of the pregnancy (the gestational age at sampling, the special circumstances) and its
+  number of fetuses say whether it lies within the validated population (TF-01 §3.1: a singleton
+  pregnancy of more than 12 weeks). One line on top of the NIPT page and its report says so
+  (`PregnancyLine.tsx`); it changes no result and holds back no sign-out. The rule and where the facts
+  come from: [clinical-traceability.md](clinical-traceability.md#the-pregnancy-of-a-nipt).
 
 ## Input
 

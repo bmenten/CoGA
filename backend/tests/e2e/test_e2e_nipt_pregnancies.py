@@ -7,11 +7,15 @@ pregnancy's data, readings, reviews and sign-out its own. A synthetic family is 
 real Postgres and ClickHouse, a new family each run, from four package folders:
 
 1. the monogenic NIPT of pregnancy ZW1: the father, the first plasma and its fetus, with their
-   callset (the father heterozygous at 7-1000) and the plasma's coverage BED;
+   callset (the father heterozygous at 7-1000) and the plasma's coverage BED; its package states
+   the gestational age and that no special circumstance is known. An overwrite of it whose package
+   states another gestational age fails, and is put back;
 2. the monogenic NIPT of pregnancy ZW2, a twin pregnancy, imported with update: the same father,
    the second plasma (linked as the same woman as the first) and two fetuses, with their own
-   callset of the father (homozygous reference at 7-1000) and the second plasma (7-2000);
-3. the conventional NIPT of pregnancy ZW1, of the first plasma, imported with update;
+   callset of the father (homozygous reference at 7-1000) and the second plasma (7-2000); its
+   package states the gestational age alone;
+3. the conventional NIPT of pregnancy ZW1, of the first plasma, imported with update; its package
+   states nothing of the pregnancy;
 4. a monogenic NIPT of a pregnancy ZW3 that lists the first plasma: refused before anything is
    written, a plasma being one pregnancy's.
 
@@ -26,10 +30,17 @@ Then:
 * a review is its pregnancy's: the first pregnancy's variant tagged for the report is not the
   second's;
 * the conventional NIPT reads the first plasma alone, and the Sample QC of each pregnancy names it;
+* each analysis shows whether its pregnancy lies within the validated population, from the facts its
+  own package stated, never those of the import that was put back, and a correction made from other
+  facts is refused;
 * the second pregnancy is signed out on its own: its record holds its trio, both fetuses and the
-  note, and no reported variant (the first pregnancy's tag is not its own);
+  note, what is stated of the pregnancy, and no reported variant (the first pregnancy's tag is not
+  its own); outside the validated population, it asks nothing more; the check a moment later finds
+  no difference, and one after a corrected fact names the pregnancy;
 * an overwrite of the first pregnancy's monogenic NIPT replaces its own calls and leaves the
-  second's as they were.
+  second's as they were; its package states facts of the pregnancy other than those an analyst
+  saved since, which stay, as the import says, and as the check of a delivery that states them
+  says until the two agree.
 
 Everything runs in ONE event loop, with an in-process ``httpx.ASGITransport`` client for the
 API (see test_e2e_api_contract.py for why).
@@ -50,6 +61,7 @@ from backend.app.services.family_package_records import suffixed_source
 from backend.tests._ccnv_output import write_ccnv_output
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests.e2e._harness import ensure_postgres_schema
+from backend.tests.e2e.test_e2e_import_watcher import write_package
 
 pytestmark = pytest.mark.integration
 
@@ -57,6 +69,7 @@ MNIPT1, MNIPT2, CNIPT1 = "monogenic_nipt:ZW1", "monogenic_nipt:ZW2", "convention
 # Each pregnancy's callset: its own source of the caller its package names.
 CALLS1, CALLS2 = suffixed_source("mutect2", "ZW1"), suffixed_source("mutect2", "ZW2")
 FIRST, SECOND = "7-1000-A-G", "7-2000-C-T"
+NONE_KNOWN = {"gestational_age": "12+3", "circumstances": []}
 MNIPT2_SIGN_OUT = {
     "analysis_type": MNIPT2,
     "acknowledge_qc": True,
@@ -89,6 +102,7 @@ def _mnipt_package(
     fetuses: list[str],
     rows: list[tuple[int, str, str, str, str]],
     same_as: str | None = None,
+    pregnancy_facts: dict[str, Any] | None = None,
 ) -> Path:
     root.mkdir(parents=True)
     (root / "nipt_combined.vcf").write_text(_vcf(father, plasma, rows), encoding="utf-8")
@@ -112,6 +126,8 @@ def _mnipt_package(
             "coverage": {"per_sample": {plasma: {"bed": f"coverage/{plasma}.bed", "content": "read_depth"}}},
         },
     }
+    if pregnancy_facts is not None:
+        manifest["pregnancy_facts"] = pregnancy_facts
     if same_as is not None:
         manifest["family"] = {"relationships": {"same_individual": [{"samples": [plasma, same_as]}]}}
     (root / "manifest.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
@@ -155,6 +171,7 @@ async def _import(sessionmaker: Any, root: Path, *, project_id: str, admin: Any,
     return {
         "completed": result.completed,
         "error": result.error,
+        "warnings": [issue.code for issue in result.validation.warnings],
         "datasets": {d.dataset_type: (d.status, d.message) for d in result.datasets},
     }
 
@@ -174,13 +191,15 @@ async def _calls(family_uuid: str, source: str) -> list[tuple[str, dict[str, str
     return [(str(variant_id), dict(zip(map(str, samples), map(str, gts)))) for variant_id, samples, gts in rows]
 
 
-async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
+async def _exercise(base: Path, family_id: str, patch: pytest.MonkeyPatch) -> dict[str, Any]:
     from httpx import ASGITransport, AsyncClient
     from sqlalchemy import text
 
     from backend.app.core.clickhouse import init_clickhouse_schema
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
+    from backend.app.services import family_package_import_datasets, import_watcher
+    from backend.app.services.analysis_pregnancy import get_analysis_pregnancy
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
     from backend.tests.e2e import _harness
 
@@ -212,6 +231,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
         plasma=plasma1,
         fetuses=[fetus1],
         rows=[(1000, "A", "G", "0/1:500,500:1000", "0/1:900,100:1000")],
+        pregnancy_facts=NONE_KNOWN,
     )
     second = _mnipt_package(
         base / family_id / "zw2",
@@ -225,6 +245,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
             (2000, "C", "T", "0/1:500,500:1000", "0/1:880,120:1000"),
         ],
         same_as=plasma1,
+        pregnancy_facts={"gestational_age": "13+2"},
     )
     cnipt = _cnipt_package(base / family_id / "cnipt_zw1", family_id, plasma1)
     reused = _mnipt_package(
@@ -243,6 +264,31 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
             await session.execute(text("SELECT id::text FROM families WHERE family_id = :f"), {"f": family_id})
         ).scalar_one()
     out["calls1_before"] = await _calls(family_uuid, CALLS1)
+
+    # The same NIPT from a package of another blood sample, of 11 weeks: an overwrite that fails
+    # once its first dataset is in, and is put back.
+    failing = _mnipt_package(
+        base / family_id / "zw1_failing",
+        family_id,
+        "ZW1",
+        father=father,
+        plasma=plasma1,
+        fetuses=[fetus1],
+        rows=[(1000, "A", "G", "1/1:0,1000:1000", "0/1:850,150:1000")],
+        pregnancy_facts={"gestational_age": "11+4", "circumstances": []},
+    )
+    import_dataset = family_package_import_datasets._import_dataset
+
+    async def import_then_fail(*args: Any, **kwargs: Any) -> Any:
+        await import_dataset(*args, **kwargs)
+        raise RuntimeError("injected failure after the dataset")
+
+    with patch.context() as failing_import:
+        failing_import.setattr(family_package_import_datasets, "_import_dataset", import_then_fail)
+        out["failed_overwrite"] = await _import(
+            sessionmaker, failing, project_id=project_id, admin=admin, mode="overwrite"
+        )
+    out["calls1_put_back"] = await _calls(family_uuid, CALLS1)
     out["imports"]["zw2"] = await _import(sessionmaker, second, project_id=project_id, admin=admin, mode="update")
     out["calls1_after_zw2"] = await _calls(family_uuid, CALLS1)
     out["calls2"] = await _calls(family_uuid, CALLS2)
@@ -307,6 +353,18 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
             analysis: captured(await ac.get(f"{api}/qc/sample-integrity", params={"analysis": analysis}))
             for analysis in (MNIPT1, MNIPT2)
         }
+        out["pregnancies"] = {
+            analysis: captured(await ac.get(f"{api}/pregnancy", params={"analysis": analysis}))
+            for analysis in (MNIPT1, MNIPT2, CNIPT1)
+        }
+
+        async def correct(replaces: dict[str, Any], facts: dict[str, Any]) -> dict[str, Any]:
+            update = {"analysis": MNIPT2, "replaces": replaces, "facts": facts}
+            return captured(await ac.put(f"{api}/pregnancy", json=update))
+
+        stated = {"gestational_age": "13+2", "circumstances": None}
+        out["stale_correction"] = await correct(NONE_KNOWN, stated)
+        out["correction"] = await correct(stated, {"gestational_age": "13+2", "circumstances": []})
         report = f"{api}/report"
         out["signout_unnamed"] = captured(await ac.post(f"{report}/sign-out", json={}))
         signed = await _harness.sign_out(ac, f"{report}/sign-out", MNIPT2_SIGN_OUT)
@@ -314,6 +372,52 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
         version = (out["signout"]["json"] or {}).get("version")
         if version is not None:
             out["record"] = captured(await ac.get(f"{report}/sign-outs/{version}"))
+            check = f"{report}/sign-out-check"
+            out["check"] = captured(await ac.get(check, params={"analysis_type": MNIPT2}))
+            await correct({"gestational_age": "13+2", "circumstances": []}, NONE_KNOWN)
+            out["check_after_a_correction"] = captured(await ac.get(check, params={"analysis_type": MNIPT2}))
+
+        # The first pregnancy's facts, corrected by an analyst; a delivery's package states others.
+        saved = {"gestational_age": "14+0", "circumstances": ["egg_donation"]}
+        out["saved_facts"] = saved
+        await ac.put(f"{api}/pregnancy", json={"analysis": MNIPT1, "replaces": NONE_KNOWN, "facts": saved})
+        watched = base / "watched"
+        folder = watched / _harness.PROJECT_NAME / f"{family_id}_ZW1"
+        _mnipt_package(
+            folder,
+            family_id,
+            "ZW1",
+            father=father,
+            plasma=plasma1,
+            fetuses=[fetus1],
+            rows=[(1000, "A", "G", "0/1:500,500:1000", "0/1:900,100:1000")],
+        )
+        datasets = yaml.safe_load((folder / "manifest.yaml").read_text(encoding="utf-8"))["datasets"]
+        (folder / "manifest.yaml").unlink()
+        write_package(
+            folder,
+            project=_harness.PROJECT_NAME,
+            family_id=family_id,
+            full=False,
+            analysis_type="monogenic_nipt",
+            pregnancy_id="ZW1",
+            pregnancy_facts=NONE_KNOWN,
+            datasets=datasets,
+        )
+
+        async def delivery_warnings() -> list[str]:
+            await import_watcher.run_watch_round(sessionmaker, [watched.resolve()])
+            async with sessionmaker() as session:
+                warnings = await session.execute(
+                    text("SELECT warnings FROM import_deliveries WHERE folder_name = :n"), {"n": folder.name}
+                )
+                return [warning["code"] for warning in warnings.scalar_one()]
+
+        out["delivery_warnings"] = await delivery_warnings()
+        # What an analyst saved is now what the package states: checked again, nothing to say.
+        await ac.put(f"{api}/pregnancy", json={"analysis": MNIPT1, "replaces": saved, "facts": NONE_KNOWN})
+        out["delivery_warnings_once_the_same"] = await delivery_warnings()
+        await ac.put(f"{api}/pregnancy", json={"analysis": MNIPT1, "replaces": NONE_KNOWN, "facts": saved})
 
     # The first pregnancy's monogenic NIPT again, with overwrite: the father now homozygous at
     # 7-1000 in its callset. The second pregnancy's calls stay as they were.
@@ -325,10 +429,15 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
         plasma=plasma1,
         fetuses=[fetus1],
         rows=[(1000, "A", "G", "1/1:0,1000:1000", "0/1:850,150:1000")],
+        pregnancy_facts=NONE_KNOWN,
     )
     out["imports"]["zw1_again"] = await _import(sessionmaker, again, project_id=project_id, admin=admin, mode="overwrite")
     out["calls1_after_overwrite"] = await _calls(family_uuid, CALLS1)
     out["calls2_after_overwrite"] = await _calls(family_uuid, CALLS2)
+    async with sessionmaker() as session:
+        out["facts_after_overwrite"] = (
+            await get_analysis_pregnancy(session, family_id=family_id, analysis=MNIPT1, user=admin)
+        ).facts.model_dump()
     return out
 
 
@@ -341,7 +450,7 @@ def run(tmp_path_factory) -> dict[str, Any]:
     mp = pytest.MonkeyPatch()
     mp.setattr(settings, "family_import_roots", [str(base)])
     try:
-        return _harness.run_async(lambda: _exercise(base, f"PREG_{uuid4().hex[:8].upper()}"))
+        return _harness.run_async(lambda: _exercise(base, f"PREG_{uuid4().hex[:8].upper()}", mp))
     finally:
         mp.undo()
 
@@ -437,6 +546,50 @@ def test_the_conventional_nipt_and_each_pregnancys_sample_qc_are_their_own(run) 
         assert qc["status"] == 200, (analysis, qc)
         assert qc["json"]["application"] == "nipt"
     assert run["qc"][MNIPT2]["json"]["paternity_check"]["father"] == samples["father"]
+
+
+def test_each_analysis_shows_whether_its_pregnancy_lies_within_the_validated_population(run) -> None:
+    shown = {analysis: response["json"] for analysis, response in run["pregnancies"].items()}
+    assert {analysis: pregnancy["population"] for analysis, pregnancy in shown.items()} == {
+        MNIPT1: "within",
+        # Twins: outside for the monogenic NIPT, whatever else is stated.
+        MNIPT2: "outside",
+        # Its own package states nothing, whatever the other NIPT of the pregnancy knows.
+        CNIPT1: "unknown",
+    }
+    assert shown[MNIPT1]["facts"] == NONE_KNOWN
+    assert shown[MNIPT2]["facts"] == {"gestational_age": "13+2", "circumstances": None}
+    assert shown[MNIPT2]["fetuses"] == run["samples"]["twins"]
+    assert "gestational age at sampling not stated; number of fetuses not stated" in shown[CNIPT1]["statement"]
+
+
+def test_a_failed_overwrite_leaves_the_facts_of_the_data_it_puts_back(run) -> None:
+    assert run["failed_overwrite"]["completed"] is False, run["failed_overwrite"]
+    assert run["calls1_put_back"] == run["calls1_before"]
+    # Not the 11 weeks its package stated, which are outside the validated population.
+    assert run["pregnancies"][MNIPT1]["json"]["facts"] == NONE_KNOWN
+
+
+def test_a_correction_made_from_other_facts_is_refused(run) -> None:
+    assert run["stale_correction"]["status"] == 409, run["stale_correction"]
+    assert run["correction"]["status"] == 200, run["correction"]
+    assert run["correction"]["json"]["facts"]["circumstances"] == []
+
+
+def test_no_import_replaces_the_facts_an_analyst_saved_and_each_says_so(run) -> None:
+    code = "package_pregnancy_facts_not_taken"
+    assert code in run["delivery_warnings"], run["delivery_warnings"]
+    assert code not in run["delivery_warnings_once_the_same"], run["delivery_warnings_once_the_same"]
+    assert code in run["imports"]["zw1_again"]["warnings"], run["imports"]["zw1_again"]
+    assert code not in run["imports"]["zw2"]["warnings"]
+    assert run["facts_after_overwrite"] == run["saved_facts"]
+
+
+def test_the_record_freezes_the_pregnancy_and_the_check_names_a_fact_changed_later(run) -> None:
+    assert run["record"]["json"]["snapshot"]["pregnancy"] == run["correction"]["json"]
+    assert run["check"]["json"]["matches"] is True, run["check"]
+    after = run["check_after_a_correction"]["json"]
+    assert (after["matches"], after["changed_sections"]) == (False, ["pregnancy"]), after
 
 
 def test_the_second_pregnancy_is_signed_out_on_its_own(run) -> None:

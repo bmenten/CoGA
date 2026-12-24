@@ -11,6 +11,7 @@ import {
   offScopeProject,
 } from '../../../test/familyPageBanners';
 import { factText } from '../../../test/factText';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
 
 const apiMock = vi.hoisted(() => ({
   get: vi.fn(),
@@ -777,6 +778,37 @@ describe('FamilyNiptPage', () => {
     );
   });
 
+  it('says on top whether the pregnancy read lies within the validated population, each by its own facts', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/families/NIPT001') {
+        const metadata = { analyses: ['monogenic_nipt:ZW1', 'monogenic_nipt:ZW2'] };
+        return Promise.resolve({ data: { family_id: 'NIPT001', requests: [], members: [], metadata } });
+      }
+      if (url === '/families/NIPT001/pregnancy?analysis=monogenic_nipt%3AZW1') {
+        return Promise.resolve({ data: aPregnancy('monogenic_nipt:ZW1') });
+      }
+      if (url === '/families/NIPT001/pregnancy?analysis=monogenic_nipt%3AZW2') {
+        return Promise.resolve({ data: aPregnancy('monogenic_nipt:ZW2', NOT_STATED) });
+      }
+      if (url === '/families/NIPT001/nipt/variants') {
+        return Promise.resolve({ data: { family_id: 'NIPT001', total: 0, variants: [] } });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderPage('NIPT001');
+
+    const line = await screen.findByTestId('pregnancy-statement');
+    expect(line).toHaveTextContent(`Pregnancy ZW2. ${NOT_STATED.statement}`);
+    expect(line).toHaveClass('status-note--warning');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis whose data are shown' }), {
+      target: { value: 'monogenic_nipt:ZW1' },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('pregnancy-statement')).toHaveTextContent('Pregnancy ZW1. Within the validated population'),
+    );
+    expect(screen.getByTestId('pregnancy-statement')).not.toHaveClass('status-note--warning');
+  });
+
   // A card folded in one pregnancy's list is that list's view: the same site read in the other
   // pregnancy's NIPT opens unfolded.
   it('opens every card again when another pregnancy is read', async () => {
@@ -800,6 +832,9 @@ describe('FamilyNiptPage', () => {
             },
           },
         });
+      }
+      if (url.startsWith('/families/NIPT001/pregnancy?')) {
+        return Promise.resolve({ data: aPregnancy('monogenic_nipt:ZW2') });
       }
       if (url === '/families/NIPT001/nipt/summary') {
         return Promise.resolve({

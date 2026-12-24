@@ -12,6 +12,7 @@ import { NOTHING_SIGNED_OUT, servingSignouts } from '../../../test/reportSignout
 import { renderFamilyRoute } from '../../../test/familyRoute';
 import { listedSearch } from '../../../test/markedSearch';
 import { pgtAnalysis, pgtEmbryo } from '../../../test/pgtAnalysis';
+import { NOT_STATED, aPregnancy } from '../../../test/pregnancy';
 import { reviewedVariantChange } from '../../../test/reviewedVariantChange';
 import {
   SIGNED_ANALYSIS,
@@ -1901,6 +1902,7 @@ describe('FamilyReportPage', () => {
       },
     ],
     carrier_couple: null,
+    pregnancy: null,
     pgt_analysis: null,
     nipt: null,
     cnipt: null,
@@ -4505,6 +4507,27 @@ describe('FamilyReportPage', () => {
       );
       return checked;
     };
+
+    it('says on top whether the pregnancy of the analysis read lies within the validated population', async () => {
+      serveAnalyses(['conventional_nipt:ZW1', 'short_read_wgs'], []);
+      const base = apiMock.get.getMockImplementation()!;
+      apiMock.get.mockImplementation((url: string, config?: unknown) =>
+        url === '/families/F1/pregnancy?analysis=conventional_nipt%3AZW1'
+          ? Promise.resolve({ data: aPregnancy('conventional_nipt:ZW1', NOT_STATED) })
+          : base(url, config),
+      );
+      renderPage();
+
+      const line = await screen.findByTestId('pregnancy-statement');
+      expect(line).toHaveTextContent(`Pregnancy ZW1. ${NOT_STATED.statement}`);
+      expect(line.closest('.no-print')).toBeNull();
+      const report = screen.getByText(/This report summarises/);
+      expect(line.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      // The other analysis is of no pregnancy.
+      fireEvent.change(screen.getByRole('combobox', { name: /analysis/i }), { target: { value: 'short_read_wgs' } });
+      await waitFor(() => expect(screen.queryByTestId('pregnancy-statement')).not.toBeInTheDocument());
+    });
 
     it('opens on the latest version of the analysis it signs out, which names it', async () => {
       // Version 3 is the monogenic NIPT's, which the NIPT report signs out: the Report page opens

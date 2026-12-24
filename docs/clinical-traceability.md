@@ -174,6 +174,7 @@ family has its own chain; five system chains hold what belongs to no family.
 | `family_indications_set` | every change of a family's indications, with the indications before and after and what made it (`metadata.source`: `editor`, `import` or `ped_upload`); a write that leaves them as they were, such as an update import naming the same indications, records none |
 | `family_case_set` | every save that changes a family's purpose, status, assignee or reviewer, with the case before and after (the purpose and the status by their key and label, each person by their id and user name) and a summary naming what changed; a save that leaves all four as they were records none |
 | `request_number_set` | every change of an analysis's request number, by a package's import or on the family page, with the number before and after, and the analysis (`metadata.analysis`) |
+| `pregnancy_facts_set` | every change of what is stated of a NIPT's pregnancy, by a package's import or an analyst on the NIPT page, with both facts before and after, and the analysis (`metadata.analysis`; *The pregnancy of a NIPT*) |
 | `signout_submitted`, `signout_returned` | an analysis handed over for sign-out, with the concerns its submission showed, and sent back, with the reason (*Handing an analysis over for sign-out*) |
 | `search_marked`, `marked_search_removed` | a search marked for an analysis, with its filters, what it read and what it returned (and the mark it replaces, when the same search was marked before), and a marked search removed (*Marked searches*, below) |
 | `family_deleted` | a family's deletion |
@@ -473,6 +474,48 @@ asked for on a request of their own.
   an analysis submitted for sign-out shows as changed by it. The signed record holds the number
   (`request_id`, null when CoGA held none), its signed view states it, and another number afterwards
   makes the sign-out check report a change.
+
+### The pregnancy of a NIPT
+
+Each NIPT is validated for a population of pregnancies (TF-01 §3.1 and §3.7). CoGA shows with each
+analysis whether its pregnancy lies within it, with each fact this rests on (REQ-NIPT-022,
+`services/pregnancy_population.py`):
+
+| Fact | From | Monogenic NIPT | Conventional NIPT |
+| --- | --- | --- | --- |
+| Gestational age at sampling (weeks + days) | the package, or an analyst | more than 12 weeks: 12+0 is outside, 12+1 within | the same |
+| Number of fetuses | the `fetus` members the package lists | one | one or two |
+| Vanishing twin, transplant, recent transfusion or malignancy of the mother | the package, or an analyst | not said: *not known* | outside |
+| Egg donation | the package, or an analyst | not said: *not known* | not said: *not known* |
+
+- **It is only shown** (the owner's decision of 2026-12-23): one line on top of the NIPT page, the cNIPT
+  page and their reports, and in the signed version. It changes no result, holds back no sign-out and
+  asks no reason.
+- ***Within the validated population*** is written only when every fact is stated and none is outside. A
+  fact that is not stated is named as *not stated*. A circumstance the validated population does not
+  mention for the test is named as such. In both cases, when nothing is outside, the line says *Not
+  known to be within the validated population*. That line and *Outside the validated population* are
+  drawn as a warning.
+- **The facts are the analysis's** (`family_analysis_pregnancies`), since the two NIPTs of a pregnancy
+  can be of separate blood samples. No date is kept, and of the mother's health only the circumstances
+  of that list.
+- **Where they come from.** The package states them (`pregnancy_facts` of
+  [coga-package.md](coga-package.md#the-pregnancy-of-a-nipt)), and an analyst corrects or clears them on
+  the NIPT page or its report (*Correct the facts*, `PUT /families/{family_id}/pregnancy`). The number
+  of fetuses is corrected in the package alone.
+- **An import** gives the analysis the facts of its own package once its datasets are in; a package that
+  states none leaves them not stated, as it can be of another blood sample. An import that is undone
+  leaves the facts of the data put back. Facts an analyst saved, the cleared ones too, no import
+  replaces; when the package states others, or none, the delivery's check and the import warn
+  (`package_pregnancy_facts_not_taken`): the analyst checks that they are those of the new blood sample.
+- **Concurrent saves.** A save names the facts it was made from (`replaces`) and is refused (409) when
+  the analysis has others by then; the page then shows them as they are.
+- **On the trail and in the record.** Each change is a `pregnancy_facts_set` event of its analysis. The
+  signed record holds the facts and the line (`pregnancy`, below), and another fact afterwards makes the
+  sign-out check report a change.
+- **ccnv's twin setting.** The laboratory runs ccnv for a singleton or for a twin pregnancy. When that
+  contradicts the number of fetuses the package lists, a warning of the plasma says so, on the cNIPT
+  page, on the report and in the signed record ([conventional-nipt.md](conventional-nipt.md)).
 
 ## Evidence drift
 
@@ -826,6 +869,15 @@ asked:
 Every family holds the section, both lists empty when nothing was recorded, and the signed version
 says so. The sign-out check compares it whole: a term or an indication added, changed or removed
 after sign-out reads as a change to the phenotype and the indications.
+
+**`pregnancy`** (REQ-NIPT-022; `services/analysis_pregnancy.py`). In the record of a monogenic or a
+conventional NIPT only, null in every other analysis's: the analysis, the fetuses its package lists,
+what is stated of the pregnancy (`facts`: `gestational_age` and `circumstances`, each null when not
+stated), whether that lies within the validated population (`population`: `within`, `outside` or
+`unknown`) and the line that says it (`statement`), as the NIPT page showed it (*The pregnancy of a
+NIPT*, above). The signed version shows the line above the rest of the record. The sign-out check
+compares the section whole: a fact corrected, or a fetus added, after sign-out reads as a change to
+the pregnancy and the validated population.
 
 **`variant_descriptions`** (REQ-TRACE-007; `services/signed_record_variants.py`). Each reported
 variant as the analyst reviewed it, read from the family's variant lists as the report page reads
@@ -1472,6 +1524,7 @@ A sign-out of analysis X freezes and checks:
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 8) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `mitochondrial` | the chrM calls, the depth and the chrM structural variants of X's sources, of X's members, judged by the limits of X's profile |
 | `carrier_couple` | for a carrier screen, the couple read from X's own callsets, calls and reviews |
+| `pregnancy` | what is stated of X's own pregnancy, when X is a monogenic or a conventional NIPT; null otherwise |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
 | `sample_qc` | the QC of X's own application (the conventional NIPT runs no check), of X's members (not a member only another analysis's package lists), on genotypes from a callset of X's own: of several of one kind, the one with calls for the most of them |
 | `sequencing_qc` | the sequencing QC X's own import recorded, and that of a package that named no analysis, each judged against its analysis's cut-offs |
@@ -1543,7 +1596,7 @@ report*, *The NIPT report*, below).
 
 | Input the record reads | Its version | Where |
 | --- | --- | --- |
-| The family's Postgres rows: the family row, its members, samples, relationships and projects, its HPO terms and indications, its manifest, its analyses' panels and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
+| The family's Postgres rows: the family row, its members, samples, relationships and projects, its HPO terms and indications, its manifest, its analyses' panels, request numbers, pregnancies and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail and its pedigree's structure versions | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
 | The family's interval rows (coverage, segments, APCAD, haplotype blocks) | `INTERVAL/family_data_version`, moved by every write | `get_family_interval_data_version` |
 | The family's small variants and SVs | their data versions; a read while a write of the family's variants runs gives a value of its own, so nothing built meanwhile is kept | `get_family_small_variant_data_version`, `get_family_structural_variant_data_version` |
 | The reference data: the assembly and its chromosomes (cytobands), the gene reference (`genes`, `gene_info`), the loaded releases of every reference dataset (ClinVar's current release included), the gene panels with their genes and regions, the HPO release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue and the QC thresholds | the reference revision: statement-level triggers on each of these tables, a TRUNCATE included, add a row per transaction to `reference_changes` | `reference_revision`; [database.md](database.md) |
@@ -2216,7 +2269,9 @@ shows as the repeat page does, `signedParaphaseWording.ts` the Paraphase calls,
 `signedNiptWording.ts` a NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo
 results). It shows:
 
-- first the outcome in the words the signer chose, with what did not fit it (*Signed although: …*)
+- of a NIPT, first of all, whether its pregnancy lay within the validated population, with each fact as
+  it was at sign-out;
+- the outcome in the words the signer chose, with what did not fit it (*Signed although: …*)
   and the reason; a PGT and a conventional NIPT have none;
 - the version, signer, time, **report code**, content hash, `verified` and the frozen build, and the
   sentence that says what the record is;
@@ -2375,6 +2430,8 @@ signed record.
   freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers
   to the signed record by its report code.*) and names the latest signed version with its report
   code.
+- Of a NIPT it says on top whether the pregnancy lies within the validated population (*The pregnancy
+  of a NIPT*, above); of a family that holds several analyses, that of the analysis it signs out.
 - It checks itself against the latest sign-out (`sign-out-check`): the content matches the signed
   version (it says so, and is still not the signed report); the content changed after sign-out (the
   changed sections are named); or the check could not be made (treat the page as unsigned). Of a
@@ -2404,7 +2461,7 @@ signed record.
 A monogenic NIPT family is signed out from the NIPT report too (`FamilyNiptReportPage.tsx`, *Sign
 out NIPT analysis*, or *Amend sign-out* once signed), through the same request, gates and
 acknowledgement dialogs as the live report (`reportSignOut.tsx`, which both pages use); the NIPT
-page offers no sign-out. The NIPT report names the latest signed version with its report code, says
+page offers no sign-out. Its header says whether the pregnancy lies within the validated population. The NIPT report names the latest signed version with its report code, says
 whether the family's data still matches it (`sign-out-check`) and links to it; after a sign-out it
 opens the new version on the report page. It offers no sign-out outside the validated assembly
 scope, nor while the sign-out record is loading or could not be loaded. Of a family that holds
@@ -2422,11 +2479,12 @@ its model the sign-out refuses the record; without its reading or rendering it i
 signed view without a trace.
 
 A section only one application's families hold names that application in its `RecordSection`
-(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`, `"rare_disease"`). `build_record_sections` builds
+(`application="couple"`, `"pgt"`, `"nipt"`, `"cnipt"`, `"pregnancy"` for either NIPT, `"rare_disease"`).
+`build_record_sections` builds
 it for those families alone, and sets it null in another family's record. The sign-out check
 compares it where the record or the family's current data holds it (one side alone is a change),
 and skips it where neither does. The signed view renders it only for a record that holds it
-(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`,
+(`SignedCoupleSection`, `PgtAnalysisSection`, `isNiptRecord`, `CniptResults`, `SignedPregnancy`,
 `SignedKnownPathogenicSection`). A section of data that one of a family's
 analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_record_sections` is
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
