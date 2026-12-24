@@ -480,8 +480,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     applied, as absent from gnomAD, on chromosomes 1–22, X and Y where the header of the
     callset's annotation declares the frequencies of gnomAD's genomes or joint set (VEP's cache
     counts) and the annotation holds no gnomAD popmax or FAF95 of the variant. Where gnomAD was
-    not annotated, or its exomes alone, or on another contig, it is offered for review with the
-    reason. gnomAD's coverage at the position is not read (open: CLIN-93).
+    not annotated, or its exomes alone, or on another contig, or a gnomAD allele-frequency field
+    lists several different values (the owner's decision of 2026-12-24), it is offered for review
+    with the reason. gnomAD's coverage at the position is not read.
   - The reading of a VCF's annotation: in a multi-allelic record each annotation tied to the ALT
     allele it names, the small-variant card and the ACMG dialog naming the allele they read,
     while a filter keeps the record when any of its alleles passes. A score, frequency or count

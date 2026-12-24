@@ -167,7 +167,7 @@ member with the proband role, otherwise the first affected member.
 | Criterion | State | Rule |
 | --- | --- | --- |
 | **PVS1** | Applied or Consider | Predicted null: stop gained, frameshift, canonical splice acceptor or donor, start lost, transcript ablation. Applied only when ClinGen scores the gene's haploinsufficiency as *Sufficient evidence* (3), read from ClinGen's own file or, where that file does not list the gene, from dbNSFP's copy: Very strong with a LOFTEE high-confidence call, Strong without. Offered as Consider (Strong) when LOFTEE calls it low confidence (`LC`) or flags it (for example `SINGLE_EXON`, `NAGNAG_SITE`), or VEP's NMD plugin predicts it escapes nonsense-mediated decay; the evidence says which. A lost start codon is offered as Consider at Moderate, the most it counts. Otherwise offered as Consider. |
-| **PM2** | Applied or Consider (Supporting) | Applied: gnomAD allele frequency below 0.01%, or none in a callset annotated with gnomAD genomes (absent from gnomAD). Consider: no gnomAD frequency otherwise (see *Frequency* below). |
+| **PM2** | Applied or Consider (Supporting) | Applied: gnomAD allele frequency below 0.01%, or none in a callset annotated with gnomAD genomes (absent from gnomAD). Consider: no gnomAD frequency otherwise, or one that lists several values (see *Frequency* below). |
 | **BA1** | Applied (Stand-alone) | gnomAD FAF95 (else allele frequency) 5% or more. |
 | **BS1** | Applied (Strong) | gnomAD FAF95 (else allele frequency) from 1% up to 5%. |
 | **BS2** | Applied (Strong) or Consider | Homozygotes in gnomAD. Applied when GenCC lists a recessive inheritance mode for the gene, otherwise Consider (Supporting). Always Consider (Supporting), with the reason, when the gene is known for incomplete penetrance (HPO, PanelApp) or ClinVar classifies the variant with low penetrance: a homozygote without the disorder is then not unexpected. Not marked when the annotation holds no gnomAD homozygote count: check gnomAD. |
@@ -220,10 +220,15 @@ when:
 
 - those datasets include gnomAD's genomes or its joint set;
 - it lies on chromosome 1–22, X or Y;
-- the annotation holds no gnomAD FAF95 or popmax of it.
+- the annotation holds no gnomAD FAF95 or popmax of it, and no gnomAD allele frequency that lists
+  several values.
 
 Anywhere else PM2 is offered as Consider, and BA1 and BS1 stay open. The evidence says why:
 
+- a gnomAD allele-frequency field lists several different values, for example one per record at the
+  position. gnomAD holds the position, but CoGA cannot tell which value is this variant's and reads
+  none of them. The evidence shows the values; PM2 is Consider too when the frequency CoGA does read,
+  from the other gnomAD dataset, is below 0.01%;
 - gnomAD was not annotated for the callset;
 - the callset was annotated with gnomAD exomes alone, which cover only the exome capture regions,
   or with a combined frequency whose set it does not name;

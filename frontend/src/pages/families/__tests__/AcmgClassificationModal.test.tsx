@@ -753,6 +753,7 @@ describe('AcmgClassificationModal', () => {
       mane_select: true,
       exon: '3/12',
       gnomad_af: 2e-5,
+      gnomad_af_unread: ['gnomAD exomes 0.2&0.00001'],
       gnomad_hom_count: 0,
       population_frequencies: { gnomad_faf95_af: 1e-5 },
       internal_cohort: { samples: 2, het: 2, hom: 0, families: 1 },
@@ -795,6 +796,7 @@ describe('AcmgClassificationModal', () => {
     expect(card('Consequence').getByText('Informs PVS1 · PM1 · PM4 · BP1 · BP3 · BP7')).toBeInTheDocument();
 
     expect(value('Population frequency', 'gnomAD AF')).toBe('2.0e-5');
+    expect(value('Population frequency', 'Several values, none read')).toBe('gnomAD exomes 0.2&0.00001');
     expect(value('Population frequency', 'gnomAD FAF95')).toBe('1.0e-5');
     expect(value('Population frequency', 'gnomAD homozygotes')).toBe('0');
     expect(value('Population frequency', 'In-house cohort')).toBe('2 samples (2 het / 0 hom) · 1 family');

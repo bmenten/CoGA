@@ -3167,7 +3167,8 @@ the same way:
 - **Several values in one field.** A numeric field listing several different numbers (dbNSFP's one
   per transcript, a `--custom` file's per record at the position, a `Number=A` INFO field's per
   allele) is read as no value; its text is kept as `<field>_values` and shown under *More
-  annotations*. A list repeating one number is that number. An entry carrying dbNSFP's
+  annotations*. A gnomAD allele frequency that lists several is not absence from gnomAD: PM2 is
+  offered for review with the values, never applied. A list repeating one number is that number. An entry carrying dbNSFP's
   `Ensembl_transcriptid` reads the value of its own transcript (`Feature`).
 - **Multi-allelic records.** A multi-allelic record (ALT `G,T`) is stored as one variant, not
   split, with the entries of every allele. Each entry is tied to its ALT, by VEP's `ALLELE_NUM`

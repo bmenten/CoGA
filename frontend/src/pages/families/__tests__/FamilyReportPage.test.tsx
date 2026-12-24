@@ -100,6 +100,7 @@ const reportVariant = {
   hgvsp: 'p.Lys41Arg',
   clinvar: 'Pathogenic',
   gnomad_af: 0,
+  gnomad_af_unread: [],
   cadd_phred: 28.1,
   genotypes: [
     { sample: 'PROBAND', gt: '0/1' },
@@ -3530,6 +3531,7 @@ describe('FamilyReportPage', () => {
                   gnomad_ac: 4,
                   gnomad_hom_count: 0,
                   gnomad_hemi_count: null,
+                  gnomad_af_unread: ['gnomAD exomes 0.2&0.00001'],
                 },
                 in_silico: {
                   cadd_phred: 24.3,
@@ -3575,8 +3577,8 @@ describe('FamilyReportPage', () => {
       expect(variant).toHaveTextContent(
         'Read from its primary transcript ENST00000000001: population frequencies gnomAD AF 3.10e-5, ' +
           'gnomAD exomes AF not annotated, gnomAD genomes AF 3.10e-5, gnomAD popmax AF not annotated, ' +
-          'TOPMed AF not annotated, gnomAD allele count 4, gnomAD homozygotes 0 and gnomAD hemizygotes not ' +
-          'annotated; in silico scores CADD 24.3, REVEL 0.412, SpliceAI 0.02, SIFT deleterious(0.01), PolyPhen ' +
+          'TOPMed AF not annotated, gnomAD allele count 4, gnomAD homozygotes 0, gnomAD hemizygotes not ' +
+          'annotated and unread (several values) gnomAD exomes 0.2&0.00001; in silico scores CADD 24.3, REVEL 0.412, SpliceAI 0.02, SIFT deleterious(0.01), PolyPhen ' +
           'probably_damaging(0.981), AlphaMissense class not annotated and AlphaMissense score not annotated.',
       );
       const drift = screen.getByRole('heading', { name: 'Evidence drift at sign-out' }).closest('section')!;

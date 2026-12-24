@@ -37,7 +37,7 @@ The page `FamilySmallVariantsPage.tsx` loads the family and the gene panels; the
 | *Exclude* | ClinVar statuses (a variant drops out only when every allele has one), review tags, genes and intervals to exclude |
 | *Review and curation* | ACMG class, tags, "has notes" |
 
-**Without a gnomAD count.** A maximum on a gnomAD count keeps a variant that has no such count, as absent from gnomAD. One line above the list counts, per filter, the shown variants that stayed in unchecked in this way and may still be in gnomAD: those with a gnomAD frequency, or from a callset that was not annotated with gnomAD (`gnomadCountNotes.ts`). A hemizygote count counts only on chrX and chrY outside the pseudo-autosomal regions.
+**Without a gnomAD count.** A maximum on a gnomAD count keeps a variant that has no such count, as absent from gnomAD. One line above the list counts, per filter, the shown variants that stayed in unchecked in this way and may still be in gnomAD: those with a gnomAD frequency (also when the field gives several values and CoGA reads none), or from a callset that was not annotated with gnomAD (`gnomadCountNotes.ts`). A hemizygote count counts only on chrX and chrY outside the pseudo-autosomal regions.
 
 **Recurrence in the callset.** *Other families ≤* in the column *CoGA callset* (parameter `max_callset_families`) leaves out a variant that more other families than that maximum carry in the same callset (the owner's decisions of 2026-11-28). A recurrent artefact belongs to a caller and its chemistry (an ONT indel in a homopolymer, a paralogue in short reads) and recurs in the families of that callset. The condition is `_small_callset_recurrence_clause` in `clickhouse_variant_queries.py`:
 

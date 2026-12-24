@@ -132,6 +132,7 @@ describe('FamilySmallVariantsPage', () => {
                 impact: 'LOW',
                 effect: 'synonymous_variant',
                 clinvar: 'Pathogenic',
+                gnomad_af_unread: [],
                 genotypes: [],
                 review: {
                   variant_id: 'v1',
@@ -164,6 +165,7 @@ describe('FamilySmallVariantsPage', () => {
                 impact: 'MODERATE',
                 effect: 'missense_variant',
                 clinvar: 'Likely benign',
+                gnomad_af_unread: [],
                 genotypes: [],
               },
               {
@@ -177,6 +179,7 @@ describe('FamilySmallVariantsPage', () => {
                 alt: 'A',
                 impact: 'HIGH',
                 effect: 'stop_gained',
+                gnomad_af_unread: [],
                 genotypes: [],
               },
             ],
@@ -404,6 +407,7 @@ describe('FamilySmallVariantsPage', () => {
       alt: 'G',
       impact: 'LOW',
       effect: 'synonymous_variant',
+      gnomad_af_unread: [],
       genotypes: [],
     };
     apiMock.get.mockImplementation((url: string) => {
@@ -1324,6 +1328,7 @@ describe('FamilySmallVariantsPage', () => {
                     impact: 'HIGH',
                     effect: 'missense_variant',
                     gnomad_af: 0.0001,
+                    gnomad_af_unread: [],
                     genotypes: [{ sample: 'PROBAND', gt: '0/1' }],
                   },
                   {
@@ -1338,6 +1343,7 @@ describe('FamilySmallVariantsPage', () => {
                     impact: 'MODERATE',
                     effect: 'frameshift_variant',
                     gnomad_af: 0.0002,
+                    gnomad_af_unread: [],
                     genotypes: [{ sample: 'PROBAND', gt: '0/1' }],
                   },
                 ],
@@ -1759,6 +1765,7 @@ describe('FamilySmallVariantsPage', () => {
                 alt: 'G',
                 impact: 'HIGH',
                 effect: 'stop_gained',
+                gnomad_af_unread: [],
                 genotypes: [],
               },
             ],
@@ -1870,7 +1877,7 @@ describe('FamilySmallVariantsPage', () => {
           return Promise.resolve({
             data: {
               variants: [
-                { id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', genotypes: [] },
+                { id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', gnomad_af_unread: [], genotypes: [] },
               ],
               total: 1,
             },
@@ -2031,7 +2038,7 @@ describe('FamilySmallVariantsPage', () => {
           return Promise.resolve({
             data: {
               variants: [
-                { id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', genotypes: [] },
+                { id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', gnomad_af_unread: [], genotypes: [] },
               ],
               total: 1,
             },

@@ -131,9 +131,11 @@ The REVEL thresholds follow the 2022 ClinGen calibration; all thresholds are nam
 
 - its callset was annotated with gnomAD genomes or the joint set, from the VEP cache or from a gnomAD file (`gnomad_annotated`);
 - it lies on chromosome 1–22, X or Y;
-- the annotation has no gnomAD FAF95 or popmax.
+- the annotation has no gnomAD FAF95 or popmax, and no gnomAD allele frequency with several values.
 
-Then PM2 is applied and BA1 and BS1 drop out. Otherwise (gnomAD not annotated, only gnomAD exomes, a chrM variant, a contig gnomAD does not have) PM2 becomes *consider* and BA1 and BS1 stay open: check gnomAD yourself. CoGA does not read gnomAD's coverage at the position (`gnomadAbsence` in `evaluate.ts`).
+Then PM2 is applied and BA1 and BS1 drop out. Otherwise (gnomAD not annotated, only gnomAD exomes, a chrM variant, a contig gnomAD does not have, a gnomAD field with several different values) PM2 becomes *consider* and BA1 and BS1 stay open: check gnomAD yourself. CoGA does not read gnomAD's coverage at the position (`gnomadAbsence` in `population.ts`).
+
+If a gnomAD field gives several different allele frequencies, gnomAD does know the position, but CoGA does not know which value is the variant's: it reads none of them, and the evidence shows them (`gnomad_af_unread`; the owner's decision of 2026-12-24). PM2 is then also *consider* if the frequency from the other gnomAD dataset was read and is rare.
 
 **De novo: PS2 or PM6.**
 
@@ -270,7 +272,7 @@ The full assessment per criterion is stored as JSON. The recalculated total and 
 **The evidence snapshot.** When a small variant is classified, CoGA freezes the evidence in `acmg_evidence_snapshot`: the annotation version, the **hash of the annotation set** (which changes as soon as any annotation changes), each ALT's ClinVar in CoGA's release (`clinvar_coga`; the annotation's ClinVar is not frozen) and the time. In addition, the consequence, population frequencies and in-silico scores the classification rests on, as the ACMG dialog reads them: from the variant's primary transcript (MANE Select, then canonical, then the most severe impact; its id is in `transcript_id`), through the same helper functions as the variant list (`small_variant_evidence`). Per group:
 
 - `consequence`: the consequence term(s) (`effect`) that the criteria read for a null, missense, synonymous or length-changing variant (PVS1, PM4, PP2, BP7 and the criteria a consequence excludes); the HGVS c. description (`hgvsc`), from which BP7 reads an intronic variant's distance to the splice sites; the `impact`; LOFTEE's loss-of-function call (`lof`), on which the strength of PVS1 depends and which makes PVS1 *consider* at `LC`, with LOFTEE's flags (`lof_flags`) and VEP's NMD prediction (`nmd`), which also make PVS1 *consider*. Only for a multiallelic record (ALT `G,T`) also the ALT allele these values belong to (`alt_allele`).
-- `frequencies`: the gnomAD allele frequency the frequency criteria read; the gnomAD datasets the callset was annotated with (`gnomad_annotated`), which say whether a variant without a frequency is absent from gnomAD (PM2); the exome, genome, gnomAD popmax, VEP `MAX_AF` (`max_af`) and TOPMed frequencies and the gnomAD counts (alleles, homozygotes, hemizygotes) the filters read; gnomAD's FAF95 (`gnomad_faf95_af`), which BA1 and BS1 read; only for a chrM variant the homoplasmic and heteroplasmic frequencies of gnomAD-MT and HelixMTdb. Next to the ClinVar classification, also the review status of that ClinVar record (`clinvar_review_status`).
+- `frequencies`: the gnomAD allele frequency the frequency criteria read; the gnomAD datasets the callset was annotated with (`gnomad_annotated`), which say whether a variant without a frequency is absent from gnomAD (PM2); the exome, genome, gnomAD popmax, VEP `MAX_AF` (`max_af`) and TOPMed frequencies and the gnomAD counts (alleles, homozygotes, hemizygotes) the filters read; gnomAD's FAF95 (`gnomad_faf95_af`), which BA1 and BS1 read; only where there are any, the gnomAD fields with several values (`gnomad_af_unread`); only for a chrM variant the homoplasmic and heteroplasmic frequencies of gnomAD-MT and HelixMTdb. Next to the ClinVar classification, also the review status of that ClinVar record (`clinvar_review_status`).
 - `in_silico`: CADD, REVEL, SpliceAI, SIFT, PolyPhen and the AlphaMissense class and score.
 - `gene_constraint`, only for a missense variant: the gene's gnomAD missense Z (`gene_missense_z`) that PP2 reads, and where it came from (`gene_missense_z_source`).
 

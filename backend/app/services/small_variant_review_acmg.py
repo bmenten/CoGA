@@ -15,6 +15,7 @@ from .clickhouse_variant_records import (
     _annotation_float,
     _annotation_gene,
     _annotation_gene_id,
+    _annotation_gnomad_af_unread,
     _annotation_gnomad_annotated,
     _annotation_int,
     _annotation_polyphen,
@@ -66,6 +67,9 @@ EVIDENCE_FREQUENCY_FIELDS: tuple[str, ...] = (
     "gnomad_hom_count",
     "gnomad_hemi_count",
 )
+# Only where a gnomAD allele-frequency field lists several different values, in the frequencies
+# group: those fields with their text, which make PM2 a suggestion to review.
+EVIDENCE_GNOMAD_UNREAD_FIELD = "gnomad_af_unread"
 # For a chrM variant only, in the frequencies group: the homoplasmic and heteroplasmic
 # population frequencies the mtDNA criteria read (gnomAD-MT's, and HelixMTdb's from a mutserve
 # table): BA1 and BS1 the highest homoplasmic one, PM2 both (the owner's choice of 2026-11-06).
@@ -317,6 +321,7 @@ def small_variant_evidence(record: Any, *, gene_missense_z: float | None) -> dic
     def _population(key: str) -> float | None:
         return jsonb_float(population.get(key))
 
+    gnomad_af_unread = _annotation_gnomad_af_unread(annotation)
     constraint: dict[str, Any] = {"gene_constraint": None}
     if reads_gene_missense_z(record):
         missense_z, source = pp2_gene_missense_z(record, gene_profile_missense_z=gene_missense_z)
@@ -348,6 +353,7 @@ def small_variant_evidence(record: Any, *, gene_missense_z: float | None) -> dic
             "gnomad_ac": _frozen_int(annotation, "gnomad_ac"),
             "gnomad_hom_count": _frozen_int(annotation, "gnomad_hom_count"),
             "gnomad_hemi_count": _frozen_int(annotation, "gnomad_hemi_count"),
+            **({EVIDENCE_GNOMAD_UNREAD_FIELD: gnomad_af_unread} if gnomad_af_unread else {}),
             **(
                 {
                     "gnomad_mt_af_hom": _population("gnomad_mt_af_hom"),

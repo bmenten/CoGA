@@ -65,6 +65,13 @@ describe('gnomadCountNote', () => {
     );
   });
 
+  it('counts a variant whose gnomAD frequency lists several values, of which none is read', () => {
+    const several = variant('1-6000-C-G', { ...annotated, gnomad_af_unread: ['gnomAD genomes 0.2&0.00001'] });
+    expect(gnomadCountNote('max_gnomad_ac=5', page([counted, several, absent]))).toBe(
+      line('filter', 'AC 1 of 3 variants shown'),
+    );
+  });
+
   it("reads any of gnomAD's nuclear frequencies as in gnomAD, and not gnomAD-MT's", () => {
     const exomesOnly = variant('1-5000-C-G', { ...annotated, population_frequencies: { gnomad_exomes_popmax_af: 0.01 } });
     const mitochondrial = variant('MT-100-A-G', {

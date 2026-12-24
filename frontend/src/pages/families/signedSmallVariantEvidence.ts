@@ -76,6 +76,8 @@ export const FREQUENCY_FIELDS: EvidenceField[] = [
   { key: 'gnomad_ac', label: 'gnomAD allele count', format: 'count' },
   { key: 'gnomad_hom_count', label: 'gnomAD homozygotes', format: 'count' },
   { key: 'gnomad_hemi_count', label: 'gnomAD hemizygotes', format: 'count' },
+  // Frozen only where a gnomAD field lists several values, of which none is read.
+  { key: 'gnomad_af_unread', label: 'unread (several values)', format: 'names' },
   // Frozen for a chrM variant only: the mtDNA population frequencies the mtDNA criteria read.
   { key: 'gnomad_mt_af_hom', label: 'gnomAD-MT homoplasmic AF', format: 'frequency' },
   { key: 'gnomad_mt_af_het', label: 'gnomAD-MT heteroplasmic AF', format: 'frequency' },

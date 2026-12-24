@@ -534,6 +534,27 @@ def _annotation_gnomad_annotated(annotation: dict[str, Any]) -> list[str]:
     return [str(dataset) for dataset in value] if isinstance(value, list) else []
 
 
+# The fields the gnomAD allele frequency is read from, as a reviewer names them.
+_GNOMAD_AF_LABELS = {
+    "gnomad_af": "gnomAD",
+    "gnomad_exomes_af": "gnomAD exomes",
+    "gnomad_genomes_af": "gnomAD genomes",
+}
+
+
+def _annotation_gnomad_af_unread(annotation: dict[str, Any]) -> list[str]:
+    """The gnomAD allele-frequency fields of the annotation that list several different values, of
+    which none is read, each with its text (``gnomAD genomes 0.2&0.00001``). gnomAD then holds the
+    position, and which of the frequencies is the variant's is not known."""
+    extra = _annotation_extra(annotation)
+    read = _annotation_population_frequencies(annotation)
+    return [
+        f"{label} {extra[f'{field}_values']}"
+        for field, label in _GNOMAD_AF_LABELS.items()
+        if f"{field}_values" in extra and field not in read
+    ]
+
+
 def _annotation_extra(annotation: dict[str, Any]) -> dict[str, Any]:
     payload = _annotation_value(annotation, "extra")
     result: dict[str, Any] = payload if isinstance(payload, dict) else {}

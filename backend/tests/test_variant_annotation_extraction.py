@@ -25,6 +25,7 @@ from backend.app.services.variant_annotation_parser import (
     normalize_small_variant_annotation_entry,
     update_annotation_header_state,
 )
+from backend.app.services.clickhouse_variant_records import _annotation_gnomad_af_unread
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
 from backend.app.services.clickhouse_variant_rows import _annotation_count
 
@@ -612,6 +613,23 @@ def test_a_population_frequency_listing_several_values_is_read_as_none() -> None
     annotation = normalize_small_variant_annotation_entry({"SYMBOL": "GENE1", "gnomADg_AF": "0.2&0.00001"})
     assert "gnomad_genomes_af" not in annotation.get("population_frequencies", {})
     assert annotation["extra"]["gnomad_genomes_af_values"] == "0.2&0.00001"
+
+
+def test_the_gnomad_frequencies_not_read_are_named_with_their_values() -> None:
+    # What PM2 reads to tell a position gnomAD holds from a variant absent from gnomAD.
+    def unread(entry: dict[str, str]) -> list[str]:
+        return _annotation_gnomad_af_unread(normalize_small_variant_annotation_entry({"SYMBOL": "GENE1", **entry}))
+
+    assert unread({"gnomADe_AF": "0.1&0.2", "gnomADg_AF": "0.2&0.00001"}) == [
+        "gnomAD exomes 0.1&0.2",
+        "gnomAD genomes 0.2&0.00001",
+    ]
+    assert unread({"gnomADe_AF": "0.00001", "gnomADg_AF": "0.2&0.00001"}) == ["gnomAD genomes 0.2&0.00001"]
+    # The combined field lists several, and the exome and genome ones give the frequency.
+    assert unread({"gnomAD_AF": "0.1&0.2", "gnomADe_AF": "0.1"}) == []
+    # One value, the same one repeated, none, or another field's several values.
+    for entry in ({"gnomADg_AF": "0.2"}, {"gnomADg_AF": "0.2&0.2"}, {}, {"REVEL": "0.1&0.9"}):
+        assert unread(entry) == []
 
 
 # --------------------------------------------------------------------------- #

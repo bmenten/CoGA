@@ -77,6 +77,7 @@ export type AcmgVariantInput = Partial<
     | 'population_frequencies'
     | 'gnomad_af'
     | 'gnomad_annotated'
+    | 'gnomad_af_unread'
     | 'gnomad_hom_count'
     | 'gene_incomplete_penetrance'
     | 'gene_missense_z'

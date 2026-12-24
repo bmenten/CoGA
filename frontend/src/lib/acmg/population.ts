@@ -44,9 +44,16 @@ function isRecessiveGene(gene?: AcmgGeneContext): boolean {
  * evidence that says why or why not. Absent where its callset was annotated with gnomAD's
  * genomes or joint set (VEP's cache counts as annotated; exomes alone do not), on a
  * chromosome those sets hold, and the annotation holds no other gnomAD frequency of it
- * (popmax, FAF95). Anywhere else the annotation does not say it is absent from gnomAD.
+ * (popmax, FAF95, or a field that lists several values, of which none is read). Anywhere else
+ * the annotation does not say it is absent from gnomAD.
  */
 export function gnomadAbsence(variant: AcmgVariantInput): { absent: boolean; evidence: string } {
+  if (variant.gnomad_af_unread?.length) {
+    return {
+      absent: false,
+      evidence: `gnomAD holds this position, but the annotation lists several allele frequencies and CoGA reads none of them (${variant.gnomad_af_unread.join('; ')}) — check which one is this variant's before applying.`,
+    };
+  }
   const datasets = (variant.gnomad_annotated ?? []).filter((dataset) => dataset in GNOMAD_DATASET_LABELS);
   if (!datasets.length) {
     return {
@@ -109,12 +116,10 @@ export function evaluatePopulationCriteria(
   // the observed frequency (marked not applicable). BA1 and BS1 read gnomAD's filtering allele
   // frequency (FAF95, the highest over its genetic ancestry groups) where annotated, else the
   // allele frequency; PM2 reads the allele frequency.
-  const faf = variant.population_frequencies?.gnomad_faf95_af;
-  const benignAf = typeof faf === 'number' && Number.isFinite(faf) ? faf : af;
-  const benignLabel =
-    typeof faf === 'number' && Number.isFinite(faf)
-      ? 'gnomAD filtering allele frequency (FAF95)'
-      : 'gnomAD allele frequency';
+  const annotatedFaf = variant.population_frequencies?.gnomad_faf95_af;
+  const faf = typeof annotatedFaf === 'number' && Number.isFinite(annotatedFaf) ? annotatedFaf : null;
+  const benignAf = faf ?? af;
+  const benignLabel = faf != null ? 'gnomAD filtering allele frequency (FAF95)' : 'gnomAD allele frequency';
   if (benignAf != null && benignAf >= BA1_AF) {
     add('BA1', 'stand_alone', `${benignLabel} ${fmtAf(benignAf)} ≥ 5% — stand-alone benign.`);
     notApplicable('PM2', `Not rare: ${benignLabel} ${fmtAf(benignAf)}.`);
@@ -123,7 +128,7 @@ export function evaluatePopulationCriteria(
     add('BS1', 'strong', `${benignLabel} ${fmtAf(benignAf)} is higher than expected for a Mendelian disorder.`);
     notApplicable('BA1', `${benignLabel} ${fmtAf(benignAf)} is below 5%.`);
     notApplicable('PM2', `Not rare: ${benignLabel} ${fmtAf(benignAf)}.`);
-  } else if (af != null) {
+  } else if (af != null && (af >= PM2_AF || !variant.gnomad_af_unread?.length)) {
     if (af < PM2_AF) {
       add('PM2', 'supporting', `gnomAD allele frequency ${fmtAf(af)} is very rare.`);
       notApplicable('BA1', `Rare: ${benignLabel} ${fmtAf(benignAf ?? af)} (< 5%).`);
@@ -135,11 +140,12 @@ export function evaluatePopulationCriteria(
       notApplicable('BS1', `${benignLabel} ${fmtAf(benignAf ?? af)} is below the BS1 threshold.`);
     }
   } else {
-    // No gnomAD allele frequency in the annotation. The variant is absent from gnomAD where its
-    // callset was annotated with gnomAD's genomes or its joint set (`gnomadAbsence`): PM2
-    // applies, and BA1 and BS1 are ruled out. Anywhere else nothing has looked it up across the
-    // genome, so PM2 is offered for review, never applied, and BA1 / BS1 are left open (unless
-    // a FAF95 rules them out).
+    // No gnomAD allele frequency in the annotation, or a rare one beside a gnomAD field that lists
+    // several, which may be higher. The variant is absent from gnomAD where its callset was
+    // annotated with gnomAD's genomes or its joint set (`gnomadAbsence`): PM2 applies, and BA1
+    // and BS1 are ruled out. Anywhere else the annotation does not say how rare it is, so PM2 is
+    // offered for review, never applied, and BA1 / BS1 are left open (unless a FAF95 rules them
+    // out).
     const absence = gnomadAbsence(variant);
     if (absence.absent) {
       add('PM2', 'supporting', absence.evidence);
@@ -147,9 +153,9 @@ export function evaluatePopulationCriteria(
       notApplicable('BS1', 'Absent from gnomAD.');
     } else {
       add('PM2', 'supporting', absence.evidence, 'consider');
-      if (benignAf != null) {
-        notApplicable('BA1', `${benignLabel} ${fmtAf(benignAf)} is below 5%.`);
-        notApplicable('BS1', `${benignLabel} ${fmtAf(benignAf)} is below the BS1 threshold.`);
+      if (faf != null) {
+        notApplicable('BA1', `${benignLabel} ${fmtAf(faf)} is below 5%.`);
+        notApplicable('BS1', `${benignLabel} ${fmtAf(faf)} is below the BS1 threshold.`);
       }
     }
   }

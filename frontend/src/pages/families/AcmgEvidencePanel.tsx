@@ -134,6 +134,7 @@ const populationSection = (variant: AcmgModalVariant): EvidenceSection => {
           ]
         : []),
       row('gnomAD AF', formatFrequency(variant.gnomad_af)),
+      optionalRow('Several values, none read', variant.gnomad_af_unread?.length ? variant.gnomad_af_unread.join('; ') : null),
       // BA1 and BS1 read the filtering allele frequency where it is annotated.
       mito ? null : row('gnomAD FAF95', formatFrequency(frequencies.gnomad_faf95_af)),
       optionalRow('gnomAD popmax', formatFrequency(frequencies.gnomad_popmax_af)),

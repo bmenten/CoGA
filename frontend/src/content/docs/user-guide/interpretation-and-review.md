@@ -86,8 +86,9 @@ the family genotypes, and scores them on the ClinGen points scale.
   2% of the parent's reads, PS2 or PM6 is ● (consider): look at the reads in IGV before you apply it. No
   such reads in a parent can also mean that they were not counted.
 - A variant without a gnomAD frequency is **PM2** (absent from gnomAD) only on chromosomes 1–22, X
-  and Y of a callset annotated with gnomAD's genomes or its joint set. Elsewhere PM2 is offered as
-  ● (consider): check gnomAD before you apply it.
+  and Y of a callset annotated with gnomAD's genomes or its joint set. Elsewhere, and where the
+  annotation lists several gnomAD frequencies, PM2 is offered as ● (consider): check gnomAD before
+  you apply it.
 - The bar at the top shows the points, the class and, for a VUS, the tier (*hot*, *warm*, *tepid*,
   *cool*, *cold* or *ice cold*).
 - Under it, the **Evidence** cards show the data the criteria are weighed on: the consequence and

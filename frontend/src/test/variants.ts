@@ -70,6 +70,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   nmd: null,
   gnomad_af: null,
   gnomad_annotated: [],
+  gnomad_af_unread: [],
   gnomad_hom_count: null,
   gene_pli: null,
   gene_missense_z: null,
