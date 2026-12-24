@@ -58,14 +58,15 @@ Ideas that are not defects are in [ROADMAP.md](ROADMAP.md).
 | CLIN-73 | P3 | Decide whether CoGA splits a multi-allelic record: filters read its alleles together, and a `Number=A` value reads as none | owner, developer | |
 | CLIN-74 | P3 | Decide whether the family search lists a variant that only taken-out members carry | owner, developer | |
 | CLIN-87 | P3 | Calibrate the contamination estimate (REQ-QC-011) per caller, depth and application on known mixtures; then decide on a cut-off | lab director, QA | |
-| CLIN-92 | P3 | Keep the FILTER of a sample taken out of the family from deciding *Pass variants only* where no member's call states one | developer | |
 | CLIN-93 | P3 | Decide whether a gnomAD field that lists several values may count as absent from gnomAD for PM2 | owner | |
+| CLIN-100 | P3 | Decide whether a combined VCF's FILTER counts in the monogenic NIPT's technical score, as a plasma file's own does | owner, developer | |
 | CLIN-78 | P3 | Decide which class an Explorer row shows under a class filter: the most severe across families, or the one that matched | owner | |
 | CLIN-72 | P3 | Decide whether every reader keeps a VCF's INFO flags: uploads drop them, package imports keep them | owner, developer | |
 | TRACE-10 | P3 | Decide how a segments-only BED is drawn and what a segments or APCAD read without `source` returns | owner, developer | |
 | TRACE-21 | P3 | Decide whether a family that loses a project link gets a clinical audit event | owner | |
 | TRACE-22 | P3 | Decide what deleting a status or a user's account does to the families that name it: the field is emptied with no clinical audit event | owner | |
 | TRACE-23 | P3 | Decide whether sign-out still asks about a changed package folder once its new delivery was refused | owner | |
+| TRACE-24 | P3 | Compare each member's own FILTER when an import's changes to reviewed variants are named | developer | |
 | OPS-12 | P3 | Finish what Dependabot cannot update: the workflow pins, a Terraform lock file, the Cloud Build builder | owner | |
 | OPS-26 | P3 | At the first apply, check the ClickHouse VM's certificate refresh runs (`/etc` may be no-exec) | ops | |
 
@@ -75,7 +76,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - **Owner:** REG-1 (wording, REQ-TRACE-007), OPS-2, OPS-3 (separate validation environment?),
   OPS-12 (builder, Terraform lock), OPS-22, REG-14, CLIN-10,
-  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
+  CLIN-17, CLIN-50, CLIN-68, CLIN-79, CLIN-80, CLIN-85, CLIN-72, CLIN-73, CLIN-74, CLIN-78, CLIN-83, CLIN-88, CLIN-93, CLIN-100, UI-8, TRACE-10, TRACE-21, TRACE-22, TRACE-23, SEC-23 (`/api` fallback), SEC-41, REG-17, OPS-15
   (role mailbox), OPS-24 (pre-migration backup retention).
 - **QA:** REG-1, REG-5, REG-8, REG-12, REG-13, REG-14, REG-15, REG-16, REG-17, CLIN-9, CLIN-14, CLIN-17, CLIN-57, CLIN-61,
   CLIN-70, CLIN-80, CLIN-83, CLIN-87, CLIN-88, CLIN-89, CLIN-90, OPS-7, SEC-19, SEC-41; with RA, REG-11; with the DPO, SEC-6.
@@ -370,17 +371,23 @@ CoGA says which parent each repeat allele of a child fits, by its length (REQ-DI
 - Commit `.terraform.lock.hcl`, generated with Terraform for linux_amd64 and darwin_arm64 (remove its `.gitignore` line).
 - `gcr.io/cloud-builders/docker` is frozen at Docker 20.10.24: move the Cloud Build configs to `docker:<version>-cli` by digest.
 
-### CLIN-92 · *Pass variants only* and a sample taken out
-
-- In a callset of one file per sample, a call is read by its own FILTER once a member's call at the site states one. Where none does (all `.`), the site's joined FILTER is read, which holds that of a sample taken out of the family too: its failed call then holds the variant back. DeepVariant writes `PASS`, so its callsets are not affected.
-
 ### CLIN-93 · PM2 and a gnomAD field with several values
 
 - A gnomAD field that lists several different values counts as no frequency. Where the callset was annotated with gnomAD's genomes, PM2 is then applied as *absent from gnomAD*, although gnomAD holds the position. The owner decides whether it is offered for review instead.
 
+### CLIN-100 · The caller's FILTER in a combined NIPT VCF
+
+- The technical score of a possible de novo variant gives +1 for *caller FILTER PASS* and −1 without it. It reads the plasma call's own FILTER, which only a VCF of the plasma alone gives (`build_nipt_observations`, `cf_filters`). In one combined VCF of the father and the plasma the FILTER is the record's, and every plasma call counts as passed: a record the caller filtered scores 2 points higher than from two files, without the reason *caller FILTER not PASS*, and the *Variant summary* tab counts it as PASS. No variant is hidden.
+- The owner decides whether the record's FILTER counts for the plasma call: it changes that score (Major).
+
 ### TRACE-23 · Sign-out after a refused delivery
 
 - A changed package folder is no longer shown on the family once a superuser refuses its new delivery with a reason, but sign-out compares the folder itself with the import and still asks for a reason. `docs/clinical-traceability.md` and REQ-TRACE-018 name the refusal among what ends the change. The owner decides which holds.
+
+### TRACE-24 · A reviewed variant whose FILTER an import changed
+
+- The changes to reviewed variants that a package import names (REQ-TRACE-030) compare the row's FILTER. In a callset read one sample at a time (a monogenic NIPT's pair, the chrM files, one VCF per sample) that row joins every sample's values: a call that now passes, or now fails, is not named where another sample's call failed the same filter before and after.
+- Compare the FILTER per member, as genotypes and copy numbers are, and name the member.
 
 ### CLIN-73 · Multi-allelic records
 

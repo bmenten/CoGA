@@ -5,7 +5,10 @@ FILTER and INFO are the call's own. For such a file the upload keeps the FILTER 
 a fixed set of caller metrics with each call (``calls.filters`` and ``calls.metrics``), so
 an analysis of a callset stored one file per sample (the cfDNA and paternal files of a
 monogenic NIPT) can apply the caller's own quality measures. A multi-sample VCF's QUAL,
-FILTER and INFO describe the site, not one call, and are not copied to its calls.
+FILTER and INFO describe the site, not one call, and are not copied to its calls: a call that
+keeps no FILTER value is read by its site's. A multi-sample VCF read for one of its samples (a
+member's column of a family's chrM VCF) keeps the record's FILTER and QUAL with that sample's
+call: its site then joins the FILTER values of several files, which are no one call's.
 
 Mutect2 tumour-only calls have no QUAL: their quality is TLOD. VarDict calls have a QUAL
 and their own strand-bias and repeat metrics. The names are the callers' own INFO keys.
@@ -13,8 +16,13 @@ and their own strand-bias and repeat metrics. The names are the callers' own INF
 
 from __future__ import annotations
 
+from typing import Final, Sequence
+
 from .vcf_fields import field_float
 
+# The FILTER values of a call that passed its caller's filters: PASS, and "." or nothing,
+# which say no filter was applied. Every other value names a filter the call failed.
+PASSING_FILTER_VALUES: Final[tuple[str, ...]] = ("", ".", "PASS")
 
 # INFO keys kept under their own name, with one value per record or per ALT allele (the
 # first ALT's value is kept: CoGA stores the first ALT's depth as the call's alt reads).
@@ -89,3 +97,16 @@ def record_filter_values(filter_field: str) -> list[str]:
     if filter_field in ("", "."):
         return []
     return [value for value in filter_field.split(";") if value]
+
+
+def single_sample_call_filters(filter_field: str) -> list[str]:
+    """The FILTER values kept with the call of a VCF read for one sample. A missing FILTER is
+    kept as ``.``: the call states that no filter was applied, where a call of a multi-sample VCF
+    states nothing."""
+    return record_filter_values(filter_field) or ["."]
+
+
+def failed_call_filters(own: Sequence[str], site: Sequence[str]) -> list[str]:
+    """The filters a call failed: those of its ``own`` FILTER, or its ``site``'s where the call
+    keeps none (a multi-sample VCF's)."""
+    return [name for name in own or site if name not in PASSING_FILTER_VALUES]

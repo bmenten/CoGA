@@ -103,7 +103,8 @@ class SmallVariantCall:
     # The call's own FILTER values and caller metrics (TLOD, FS, MMQ, ...), kept when the
     # VCF holds this one sample: its record's FILTER and INFO then describe this call alone
     # (a per-sample callset, such as the cfDNA and paternal files of a monogenic NIPT).
-    # Empty for a call of a multi-sample VCF, whose FILTER and INFO describe the site.
+    # Empty for a call of a multi-sample VCF, whose FILTER and INFO describe the site, unless
+    # the file is read for this sample alone: its record's FILTER and QUAL are then kept.
     filters: list[str] = field(default_factory=list)
     metrics: dict[str, float] = field(default_factory=dict)
 

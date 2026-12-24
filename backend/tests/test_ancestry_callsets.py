@@ -138,6 +138,10 @@ def test_unfiltered_calls_count_for_imputed_genotypes_and_an_unfiltered_callset_
     unfiltered = rows("PROBAND", range(N), site_filter=())
     scan = callsets.read_callsets(unfiltered, model, ["PROBAND"])["PROBAND"]["clair3"].scan
     assert scan.accepts_unfiltered and scan.qc["called_unfiltered"] == 75 and scan.projectable
+    # A one-sample VCF's call states its own FILTER, "." too: another sample's is not read for it.
+    own = [MarkerRow(*vars_of(row)[:8], ((".",),)) for row in rows("PROBAND", range(N), site_filter=("LowQual",))]
+    scan = callsets.read_callsets(own, model, ["PROBAND"])["PROBAND"]["clair3"].scan
+    assert scan.accepts_unfiltered and scan.qc["called_unfiltered"] == 75 and scan.qc["filtered"] == 0
     # Imputed genotypes keep their unfiltered calls, even beside PASS ones.
     imputed = rows("PROBAND", range(N), callset="glimpse2", site_filter=())
     imputed[0] = MarkerRow(*[*vars_of(imputed[0])[:5], ("PASS",), *vars_of(imputed[0])[6:]])

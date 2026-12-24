@@ -294,6 +294,20 @@ def test_a_carrier_only_a_second_callset_calls_is_named_with_the_filter_it_faile
     ]
 
 
+def test_each_carrier_is_named_with_the_filters_its_own_call_failed(stores: _Stores) -> None:
+    """Of two siblings one's file states no filter (``.``), so the site's says nothing of that call;
+    the other's call keeps none, a family VCF's, whose filter is the site's."""
+    stores.pathogenic = [_record({"SIB1": "0/1", "SIB2": "0/1"}, filters=["LowQual"], chrom="MT")]
+    stores.pathogenic[0].calls = [
+        replace(call, filters=own) for call, own in zip(stores.pathogenic[0].calls, (["."], []), strict=True)
+    ]
+    [variant] = _check(SIBLINGS).variants
+    assert [(carrier.sample, carrier.failed_filters) for carrier in variant.carriers] == [
+        ("SIB1", []),
+        ("SIB2", ["LowQual"]),
+    ]
+
+
 def test_of_two_callsets_the_call_with_the_most_copies_is_read(stores: _Stores) -> None:
     """One copy by the first callset and two by the second is no lone copy of a recessive gene."""
     stores.recessive = ("SYNA",)

@@ -152,12 +152,11 @@ def rows_digest(rows: Iterable[MarkerRow]) -> str:
 def _filter_state(row: MarkerRow, index: int) -> str:
     """``pass``, ``unfiltered`` (FILTER ``.``) or ``filtered`` for one call of a row.
 
-    A row merged from one-sample VCFs carries each sample's own FILTER with its call; a row of a
-    multi-sample VCF carries the record's FILTER, which is every sample's.
+    A call of a one-sample VCF carries its own FILTER; one of a multi-sample VCF carries none, and
+    is read by the record's, which is every sample's.
     """
-    per_sample = any(row.call_filters)
-    values = row.call_filters[index] if per_sample and index < len(row.call_filters) else row.filters
-    if not values:
+    values = row.call_filters[index] or row.filters
+    if not values or values == (".",):
         return "unfiltered"
     return "pass" if all(value == "PASS" for value in values) else "filtered"
 

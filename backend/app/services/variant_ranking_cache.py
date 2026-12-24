@@ -69,7 +69,7 @@ from .sv_second_hit_partners import SecondHitReading
 # cached ranking's entry holds, so the rankings cached under the old logic are ignored. A change
 # to what the hash covers needs no bump: the hashed payload itself changes, so no row cached
 # under the old payload can match.
-_ALGORITHM_VERSION = "19"
+_ALGORITHM_VERSION = "20"
 # Keep only the few most-recent distinct query signatures per family.
 _MAX_CACHE_ROWS_PER_FAMILY = 6
 _MAX_CONCURRENT_RANKING_WARMS = 4

@@ -42,7 +42,7 @@ from .variant_annotation_parser import (
     clinvar_file_annotated,
     update_annotation_header_state,
 )
-from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
+from .vcf_call_metrics import record_filter_values, single_sample_call_filters, single_sample_call_metrics
 from .vcf_content import contig_length
 from .vcf_fields import field_float, field_int
 from .vcf_header_provenance import extract_header_provenance
@@ -354,9 +354,9 @@ def small_variant_call(
     qual: str,
     single_sample: bool,
 ) -> SmallVariantCall:
-    """A sample's call of a VCF record, from its FORMAT values (``fmt_vals``). When the VCF
-    holds that one sample (``single_sample``), the record's FILTER values and caller metrics
-    (TLOD, FS, ...) are that call's own, and are kept with it (``vcf_call_metrics``)."""
+    """A sample's call of a VCF record, from its FORMAT values (``fmt_vals``). When the VCF is
+    read for that one sample (``single_sample``), the record's FILTER values and the caller
+    metrics of ``info`` and ``qual`` are kept with the call (``vcf_call_metrics``)."""
     return SmallVariantCall(
         sample=sample,
         gt=fmt_vals.get("GT", "./."),
@@ -368,7 +368,7 @@ def small_variant_call(
         af=_parse_float_list(fmt_vals.get("AF") or fmt_vals.get("VAF")),
         ad=_parse_int_list(fmt_vals.get("AD")),
         ps=_first_present_int(fmt_vals, "PS"),
-        filters=record_filter_values(filt) if single_sample else [],
+        filters=single_sample_call_filters(filt) if single_sample else [],
         metrics=single_sample_call_metrics(info, qual) if single_sample else {},
     )
 

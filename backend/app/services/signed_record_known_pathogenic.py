@@ -94,11 +94,11 @@ from .review_pg_utils import review_class_label
 from .second_hit_small_variants import second_hit_small_variant_filters
 from .signed_record_variants import small_record_annotation, small_record_name, structural_variant_name
 from .small_variant_inheritance_pairs import _family_pedigree
-from .small_variant_locus_filters import _PASSING_FILTER_VALUES
 from .small_variant_review_repository import _review_document_has_any_content
 from .structural_variant_review_pg import _review_has_content
 from .sv_second_hit_partners import PATIENT, SecondHitSv, read_second_hit_svs
 from .sv_second_hit_phase import SmallVariantSite, second_hit_phase
+from .vcf_call_metrics import failed_call_filters
 
 logger = logging.getLogger(__name__)
 
@@ -154,16 +154,13 @@ def _record_gene_names(record: SmallVariantRecord) -> frozenset[str]:
 def _called(rows: Sequence[SmallVariantRecord]) -> SmallVariantRecord:
     """One variant from its row in each callset that holds it: the first by the callset's name, with
     each member's call from the callset that finds the most copies of the variant, the first of those. A
-    call's ``filters`` are those it failed: its own where its callset gives calls a filter of their own,
-    else its row's."""
+    call's ``filters`` are those it failed (``failed_call_filters``)."""
     ordered = sorted(rows, key=lambda row: row.source or "")
     calls: dict[str, SmallVariantCall] = {}
     for row in ordered:
-        own = any(call.filters for call in row.calls)
         for call in row.calls:
-            failed = [name for name in (call.filters if own else row.filters) if name not in _PASSING_FILTER_VALUES]
             if call.sample not in calls or len(_alt_copies(call)) > len(_alt_copies(calls[call.sample])):
-                calls[call.sample] = replace(call, filters=failed)
+                calls[call.sample] = replace(call, filters=failed_call_filters(call.filters, row.filters))
     return replace(ordered[0], calls=list(calls.values()))
 
 

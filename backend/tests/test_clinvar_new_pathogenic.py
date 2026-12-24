@@ -88,9 +88,18 @@ def _allele(
 
 
 def _row(
-    variant_id: str = VARIANT, *, source: str = "clair3", filters: tuple[str, ...] = ("PASS",), **genotypes: str
+    variant_id: str = VARIANT,
+    *,
+    source: str = "clair3",
+    filters: tuple[str, ...] = ("PASS",),
+    call_filters: dict[str, list[str]] | None = None,
+    **genotypes: str,
 ) -> listing._Row:
-    return listing._Row(variant_id, source, ("SYNG1", "SYNG9"), filters, genotypes or {"PROBAND": "0/1", "MOTHER": "0/0"})
+    calls = genotypes or {"PROBAND": "0/1", "MOTHER": "0/0"}
+    # A multi-sample VCF's calls keep no FILTER of their own.
+    return listing._Row(
+        variant_id, source, ("SYNG1", "SYNG9"), filters, calls, call_filters or {sample: [] for sample in calls}
+    )
 
 
 class _World:
@@ -263,6 +272,18 @@ def test_another_analysis_s_callset_is_left_out_and_two_callsets_of_one_give_one
     world.rows = {"family-1": [_row(filters=("LowQual",)), _row(source="deepvariant")]}
     [item] = world.list().items
     assert item.failed_filters == ["LowQual"]
+
+
+def test_only_the_filters_a_carrier_failed_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In a callset of one file per sample the site's FILTER is every sample's: the mother's
+    reference call and a sample taken out of the family say nothing of the patient's."""
+    world = _World(monkeypatch)
+    site = ("PASS", "RefCall", "LowQual")
+    for own, failed in ((["PASS"], []), (["."], []), (["LowGQ"], ["LowGQ"])):
+        calls = {"PROBAND": own, "MOTHER": ["RefCall"], "TAKEN_OUT": ["LowQual"]}
+        world.rows = {"family-1": [_row(filters=site, call_filters=calls, PROBAND="0/1", MOTHER="0/0", TAKEN_OUT="0/1")]}
+        [item] = world.list().items
+        assert ([carrier.sample_id for carrier in item.carriers], item.failed_filters) == (["PROBAND"], failed)
 
 
 def test_outside_the_signed_panels_an_allele_is_only_counted(monkeypatch: pytest.MonkeyPatch) -> None:

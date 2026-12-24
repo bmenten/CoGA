@@ -212,10 +212,14 @@ def test_the_sql_condition_of_pass_only() -> None:
     assert condition.startswith(
         "if(arrayExists((sample_id, own) -> sample_id IN %(visible_sample_ids)s AND notEmpty(own), "
         "e.calls.sampleId, e.calls.filters), "
+        "arrayAll((sample_id, gt, own) -> NOT (sample_id IN %(visible_sample_ids)s) OR NOT ("
     )
-    assert "arrayAll((sample_id, gt, own) -> NOT (sample_id IN %(visible_sample_ids)s) OR NOT (" in condition
-    assert "e.calls.sampleId, e.calls.gt, e.calls.filters" in condition
-    assert "arrayAll(value -> value IN %(pass_only_filter_values)s, e.filters)" in condition
+    # Each by its own FILTER, by the site's where it keeps none; the site's for a row without any.
+    site = "arrayAll(value -> value IN %(pass_only_filter_values)s, e.filters)"
+    assert condition.endswith(
+        f"OR if(empty(own), {site}, arrayAll(value -> value IN %(pass_only_filter_values)s, own)), "
+        f"e.calls.sampleId, e.calls.gt, e.calls.filters), {site})"
+    )
     assert params["pass_only_filter_values"] == ("", ".", "PASS")
     # The genotypes that carry the ALT allele, as the genotype filters read them.
     assert "0/1" in params["pass_only_alt_genotypes"] and "0/0" not in params["pass_only_alt_genotypes"]

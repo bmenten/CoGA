@@ -138,7 +138,7 @@ class ClinvarNewPathogenicItemOut(BaseModel):
     variant_id: str
     genes: List[str]
     carriers: List[SignedVariantCarrierOut]
-    # The callset's filters the call did not pass; empty for one that passed.
+    # The filters of its caller a carrier's call failed; empty where every one passed.
     failed_filters: List[str]
     # The release the version was signed with (None: none), the allele's value now, and the
     # release since which it is (likely) pathogenic.

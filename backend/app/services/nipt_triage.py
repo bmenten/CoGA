@@ -72,6 +72,7 @@ from .nipt_analysis import (
     FetalFractionEstimate,
     NiptClassification,
     NiptSiteObservation,
+    caller_filter_values,
     has_own_plasma_call,
 )
 
@@ -244,7 +245,7 @@ def triage_de_novo(
     units = repeat_units(site)
     unique = other_cfdna_carriers <= _MAX_OTHER_CFDNA_CARRIERS
     technical = (
-        met(not site.cf_filters or site.cf_filters == ["PASS"], "caller FILTER not PASS")
+        met(caller_filter_values(site.cf_filters) == ["PASS"], "caller FILTER not PASS")
         + met(mapping_quality is None or mapping_quality >= _MIN_ALT_MAPPING_QUALITY, "low alt mapping quality")
         + met(site.cf_fs is None or site.cf_fs <= _MAX_STRAND_BIAS_FS, "strand bias")
         + met(mismatches is None or mismatches <= _MAX_MISMATCHES, "many mismatches")

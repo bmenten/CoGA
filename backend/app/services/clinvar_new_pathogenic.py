@@ -61,13 +61,13 @@ from .signed_analyses import (
     require_visible_project,
 )
 from .variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES
+from .vcf_call_metrics import failed_call_filters
 
 # The least ClinVar stars an allele is listed with (the owner's decision of 2026-12-22): two or
 # more submitters who agree, or an expert panel.
 MIN_STARS = 2
 # The families one query reads: their rows' allele keys are read whole.
 _FAMILIES_PER_QUERY = 25
-_PASSED_FILTERS = frozenset({"PASS", "."})
 # The release of a version signed without one: before every ClinVar release.
 _NO_RELEASE = date(1970, 1, 1)
 
@@ -85,6 +85,7 @@ class _Row:
     gene_symbols: tuple[str, ...]
     filters: tuple[str, ...]
     genotypes: Mapping[str, str]
+    call_filters: Mapping[str, Sequence[str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +126,8 @@ async def _rows(
         )
         rows = await execute_clickhouse(
             f"""
-            SELECT e.family_guid, e.variantId, e.source, e.gene_symbols, e.filters, e.`calls.sampleId`, e.`calls.gt`
+            SELECT e.family_guid, e.variantId, e.source, e.gene_symbols, e.filters,
+                e.`calls.sampleId`, e.`calls.gt`, e.`calls.filters`
             FROM {_small_table_name(assembly, 'entries')} AS e
             PREWHERE e.project_guid = %(project_guid)s AND e.family_guid IN %(families)s AND {newly}
             WHERE e.sign = 1 AND e.source NOT IN %(imputed)s
@@ -133,9 +135,16 @@ async def _rows(
             """,
             params,
         )
-        for family, variant_id, source, gene_symbols, filters, samples, genotypes in rows or []:
+        for family, variant_id, source, gene_symbols, filters, samples, genotypes, call_filters in rows or []:
             by_family[str(family)].append(
-                _Row(str(variant_id), str(source), tuple(gene_symbols), tuple(filters), dict(zip(samples, genotypes)))
+                _Row(
+                    variant_id=str(variant_id),
+                    source=str(source),
+                    gene_symbols=tuple(gene_symbols),
+                    filters=tuple(filters),
+                    genotypes=dict(zip(samples, genotypes)),
+                    call_filters=dict(zip(samples, call_filters)),
+                )
             )
     return by_family
 
@@ -202,7 +211,11 @@ def _hits(
                 allele=allele,
                 pathogenic_since=allele.pathogenic_since,
                 genes=allele.genes or row.gene_symbols,
-                failed_filters=tuple(name for name in row.filters if name not in _PASSED_FILTERS),
+                failed_filters=tuple(
+                    dict.fromkeys(
+                        name for sample in carriers for name in failed_call_filters(row.call_filters[sample], row.filters)
+                    )
+                ),
                 carriers=carriers,
                 one_copy=all(set(genotype_alleles(genotype)) != {str(index)} for genotype in carriers.values())
                 and not _couple_shares(signed, carriers),

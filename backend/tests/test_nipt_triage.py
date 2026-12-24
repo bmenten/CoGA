@@ -109,6 +109,16 @@ def test_an_in_window_candidate_below_the_medium_score_is_low_priority() -> None
     )
 
 
+def test_a_call_whose_caller_applied_no_filter_did_not_fail_one() -> None:
+    passed, unfiltered, failed = (
+        triage_de_novo(_site(0.11, filters=filters), _WINDOW, DeNovoAnnotation(impact="HIGH"))
+        for filters in (["PASS"], ["."], ["weak_evidence"])
+    )
+    assert passed is not None and unfiltered is not None and failed is not None
+    assert (unfiltered.score, unfiltered.reasons) == (passed.score, passed.reasons)
+    assert failed.score == passed.score - 2
+
+
 def test_a_spliceai_score_of_at_least_0_2_adds_two() -> None:
     plain = triage_de_novo(_site(0.11), _WINDOW, DeNovoAnnotation(impact="MODERATE", spliceai_max=0.19))
     splicing = triage_de_novo(_site(0.11), _WINDOW, DeNovoAnnotation(impact="MODERATE", spliceai_max=0.2))

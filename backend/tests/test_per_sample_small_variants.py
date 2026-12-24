@@ -138,6 +138,15 @@ def test_reference_and_no_call_records_are_kept_only_where_the_other_sample_has_
     assert {call.sample: call.metrics.get("QUAL") for call in records[0].calls} == {"MOTHER1": 40.0, "FATHER1": 2.0}
 
 
+def test_a_call_whose_record_states_no_filter_keeps_the_dot(tmp_path: Path) -> None:
+    mother = _write(tmp_path / "MOTHER1.vcf.gz", _vcf("MOTHER1", [_record("chr1", 100, "A", "G", ".", "0/1")]))
+    father = _write(tmp_path / "FATHER1.vcf.gz", _vcf("FATHER1", [_record("chr1", 100, "A", "G", "LowQual", "0/1")]))
+    [record] = _merged(_readers([("MOTHER1", mother), ("FATHER1", father)]))
+
+    assert _calls(record) == {"MOTHER1": ("0/1", ["."]), "FATHER1": ("0/1", ["LowQual"])}
+    assert record.filters == ["LowQual"]
+
+
 def test_two_records_of_one_position_with_other_alleles_are_two_sites(tmp_path: Path) -> None:
     mother = _write(tmp_path / "MOTHER1.vcf.gz", _vcf("MOTHER1", [_record("chr1", 100, "A", "G,T", "PASS", "1/2")]))
     father = _write(tmp_path / "FATHER1.vcf.gz", _vcf("FATHER1", [_record("chr1", 100, "A", "G", "PASS", "0/1")]))

@@ -52,7 +52,12 @@ from backend.app.services.family_package_nipt import (
     paternal_record_filter,
     scan_vcf_positions,
 )
-from backend.app.services.vcf_call_metrics import record_filter_values, single_sample_call_metrics
+from backend.app.services.vcf_call_metrics import (
+    failed_call_filters,
+    record_filter_values,
+    single_sample_call_filters,
+    single_sample_call_metrics,
+)
 from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 
@@ -96,6 +101,16 @@ def test_record_filter_values() -> None:
     assert record_filter_values("PASS") == ["PASS"]
     assert record_filter_values("haplotype;weak_evidence") == ["haplotype", "weak_evidence"]
     assert record_filter_values(".") == []
+
+
+def test_a_one_sample_call_keeps_a_missing_filter_and_is_read_by_its_own() -> None:
+    assert single_sample_call_filters("haplotype;weak_evidence") == ["haplotype", "weak_evidence"]
+    assert single_sample_call_filters(".") == ["."]
+    # The site's FILTER, which another sample failed, is read for a call that keeps none alone.
+    site = ["PASS", "LowQual"]
+    assert [failed_call_filters(own, site) for own in ([], ["."], ["PASS"], ["RefCall"])] == [
+        ["LowQual"], [], [], ["RefCall"]
+    ]
 
 
 # --------------------------------------------------------------------------- #
