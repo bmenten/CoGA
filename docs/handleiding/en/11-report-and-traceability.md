@@ -169,7 +169,7 @@ A package import writes a family over several minutes: first the pedigree and th
 - as long as an import job (not a dry run) for the family is `queued` (with the family in its request), `validating` or `running`: `gate = "import_in_progress"`, with the job's id and status.
     - A job whose worker stopped keeps refusing until a worker takes it over. If the import had already started writing, that worker ends the job as interrupted, and the family stays marked (gate 3).
     - If the import was still alive and only its heartbeat (its periodic sign of life) could not be written, that heartbeat stops the import as soon as it reaches the database again (chapter 6). Until then the import's write locks refuse the sign-out (next point), as long as their connection holds them;
-- as long as a writer holds the write locks of the family's variants (an import, an upload, a deletion by an admin; `family_variant_write_lock.py`, chapter 6): `gate = "variant_writes_in_progress"`.
+- as long as a writer holds the write locks of the family's variants (an import, an upload, a deletion by an admin, or the background read of a relative's haplotypes, gate 0c; `family_variant_write_lock.py`, chapter 6): `gate = "variant_writes_in_progress"`.
 
 Whoever passes the gate shares those locks until the end of the transaction (`pg_try_advisory_xact_lock_shared`): sign-outs do not hold each other up, but a writer of the variants waits until the sign-out is done. The locks are taken before the lock of the sign-out chain, just as every writer takes them first.
 
@@ -181,14 +181,15 @@ The report page shows both refusals as *Not signed out.*, without a dialog.
 
 ### Gate 0c — the PGT indications are complete and confirmed
 
-Only a record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any other passes it unasked (REQ-PGT-014; the owner's decisions of 2026-12-17 and 2026-12-18).
+Only a record that holds the PGT embryo calls (`pgt_analysis`) passes this gate; any other passes it unasked (REQ-PGT-014; the owner's decisions of 2026-12-17, 2026-12-18 and 2026-12-24).
 
+- `409` (`gate = "pgt_relatives_unread"`), which cannot be acknowledged, while a relative of unknown degree is not read yet on the family's haplotype blocks. An embryo can then show *Unaffected* and, after that reading, *Uninformative*. The refusal starts the reading (`precompute_family_lineage_safe`) once its transaction has given back the write locks, since the reading an import or an edit started may have been skipped or have failed. The signer tries again a moment later. Once the reading has run, no relative holds the sign-out back any more: one who fits nowhere stays grey.
 - `409` (`gate = "pgt_indications_incomplete"`), which cannot be acknowledged, while the family has no indication, while an indication has no region of interest (none set, or its query not found on the assembly) or no inheritance model the haplotypes trace (none recorded, or mitochondrial), or while the PGT analysis could not be built. The message names every incomplete indication; the signer completes it on the family page first.
 - Otherwise `409` (`gate = "pgt_indications_confirmation"`) with every indication as the embryo calls read it (`indications`: the position, the name, the region of interest, the inheritance model, what it states of a donor (`clear_donor`) and the members with their statuses for that disorder) and `concerns_fingerprint`. The dialog *Confirm the indications* lists them; *Confirm and sign out* sends the fingerprint back (`indications_confirmation_fingerprint`), as an acknowledgement does (*What an acknowledgement covers*).
 
 CoGA cannot know whether an indication of the request is missing, or whether a status was entered for the wrong disorder: the signer confirms that these are exactly the indications of the request. The record freezes that they were confirmed (`indications_confirmed`) and the audit event the fingerprint; the signed view says so (`TF-06`, hazard H5).
 
-**Where in the code:** `confirm_pgt_indications` in `signout_indications.py`; `indication_lacks` in `pgt_analysis.py`; the dialog in `frontend/src/pages/families/IndicationsConfirmationDialog.tsx`.
+**Where in the code:** `refuse_unread_relatives` and `confirm_pgt_indications` in `signout_indications.py`; `haplotype_blocks_state` in `haplotype_view_service.py`; `indication_lacks` in `pgt_analysis.py`; the dialog in `frontend/src/pages/families/IndicationsConfirmationDialog.tsx`.
 
 ### Gate 1 — no unexplained drift
 
@@ -363,7 +364,7 @@ That way a finding that turned up after the dialog showed the findings is never 
 
 An analyst whose analysis is ready submits it on its live report (or on the NIPT report): **Submit for sign-out**. A supervisor signs it out there or sends it back with a reason (**Send back**). Submitting is not required (the owner's decision of 2026-12-22): the sign-out needs no submission, reads none and evaluates every gate again.
 
-- **The preview.** Before the submission CoGA shows each gate the signer would have to acknowledge now, with the checks behind it and each finding whose review is not finished. They are the sign-out's own gates over the same report (`read_signable_report`, `build_signout_gate_context`); what no acknowledgement lets through (gates 0, 0b and an incomplete PGT indication) therefore refuses the submission too. The preview acknowledges nothing: it carries no fingerprint.
+- **The preview.** Before the submission CoGA shows each gate the signer would have to acknowledge now, with the checks behind it and each finding whose review is not finished. They are the sign-out's own gates over the same report (`read_signable_report`, `build_signout_gate_context`); what no acknowledgement lets through (gates 0, 0b, an unread relative and an incomplete PGT indication) therefore refuses the submission too. The preview acknowledges nothing: it carries no fingerprint.
 - **Changed since the submission.** The analysis stays in the queue if it changes afterwards, with the time of the last change: the last entry on the family's clinical audit trail since the submission, of that analysis or of no analysis; of any analysis, if the family held none when it was submitted. A change of the status, the assignee or the reviewer does not count; another purpose of the family does, as the signed record states it.
 - **On the trail and by mail.** Each submission (`signout_submitted`, with the concerns shown) and each return (`signout_returned`, with the reason) is an entry on the clinical audit trail, in the same transaction. The family's reviewer gets a mail at a submission, the submitter at a return, except whoever did it themselves; the reason is never in the mail.
 

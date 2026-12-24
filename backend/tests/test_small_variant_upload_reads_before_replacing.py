@@ -26,7 +26,7 @@ from io import BytesIO
 from types import SimpleNamespace
 from typing import Any
 
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 import pytest
 
 from app.routers import families_small_variants as snv_router
@@ -223,6 +223,7 @@ async def _upload(
     callset: str = "clair3",
     overwrite: bool = True,
     name: str = "family.vcf",
+    background_tasks: BackgroundTasks | None = None,
 ):
     """The single-file upload of ``body`` through its route; its mark is written on a
     connection of its own (``mark_connection()``)."""
@@ -233,6 +234,7 @@ async def _upload(
         )
         return await snv_router.upload_family_small_variants(
             family_id="F1",
+            background_tasks=background_tasks or BackgroundTasks(),
             file=UploadFile(file=BytesIO(data), filename=name),
             overwrite=overwrite,
             source_format=callset,  # type: ignore[arg-type]
@@ -471,6 +473,21 @@ async def test_valid_imputed_genotypes_with_overwrite_replace_the_callset_and_th
     assert {record["filename"] for record in database.committed["records"]} == {"family.vcf"}
     assert database.committed["corrections"] == []
     assert database.commits == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("callset", "records", "started"), [("glimpse2", _imputed(4), 1), ("clair3", _calls(2), 0)])
+async def test_an_upload_of_haplotype_blocks_has_the_relatives_read_again(
+    stores, callset: str, records: str, started: int
+) -> None:
+    # On the new blocks a relative of unknown degree is not read, and nothing else reads it: a package
+    # import does so itself at its end.
+    after = BackgroundTasks()
+    await _upload(_Postgres(), _HEADER + records, callset=callset, background_tasks=after)
+
+    assert [(task.func, task.args[0]) for task in after.tasks] == [
+        (snv_router.precompute_family_lineage_safe, "F1")
+    ] * started
 
 
 @pytest.mark.asyncio

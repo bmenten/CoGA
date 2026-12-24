@@ -34,11 +34,12 @@ A family whose data is being written is not signed out at all: not while a packa
 of it is queued or runs, nor while another write of its variants holds their lock, and no
 such write can start while the snapshot is read (``signout_import_state``).
 
-A record that holds the PGT embryo calls is not signed out while one of the family's indications
-is incomplete, and is signed only once the signer confirmed them as exactly the request's
-(``signout_indications``). Every analysis but a PGT and a conventional NIPT is signed with the
-analytical outcome the signer chose (``signout_outcome``), and an analysis signed out before again
-only with the reason (``signout_amendment``).
+A record that holds the PGT embryo calls is not signed out while a relative of unknown degree is
+not read yet or one of the family's indications is incomplete, and is signed only once the signer
+confirmed the indications as exactly the request's (``signout_indications``). Every analysis but a
+PGT and a conventional NIPT is signed with the analytical outcome the signer chose
+(``signout_outcome``), and an analysis signed out before again only with the reason
+(``signout_amendment``).
 """
 
 from __future__ import annotations
@@ -96,7 +97,7 @@ from .signed_record_sections import build_record_sections
 from .signed_record_unreported import is_carrier_screen
 from .signout_amendment import confirm_amendment
 from .signout_audit_event import sign_out_event
-from .signout_indications import confirm_pgt_indications
+from .signout_indications import confirm_pgt_indications, refuse_unread_relatives
 from .signout_outcome import confirm_outcome
 from .sample_integrity_service import get_family_sample_integrity_qc
 from .signout_gate_messages import (
@@ -396,9 +397,9 @@ async def read_signable_report(
     analysis_type: str | None,
 ) -> ReportSnapshotBody:
     """The report of an analysis as a sign-out would freeze it now, for the sign-out and for its
-    submission (``signout_submissions``). Refuses (409) an assembly out of scope and a family being
-    written, which no acknowledgement lets through. Holds the family as it was read until the
-    transaction ends."""
+    submission (``signout_submissions``). Refuses (409) an assembly out of scope, a family being
+    written and a PGT family with a relative that is not read yet, which no acknowledgement lets
+    through. Holds the family as it was read until the transaction ends."""
     # Off-scope gate (TF-06 H12), first and not overridable: a report on an assembly the
     # device is not validated on must not become a signed clinical record. The
     # structured detail keeps the report page from offering the drift override for it.
@@ -441,6 +442,7 @@ async def read_signable_report(
     )
     # An import claimed while the snapshot was read may have written part of what it read.
     await refuse_if_import_started(session, context)
+    refuse_unread_relatives(body.pgt_analysis, family_id=family_id, user=user, project_id=project_id)
     return body
 
 

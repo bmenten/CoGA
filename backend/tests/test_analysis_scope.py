@@ -199,6 +199,37 @@ def test_the_whole_family_s_sample_qc_reads_the_callset_it_names(monkeypatch: py
         asyncio.run(clickhouse_family_genotypes.fetch_genotype_site_sample(context, scope="autosomes", limit=10, source=None))
 
 
+def test_the_phased_genotypes_of_a_family_with_several_analyses_are_read_without_naming_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A PGT family that also holds short-read WGS: the lineage precompute and the PGT page read its
+    phased genotypes for the family, so refusing them would leave a relative unread for ever."""
+    queries: list[tuple[str, dict[str, Any]]] = []
+
+    async def execute(query: str, params: dict[str, Any], **_kwargs: Any) -> list[Any]:
+        queries.append((query, params))
+        return []
+
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", execute)
+    scope = analysis_scope(
+        {
+            "analyses": ["pgt", "short_read_wgs"],
+            "package_imports": {
+                "pgt": _record(["haplotypes"], None, ["PROBAND", "MOTHER"], "2026-01-01"),
+                "short_read_wgs": _record(["snv"], "haplotypecaller", ["PROBAND"], "2026-01-02"),
+            },
+        }
+    )
+    assert scope.unnamed_among == ("pgt", "short_read_wgs")
+    context = FamilyMetadataContext(**vars(_context(scope)), family_id="FAM1", assembly_id="assembly-uuid")
+    read = clickhouse_family_genotypes.fetch_imputed_phased_genotypes
+    assert asyncio.run(read(context, chrom="1", start=1, end=2_000, limit=10)) == []
+    assert queries[0][1]["source"] == "glimpse2"
+    # Every callset at once still names an analysis.
+    with pytest.raises(AnalysisNotNamed):
+        asyncio.run(read(context, chrom="1", start=1, end=2_000, limit=10, source=None))
+
+
 def test_an_inheritance_mode_reads_the_members_of_the_analysis() -> None:
     # The long-read analysis reads its proband's second sample; the short-read one its trio.
     def people(analysis: str) -> tuple[Any, Any]:

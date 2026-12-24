@@ -108,3 +108,15 @@ def write_pgt_package(root: Path, family_id: str) -> dict[str, str]:
         f"{father}: H1 is normal haplotype and H2 is affected haplotype.\n", encoding="utf-8"
     )
     return names
+
+
+def add_aunt(root: Path, family_id: str, names: dict[str, str]) -> str:
+    """Adds the mother's affected sister to the package as a relative of unknown degree, without
+    genotypes: she waits to be read until the lineage precompute has run, and stays grey after it."""
+    aunt = f"AUNT_{family_id}"
+    with (root / "family.ped").open("a", encoding="utf-8") as ped:
+        ped.write(f"{family_id}\t{aunt}\t0\t0\t2\t2\trelated_to={names['MOTHER']}\n")
+    manifest = root / "manifest.yaml"
+    link = f"  relationships:\n    relatives:\n      - {{member: {aunt}, related_to: {names['MOTHER']}}}\n"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace("datasets:\n", f"{link}datasets:\n"), encoding="utf-8")
+    return aunt

@@ -106,13 +106,18 @@ describe('SignoutHandover', () => {
     expect(await screen.findByText('The sign-out’s checks find nothing to acknowledge.')).toBeInTheDocument();
   });
 
-  it('does not submit what the sign-out would refuse, and says why', async () => {
-    preview = () =>
-      Promise.reject({ response: { status: 409, data: { detail: { gate: 'import_in_progress', message: 'An import of this family runs.' } } } });
+  it.each([
+    ['import_in_progress', 'An import of this family runs.'],
+    [
+      'pgt_relatives_unread',
+      'A relative’s haplotypes are still being read, so an embryo’s result may still change. Try again in a moment.',
+    ],
+  ])('does not submit what the sign-out would refuse (%s), and says why', async (gate, message) => {
+    preview = () => Promise.reject({ response: { status: 409, data: { detail: { gate, message } } } });
     show();
     fireEvent.click(within(await section()).getByRole('button', { name: 'Submit for sign-out' }));
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('An import of this family runs.');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
     expect(within(dialog).getByRole('button', { name: 'Submit for sign-out' })).toBeDisabled();
   });
 

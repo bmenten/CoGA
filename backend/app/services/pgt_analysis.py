@@ -415,10 +415,7 @@ async def served_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
     blocks = await haplotype_blocks_state(context)
     analysis = await family_pgt_analysis(session, context)
     return ServedPgtAnalysisOut(
-        **dict(analysis),
-        blocks_version=blocks.version,
-        # Without blocks no relative waits to be read.
-        relatives_unread=blocks.relatives_unread and bool(analysis.inputs.haplotype_sources),
+        **dict(analysis), blocks_version=blocks.version, relatives_unread=blocks.relatives_unread
     )
 
 

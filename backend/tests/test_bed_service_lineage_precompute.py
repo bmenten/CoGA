@@ -1,14 +1,17 @@
 """Unit tests for the upload-time genome-overview lineage precompute in
 ``bed_service``: the pedigree fingerprint, the origin-packed interval rows, the
 hash-guarded read that serves the precompute (and never serves it stale), the state of the blocks
-that the haplotype views and the PGT analysis name (``haplotype_blocks_state``), and the family's
-write locks the precompute tries for before it reads the stored blocks."""
+that the haplotype views and the PGT analysis name (``haplotype_blocks_state``), that no family waits
+for a relative for ever, and the family's write locks the precompute tries for before it reads the
+stored blocks."""
 
 from dataclasses import replace
+import json
+from typing import Any
 
 import pytest
 
-from app.services import bed_service, haplotype_view_service
+from app.services import bed_service, clickhouse_family_genotypes, haplotype_view_service
 from app.services.family_metadata_context import FamilyMetadataContext, IndicationLocus
 
 
@@ -220,8 +223,12 @@ def _stored(monkeypatch, *, blocks: str, lineage: str | None) -> None:
     async def lineage_hash(*args, **kwargs):
         return lineage
 
+    async def with_blocks(*args, **kwargs):
+        return {"DAD"}
+
     monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", digest)
     monkeypatch.setattr(haplotype_view_service, "get_interval_track_lineage_hash", lineage_hash)
+    monkeypatch.setattr(haplotype_view_service, "get_interval_track_presence_by_sample", with_blocks)
 
 
 @pytest.mark.asyncio
@@ -258,6 +265,109 @@ async def test_a_relative_of_unknown_degree_is_unread_until_the_lineage_is_of_th
     after = await haplotype_view_service.haplotype_blocks_state(edited)
     assert after.relatives_unread is False
     assert len({read.version, before.version, after.version}) == 3
+
+
+def _with_aunt() -> FamilyMetadataContext:
+    ctx = _ctx()
+    return replace(
+        ctx,
+        sample_rows=[*ctx.sample_rows, {"sample_uuid": "u-aunt", "sample_id": "AUNT", "role": "aunt"}],
+        sample_uuid_to_name={**ctx.sample_uuid_to_name, "u-aunt": "AUNT"},
+        sample_name_to_uuid={**ctx.sample_name_to_uuid, "AUNT": "u-aunt"},
+        relationship_rows=[
+            *ctx.relationship_rows,
+            {**ctx.relationship_rows[0], "sample_id_a": "MOM", "role_a": "mother"},
+            _AUNT,
+        ],
+    )
+
+
+class _IntervalStore:
+    """The family's interval tracks in memory, behind the names the precompute and the state read
+    them by: one haplotype block on chr1 of each sample in ``with_blocks``, and the lineage stored."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, with_blocks: list[str]) -> None:
+        self.with_blocks = with_blocks
+        self.lineage: list[dict[str, Any]] = []
+        for name in (
+            "fetch_interval_track_rows",
+            "interval_track_rows_digest",
+            "get_interval_track_lineage_hash",
+            "get_interval_track_presence_by_sample",
+            "delete_interval_tracks",
+            "insert_interval_track_rows",
+        ):
+            monkeypatch.setattr(haplotype_view_service, name, getattr(self, name))
+
+        async def granted(*args, **kwargs):
+            return True
+
+        async def genotypes(*args, **kwargs):
+            # The aunt is homozygous for the other allele at each site: she shares no homolog of anyone.
+            return [
+                (1_000 + 1_000 * site, "A", "G", ["DAD", "MOM", "KID", "AUNT"], ["0|0", "0|0", "0|0", "1|1"])
+                if site % 2
+                else (1_000 + 1_000 * site, "A", "G", ["DAD", "MOM", "KID", "AUNT"], ["1|1", "1|1", "1|1", "0|0"])
+                for site in range(200)
+            ]
+
+        monkeypatch.setattr(haplotype_view_service, "try_lock_family_variant_writes", granted)
+        monkeypatch.setattr(clickhouse_family_genotypes, "fetch_imputed_phased_genotypes", genotypes)
+
+    async def fetch_interval_track_rows(self, assembly_name, *, sample_uuids, **kwargs):
+        block = {"chr": "1", "start": 1_000, "end": 200_000, "hap1": "0", "hap2": "1", "ps": 1}
+        return [{"sample_uuid": uuid, **block} for uuid in self.with_blocks if uuid in sample_uuids]
+
+    async def interval_track_rows_digest(self, *args, **kwargs):
+        return f"{len(self.with_blocks)}:7"
+
+    async def get_interval_track_lineage_hash(self, *args, **kwargs):
+        return json.loads(self.lineage[0]["metadata_json"])["lineage_hash"] if self.lineage else None
+
+    async def get_interval_track_presence_by_sample(self, assembly_name, *, sample_uuid_to_name, **kwargs):
+        return {name for uuid, name in sample_uuid_to_name.items() if uuid in self.with_blocks}
+
+    async def delete_interval_tracks(self, *args, **kwargs):
+        self.lineage = []
+
+    async def insert_interval_track_rows(self, assembly_name, rows):
+        self.lineage = rows
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("with_blocks", "aunts_lanes"),
+    [
+        (["u-dad", "u-mom", "u-kid"], set()),
+        (["u-dad", "u-mom", "u-kid", "u-aunt"], {"unknown|unknown"}),
+        (["u-aunt"], {"unknown|unknown"}),
+    ],
+    ids=["the relative has no blocks", "the relative fits nobody", "nobody but the relative has blocks"],
+)
+async def test_a_relative_who_cannot_be_placed_is_read_once_and_waited_for_no_longer(
+    monkeypatch, with_blocks, aunts_lanes
+):
+    """The precompute stores what it read the family with whether or not it could place her, so a
+    sign-out refused until then is refused no more: she stays grey, which is the family's result."""
+    ctx = _with_aunt()
+    store = _IntervalStore(monkeypatch, with_blocks)
+    assert (await haplotype_view_service.haplotype_blocks_state(ctx)).relatives_unread is True
+
+    assert await bed_service.precompute_family_haplotype_lineage(object(), ctx)
+    assert (await haplotype_view_service.haplotype_blocks_state(ctx)).relatives_unread is False
+    assert {row["origin"] for row in store.lineage if row["sample_id"] == "u-aunt"} == aunts_lanes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_blocks", [[], ["u-former-member"]], ids=["none stored", "of no member"])
+async def test_a_family_without_blocks_of_its_members_waits_for_no_relative(monkeypatch, with_blocks):
+    """The precompute has nothing to read there and stores nothing, so a relative would be waited for
+    for ever: whatever Postgres records of blocks once imported."""
+    ctx = _with_aunt()
+    _IntervalStore(monkeypatch, with_blocks)
+    assert (await haplotype_view_service.haplotype_blocks_state(ctx)).relatives_unread is False
+    assert await bed_service.precompute_family_haplotype_lineage(object(), ctx) == 0
+    assert (await haplotype_view_service.haplotype_blocks_state(ctx)).relatives_unread is False
 
 
 @pytest.mark.asyncio
@@ -380,8 +490,8 @@ async def test_the_precompute_takes_the_familys_write_locks_before_it_reads_the_
 @pytest.mark.asyncio
 async def test_the_precompute_skips_its_run_while_a_writer_holds_the_family(monkeypatch):
     """A writer (an import, an upload, a delete) holds the family's locks for its whole run.
-    The precompute neither waits for it nor reads or writes beside it: the next edit runs it
-    again, and an import runs it itself at its end."""
+    The precompute neither waits for it nor reads or writes beside it: the next edit or a PGT
+    sign-out refused for want of it runs it again, and an import runs it itself at its end."""
     events: list[str] = []
     _patch_precompute(monkeypatch, events, granted=False)
 

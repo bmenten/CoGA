@@ -13,13 +13,13 @@ with the code. This note covers the implementation.
 Pedigree IBD matching reads every phased site and re-derives each relative's colour: too slow for
 the genome overview on every page load. So:
 
-- **Genome overview** — served from a precompute. After a family import, a PED upload, a structure
-  save, a member edit or a change of the ROI, CoGA runs the genome-wide IBD once in the background
-  and stores it as a `haplotype_lineage` interval track (the two lane tags packed into the `origin`
-  column). The track is rewritten under the family's write locks ("One write at a time per family"
-  in [database.md](database.md)), tried without waiting: while an import, upload, delete or
-  sign-out holds them, the run is skipped, and the next edit, or the import itself at its end,
-  makes the track again.
+- **Genome overview** — served from a precompute. After a family import, an upload of phased
+  genotypes, a PED upload, a structure save, a member edit or a change of the ROI, CoGA runs the
+  genome-wide IBD once in the background and stores it as a `haplotype_lineage` interval track (the
+  two lane tags packed into the `origin` column). The track is rewritten under the family's write
+  locks ("One write at a time per family" in [database.md](database.md)), tried without waiting:
+  while an import, upload, delete or sign-out holds them, the run is skipped, and the next edit, the
+  import itself at its end, or a PGT sign-out refused for want of it, makes the track again.
 - **Chromosome view and ROI** — computed on demand for the visible window only: cheap, with
   untruncated breakpoints where the clinical call is made.
 
@@ -301,7 +301,10 @@ both.
   (`precompute_family_haplotype_lineage`; the hash-guarded read `_fetch_precomputed_lineage`, used
   by `_apply_haplotype_lineage_genomewide`; the best-effort background refresh
   `precompute_family_lineage_safe`). Triggered by `family_package_import.py`, `routers/families.py`
-  (member, structure and region-of-interest edits) and `routers/ped.py`.
+  (member, structure and region-of-interest edits), `routers/families_small_variants.py` (an upload of
+  phased genotypes), `routers/ped.py`, and `main.py` after a PGT sign-out it refused
+  (`signout_indications.RelativesUnread`). It reads the phased genotypes for the family, whichever of
+  its analyses holds them.
 - **Raw phased markers and per-child QC** — `backend/app/services/phased_marker_service.py`
   (`compute_phased_markers`: per-site lane values for the couple's children, trio and single-parent
   modes, the informative-site count and Mendel-error rate, the fetch cap). On chrX outside the PARs
@@ -340,7 +343,8 @@ both.
   family page shows those calls in its *Embryo results* table (`EmbryoResultsCard.tsx`, through
   `frontend/src/lib/usePgtAnalysis.ts`; `embryoSegregation.ts` reads and words them), and a
   sign-out freezes the same analysis (`pgt_analysis` in `signed_record_sections.py`), without
-  `blocks_version` and `relatives_unread` (below), which are for the pages.
+  `blocks_version` and `relatives_unread` (below), which are for the pages; while a relative is unread
+  it is refused.
   The haplotype tracks show the same answer, and hold no rule of their own: the disease haplotypes it found
   at each indication's ROI, and each member's state there, an embryo's call or what `assess_member` read of a
   parent or another relative (`PgtMemberOut.risk_state`). `useViewerIndications` in
@@ -362,12 +366,17 @@ both.
   Whether the pedigree or a sex has changed since the blocks were built is `blocks_outdated`.
   A save clears the analysis, and a package import the family's record shows asks for it again
   (`usePgtAnalysis`): neither the tracks nor the family page show the answer of before meanwhile, nor after
-  that failed. A relative of unknown degree is grey until the lineage precompute, which an edit starts after
-  its answer and an import job at its end, has read the family as it is (`relatives_unread`): until then the
-  family page says that the calls may still change, the tracks show no risk state and say why, and the
-  analysis is asked for again every 15 seconds. A track drawn before that is of another version, and asks for
-  a reload. The statuses, the ROI and the model are those saved: one being edited changes no call and
-  no track until it is saved.
+  that failed. A relative of unknown degree is grey until the lineage precompute, which an edit or an upload
+  of phased genotypes starts after its answer and an import job at its end, has read the family as it is
+  (`relatives_unread`): until then the family page says that the calls may still change, the tracks show no
+  risk state and say why, and the analysis is asked for again every 15 seconds. A track drawn before that is
+  of another version, and asks for a reload. A sign-out, its preview and its submission are refused
+  meanwhile and start the precompute, in the project the request named, once their transaction has ended
+  ([clinical-traceability.md](clinical-traceability.md), *The gates*). Once it has run, no relative is
+  unread, whatever it found: one without blocks, or one that fits nobody, stays grey.
+  A family none of whose members has a block gives it nothing to read, and no relative is unread there. A run
+  that fails is logged, and the next refused sign-out starts it again. The statuses, the ROI and the model
+  are those saved: one being edited changes no call and no track until it is saved.
   A track's border shows the worst of a member's states, in
   the order `combined_call` reads an embryo's calls (`worstIndicationState`), and its name gives the
   state at each indication.
