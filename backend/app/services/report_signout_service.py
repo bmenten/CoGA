@@ -24,7 +24,8 @@ variant's / CNV's ClinGen classification — the caller must explicitly acknowle
 drift. It is also
 gated on the Sample-integrity QC, on an incomplete import (a family-package import
 that partly failed, or that stopped part-way) and on a package folder that changed, or went,
-after its import (``package_changed_after_import``); each gate is acknowledged separately, with
+after its import (``package_changed_after_import``), unless a superuser confirmed the folder as
+archived or refused its state as a delivery; each gate is acknowledged separately, with
 a reason that is frozen into the snapshot and recorded in the audit event. An
 acknowledgement covers the concerns its dialog showed, no more: it carries the fingerprint
 of the concerns the gate's refusal listed (:func:`concerns_fingerprint`), and a sign-out

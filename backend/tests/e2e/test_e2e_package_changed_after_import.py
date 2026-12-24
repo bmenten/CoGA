@@ -19,7 +19,8 @@ import folder and one folder added by hand:
 - a file added and no round run: the sign-out's own check of the folder refuses it all the same,
   saying it found the change itself; the folder back as imported, the sign-out passes;
 - changed again, the new delivery refused with a reason ends the change at once (by the refuser,
-  with the reason); the next round raises nothing for that folder state;
+  with the reason); the next round raises nothing for that folder state, and a sign-out over it
+  asks for no reason and freezes the change with the refusal;
 - moved away, the folder is gone only after the rounds a share hiccup may take, saying so; a
   superuser confirms it as archived with a reason (409 for a delivery that is not gone): the
   family page says so, a sign-out passes without an acknowledgement and its record freezes it;
@@ -301,6 +302,7 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
         out["change_after_refusal"] = await family_change()
         out["refusal_round"] = await round_()
         out["after_refusal_round"] = await deliveries(family)
+        out["signout_refused_state"] = await sign_out()
 
         # 8. Back as the overwrite read it, then moved away: gone after the rounds a share hiccup
         # may take; confirmed as archived, then put back unchanged, the change ends by itself.
@@ -498,6 +500,20 @@ def test_refusing_the_new_delivery_of_a_changed_folder_ends_the_change_for_good(
     assert resolved[0]["after"]["resolution"] == "refused"
     assert resolved[0]["after"]["reason"] == "e2e: a note only, nothing to import."
     assert resolved[0]["actor"] != "system:import-watcher"
+
+
+def test_a_sign_out_over_a_refused_folder_state_asks_nothing_and_freezes_the_refusal(ran) -> None:
+    signed = ran["signout_refused_state"]
+    assert signed["status"] == 200, signed
+    snapshot = signed["json"]["snapshot"]
+    [change] = snapshot["package_source_changes"]
+    assert (change["kind"], change["added"], change["archived"]) == ("changed", ["notes/third.txt"], None)
+    refusal = change["refused"]
+    assert refusal["delivery_id"] == ran["changed_for_refusal"][3]["id"]
+    assert refusal["reason"] == "e2e: a note only, nothing to import."
+    assert refusal["refused_by"] and refusal["refused_at"]
+    assert snapshot["acknowledged_package_source_change"] is False
+    assert snapshot["package_source_change_acknowledgement_reason"] is None
 
 
 def test_a_gone_folder_confirmed_as_archived_no_longer_gates_and_is_frozen(ran) -> None:

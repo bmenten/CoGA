@@ -884,8 +884,9 @@ check, read it.
   the folder's now; what was found (`changed`, with the paths added, removed and changed in size or
   modification time, each list to 50 paths with its count, none named when `listed` is false; or
   `gone`, the source files no longer available); when the watcher found it, or `found_at_sign_out`
-  when the sign-out's own check did; and, for a gone folder a superuser confirmed as deliberately
-  gone, `archived` (when, by whom and why)
+  when the sign-out's own check did; for a gone folder a superuser confirmed as deliberately
+  gone, `archived` (when, by whom and why); and, for a folder state a superuser refused as a
+  delivery since that analysis's last import, `refused` (that delivery's id, when, by whom and why)
   ([data-import.md](data-import.md#after-the-import-a-package-folder-that-changes)). It is read
   outside any savepoint: a read that fails stops the sign-out, never lets the gate pass. The
   sign-out check compares the list without `detected_at` and `found_at_sign_out`.
@@ -2047,7 +2048,10 @@ the analysis, while the watcher's finding holds. It ends only when the folder is
 was imported again, when a delivery of that analysis is imported with overwrite, or when the
 folder's new delivery is refused with a reason. A gone folder a superuser confirmed as deliberately
 gone (`archived`) does not gate: the snapshot freezes it, and the family page says the source files
-are archived; a check that finds that folder back otherwise gates again.
+are archived; a check that finds that folder back otherwise gates again. A folder state a superuser
+refused as a delivery after the analysis's last import does not gate either: the snapshot freezes the
+change with the refusal (`refused`). A state neither imported nor refused gates, and so does one
+refused before that import: the refusal was not of a change to the imported folder.
 
 **8. Unfinished reviews** (REQ-TRACE-016; `unfinished_reviews.py`). A finding of the analysis whose
 review is not finished, for one or more `reasons`:

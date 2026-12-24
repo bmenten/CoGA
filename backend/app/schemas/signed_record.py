@@ -200,6 +200,15 @@ class SnapshotArchivedFolder(SnapshotModel):
     reason: str
 
 
+class SnapshotRefusedDelivery(SnapshotModel):
+    """The refused delivery of the folder in the state it was signed in."""
+
+    delivery_id: str
+    refused_at: str
+    refused_by: str
+    reason: str
+
+
 class SnapshotPackageSourceChange(SnapshotModel):
     delivery_id: str
     folder: str
@@ -216,6 +225,7 @@ class SnapshotPackageSourceChange(SnapshotModel):
     detected_at: Optional[str]
     found_at_sign_out: bool
     archived: Optional[SnapshotArchivedFolder]
+    refused: Optional[SnapshotRefusedDelivery]
     analysis_type: str
 
 

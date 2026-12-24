@@ -1536,7 +1536,7 @@ Nothing is imported until a superuser decides, on the Package Import page or thr
     locked while it is decided, so two approvals of it queue one job.
 - `POST /family-imports/deliveries/{id}/refuse` with a `reason` (plain text, at most 2,000
   characters) refuses an open delivery (`incomplete`, `ready`, `needs_attention`): the watcher
-  leaves its folder as it is until it changes.
+  leaves its folder as it is until it changes. The delivery keeps who refused it, when and why.
 - `POST /family-imports/deliveries/{id}/archive` with a `reason` (plain text, at most 2,000
   characters) confirms the gone folder of a delivery `changed_after_import` as deliberately gone:
   it is `archived` ([below](#after-the-import-a-package-folder-that-changes)).
@@ -1617,7 +1617,8 @@ analysis's folder is followed against its own reference, never another's.
   - a delivery of the same analysis is imported with overwrite, which makes it the reference;
   - the folder's new delivery is refused with a reason, which ends the change at once. A folder
     state a refused delivery of the folder has is never raised again; a state neither imported
-    nor refused is.
+    nor refused is. A sign-out over a state refused since the import asks for no reason: its record
+    holds what changed, with who refused the delivery, when and why.
 
   A folder added by hand is added again by hand, and that delivery imported with overwrite or
   refused. A folder that is gone has no new delivery: it ends when the folder is back as it was

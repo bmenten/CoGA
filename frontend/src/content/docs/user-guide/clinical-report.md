@@ -163,7 +163,8 @@ stops for eight things:
    folder's new delivery with overwrite, or refuse it, or acknowledge with a reason. Signing out also
    checks the folder itself, so a change made just before counts too. The dialog lists the files that
    changed; the signed version keeps them with your reason. A gone folder confirmed as archived needs
-   no reason: the signed version says the source files were archived.
+   no reason: the signed version says the source files were archived. Nor does a folder whose new
+   delivery was refused: the signed version says what changed, and who refused it, when and why.
 8. **Unfinished reviews**: finish them, or acknowledge with a reason. The dialog lists each finding
    with why, and opens its review in a new tab:
    - a finding still tagged **Review**;

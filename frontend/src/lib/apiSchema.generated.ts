@@ -7431,6 +7431,7 @@ export interface SnapshotPackageSourceChange {
   detected_at: string | null;
   found_at_sign_out: boolean;
   archived: SnapshotArchivedFolder | null;
+  refused: SnapshotRefusedDelivery | null;
   analysis_type: string;
 }
 
@@ -7605,6 +7606,14 @@ export interface SnapshotReferenceData {
   gene_reference: Unavailable | SnapshotGeneReference;
   clinical_cnvs: Unavailable | SnapshotClinicalCnvRelease | null;
   clinvar_coga: Unavailable | SnapshotClinvarRelease | null;
+}
+
+/** The refused delivery of the folder in the state it was signed in. */
+export interface SnapshotRefusedDelivery {
+  delivery_id: string;
+  refused_at: string;
+  refused_by: string;
+  reason: string;
 }
 
 export interface SnapshotRelatednessCheck {

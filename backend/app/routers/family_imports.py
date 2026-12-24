@@ -193,7 +193,8 @@ async def refuse_family_package_delivery(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_superuser),
 ) -> ImportDeliveryOut:
-    """Refuse an open delivery, with a reason the audit trail keeps."""
+    """Refuse an open delivery, with a reason the audit trail keeps, as does the record of a sign-out
+    over the folder in the state refused."""
     reason = payload.reason.strip()
     if not reason or manifest_text_problem(reason) is not None:
         raise HTTPException(status_code=400, detail="Give a reason in plain text to refuse the delivery.")

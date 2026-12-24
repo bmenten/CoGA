@@ -2520,6 +2520,7 @@ _SOURCE_CHANGED = {
     "detected_at": "2026-11-11T10:00:00+00:00",
     "found_at_sign_out": False,
     "archived": None,
+    "refused": None,
 }
 _SOURCE_GONE = {
     **_SOURCE_CHANGED,
@@ -2703,6 +2704,48 @@ def test_an_archived_package_folder_does_not_gate_and_is_frozen_without_an_ackno
     assert "changed package folder acknowledged" not in captured["summary"]
 
 
+_SOURCE_REFUSED = {
+    **_SOURCE_CHANGED,
+    "detected_at": None,
+    "found_at_sign_out": True,
+    "refused": {
+        "delivery_id": "00000000-0000-4000-8000-0000000000d2",
+        "refused_at": "2026-12-24T10:00:00+00:00",
+        "refused_by": "superuser",
+        "reason": "The CRAM was copied again from the same run.",
+    },
+}
+
+
+def test_a_refused_folder_state_does_not_gate_and_is_frozen_with_its_refusal(monkeypatch) -> None:
+    _patch_common(monkeypatch, drifted_count=0)
+    _patch_source_change(monkeypatch, _SOURCE_REFUSED)
+    captured = _capture_audit(monkeypatch)
+    out = asyncio.run(_sign_out(_Session(), family_id="FAM1", user=_user()))
+
+    snapshot = out["snapshot"]
+    # The signed record says what changed, and who refused the delivery, when and why.
+    assert snapshot["package_source_changes"] == [_SOURCE_REFUSED]
+    assert snapshot["acknowledged_package_source_change"] is False
+    assert snapshot["package_source_change_acknowledgement_reason"] is None
+    assert captured["after"]["package_source_changes"] == [_SOURCE_REFUSED]
+    assert captured["after"]["package_source_change_concerns_fingerprint"] is None
+    assert ", changed package folder refused as a delivery" in captured["summary"]
+    assert "archived" not in captured["summary"] and "changed package folder acknowledged" not in captured["summary"]
+
+
+def test_a_refused_folder_state_lets_no_other_changed_folder_through(monkeypatch) -> None:
+    other = {**_SOURCE_CHANGED, "analysis_type": "conventional_nipt", "folder": "FAM1-NIPT"}
+    _patch_common(monkeypatch, drifted_count=0)
+    _patch_source_change(monkeypatch, [_SOURCE_REFUSED, other])
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
+
+    detail = excinfo.value.detail
+    assert detail["gate"] == "package_source_change"
+    assert detail["package_source_changes"] == [other]
+
+
 def test_a_change_only_the_sign_outs_own_check_found_gates_it_and_says_so(monkeypatch) -> None:
     found = {**_SOURCE_CHANGED, "detected_at": None, "found_at_sign_out": True, "archived": None}
     _patch_common(monkeypatch, drifted_count=0)
@@ -2797,6 +2840,8 @@ def test_the_sign_out_check_compares_a_folder_change_by_what_changed_not_who_fou
     assert same([found_at_sign_out], [found_by_the_watcher])
     assert not same([found_by_the_watcher], [other])
     assert not same([found_by_the_watcher], [])
+    # A folder state refused after the sign-out: a record signed now would say so.
+    assert not same([found_by_the_watcher], [_SOURCE_REFUSED])
     # Every other section is compared whole.
     assert check.section_fingerprint("import_incomplete", {"detected_at": "t"}) != check.section_fingerprint(
         "import_incomplete", {"detected_at": "u"}

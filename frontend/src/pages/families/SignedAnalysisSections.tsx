@@ -430,7 +430,13 @@ const SignedPackageSourceChangeLines: React.FC<{ change: SnapshotPackageSourceCh
             }${change.fingerprint && change.imported_fingerprint ? `, imported as ${change.imported_fingerprint.slice(0, 12)})` : change.fingerprint ? ')' : ''}.`}
         {change.detected_at ? ` Found ${formatUtcMinute(change.detected_at)}.` : ''}
         {change.found_at_sign_out ? ' Found by the sign-out’s own check of the folder.' : ''}
+        {change.refused
+          ? ` This state of the folder had been refused as a delivery by ${change.refused.refused_by} on ${formatUtcMinute(
+              change.refused.refused_at,
+            )}; no acknowledgement was needed.`
+          : ''}
       </p>
+      {change.refused ? <p className="report-paragraph">Reason: {change.refused.reason}</p> : null}
       <PackageSourceChangePaths change={change} />
     </>
   );
@@ -439,8 +445,8 @@ const SignedPackageSourceChangeLines: React.FC<{ change: SnapshotPackageSourceCh
 /**
  * Whether each package folder the family's data came from (one per analysis it was imported for)
  * had changed, or gone, since its import when this version was signed (owner decision of
- * 2026-11-11): what changed, or that the source files were no longer available, and the
- * acknowledgement that let the sign-out through.
+ * 2026-11-11): what changed, or that the source files were no longer available, and what let the
+ * sign-out through: a superuser's archiving or refusal, else the acknowledgement.
  */
 const SignedPackageSource: React.FC<{ record: SignedReport }> = ({ record }) => {
   const changes = record.packageSourceChanges;
@@ -452,7 +458,7 @@ const SignedPackageSource: React.FC<{ record: SignedReport }> = ({ record }) => 
       </p>
     );
   }
-  const acknowledged = changes.some((change) => !(change.kind === 'gone' && change.archived));
+  const acknowledged = changes.some((change) => !change.archived && !change.refused);
   return (
     <>
       {changes.map((change) => (

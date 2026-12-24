@@ -61,6 +61,7 @@ def sign_out_event(
         f"{', incomplete import acknowledged' if snapshot['acknowledged_import_incomplete'] else ''}"
         f"{', changed package folder acknowledged' if snapshot['acknowledged_package_source_change'] else ''}"
         f"{', package source files archived' if gates.package_source_archived else ''}"
+        f"{', changed package folder refused as a delivery' if gates.package_source_refused else ''}"
         f"{', unfinished reviews acknowledged' if snapshot['acknowledged_unreviewed_findings'] else ''}"
         f"{', PGT indications confirmed' if indications_confirmation else ''}"
         f"{f', {len(gaps)} part(s) not captured' if gaps else ''}"

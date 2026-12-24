@@ -617,7 +617,8 @@ with the delivery.
   delivery, once there is one: a folder is one row), and every page of the family shows
   *Package folder changed after import* (or *Package folder gone*); signing out its report asks for a
   reason. It ends when the folder is as it was imported again, or when its new delivery is imported
-  with overwrite or refused with a reason: a refused folder state is not raised again. Importing it
+  with overwrite or refused with a reason: a refused folder state is not raised again, and the
+  signed version states the refusal and its reason. Importing it
   with update keeps the notice, as the approval says: an update skips the datasets the family holds.
   Such a delivery stays listed, and an administrator can **Approve…** it again, with *Overwrite*
   only, to end the notice.

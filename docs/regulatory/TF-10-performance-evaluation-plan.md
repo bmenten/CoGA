@@ -626,9 +626,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     which stays on the audit trail.
   - A package folder that changes, or goes, after its import: every page of the family names
     what changed, and the sign-out of that analysis, which looks at the folder itself, asks for
-    a reason the signed record keeps. An overwrite import ends it, an update does not (after a
-    refused delivery, open: TRACE-23). A superuser may confirm a gone folder as archived, with a
-    reason; the family page and the signed record then say so.
+    a reason the signed record keeps. An overwrite import ends it, an update does not. Refusing
+    the folder's new delivery settles it: the sign-out asks nothing, and the signed record states
+    the change with the refusal and its reason. A superuser may confirm a gone folder as archived,
+    with a reason; the family page and the signed record then say so.
   - Coverage BEDs that declare whether they hold read depth or a log2 ratio: read as depth
     only when declared so; an undeclared one drawn without an axis.
   - Serialised per-family variant writes.

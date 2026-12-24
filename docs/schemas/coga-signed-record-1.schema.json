@@ -10304,6 +10304,16 @@
             }
           ]
         },
+        "refused": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotRefusedDelivery"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "analysis_type": {
           "title": "Analysis Type",
           "type": "string"
@@ -10325,6 +10335,7 @@
         "detected_at",
         "found_at_sign_out",
         "archived",
+        "refused",
         "analysis_type"
       ],
       "title": "SnapshotPackageSourceChange",
@@ -11440,6 +11451,36 @@
         "clinvar_coga"
       ],
       "title": "SnapshotReferenceData",
+      "type": "object"
+    },
+    "SnapshotRefusedDelivery": {
+      "additionalProperties": false,
+      "description": "The refused delivery of the folder in the state it was signed in.",
+      "properties": {
+        "delivery_id": {
+          "title": "Delivery Id",
+          "type": "string"
+        },
+        "refused_at": {
+          "title": "Refused At",
+          "type": "string"
+        },
+        "refused_by": {
+          "title": "Refused By",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivery_id",
+        "refused_at",
+        "refused_by",
+        "reason"
+      ],
+      "title": "SnapshotRefusedDelivery",
       "type": "object"
     },
     "SnapshotRelatednessCheck": {

@@ -16,6 +16,8 @@ All samples and values here are synthetic.
 
 from __future__ import annotations
 
+import json
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -401,7 +403,11 @@ async def test_an_open_delivery_is_refused_with_its_reason(queued: list[dict[str
 
     await review.refuse_delivery(session, delivery_id=_ID, user=_USER, reason="Rerun requested.")  # type: ignore[arg-type]
 
-    assert "SET state = 'refused'" in session.statements[1][0]
+    assert "SET state = 'refused', refusal = CAST(:refusal AS jsonb)" in session.statements[1][0]
+    # The delivery keeps the refusal, which the record of a sign-out over the folder state freezes.
+    refusal = json.loads(session.statements[1][1]["refusal"])
+    assert (refusal["reason"], refusal["refused_by"]) == ("Rerun requested.", review.audit_actor(_USER))  # type: ignore[arg-type]
+    assert datetime.fromisoformat(refusal["refused_at"]).tzinfo is not None
     [event] = queued
     assert (event["event"]["action"], event["event"]["after"]["reason"]) == ("import_delivery_refused", "Rerun requested.")
     assert session.commits == 1

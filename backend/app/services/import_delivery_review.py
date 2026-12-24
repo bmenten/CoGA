@@ -29,6 +29,8 @@ route's check, as for every overwrite).
   Refusing the new delivery of a folder that changed after its import refuses that change: the
   imported delivery whose change is to the refused fingerprint is ``imported`` again, and the
   watcher never raises that folder state again (``package_changed_after_import.resolve_refused``).
+  The delivery keeps who refused it, when and why (``refusal``), which the record of a sign-out
+  over that folder state freezes (``package_changed_after_import.refused_delivery``).
   Approving it instead ends the change only with overwrite: an update skips the datasets the family
   holds, so the family's record keeps the delivery its data was imported from whole as the one the
   folder is compared with, and the change stays raised. A gone folder is confirmed as archived
@@ -52,8 +54,10 @@ who made it, and is in the request audit too.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -355,7 +359,8 @@ async def _imported_with_update_under_a_change(session: AsyncSession, delivery_i
 
 async def refuse_delivery(session: AsyncSession, *, delivery_id: str, user: CurrentUser, reason: str) -> ImportDeliveryOut:
     """Refuse the open delivery ``delivery_id`` with ``reason``: it is ``refused``, and the watcher
-    leaves its folder as it is until it changes. The change after its import of an imported
+    leaves its folder as it is until it changes; the delivery keeps who refused it, when and why
+    (``refusal``). The change after its import of an imported
     delivery of the folder to this folder state ends with it (``resolve_refused``). 404 for no
     such delivery, 409 for one decided."""
     # Imported here: it reads the watcher's chain, as this module does.
@@ -367,9 +372,16 @@ async def refuse_delivery(session: AsyncSession, *, delivery_id: str, user: Curr
             status_code=409,
             detail=f"The delivery is {delivery['state'].replace('_', ' ')}: only an open one can be refused.",
         )
+    refusal = {"refused_at": datetime.now(UTC).isoformat(), "refused_by": audit_actor(user), "reason": reason}
     await session.execute(
-        text("UPDATE import_deliveries SET state = 'refused', state_changed_at = now() WHERE id = CAST(:id AS uuid)"),
-        {"id": delivery["id"]},
+        text(
+            """
+            UPDATE import_deliveries
+            SET state = 'refused', refusal = CAST(:refusal AS jsonb), state_changed_at = now()
+            WHERE id = CAST(:id AS uuid)
+            """
+        ),
+        {"refusal": json.dumps(refusal), "id": delivery["id"]},
     )
     await _record(
         session,
