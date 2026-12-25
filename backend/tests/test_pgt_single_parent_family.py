@@ -28,10 +28,12 @@ SIDE = {"father": "paternal", "mother": "maternal"}
 @dataclass(frozen=True)
 class Child:
     """A child in the file: the known parent's homolog it carries (the other one from ``crossover``
-    on), and where its two alleles change places in the file: its own phase switches."""
+    on, up to ``back`` where it crosses over again), and where its two alleles change places in the
+    file: its own phase switches."""
 
     homolog: int
     crossover: int | None = None
+    back: int = 60 * MB
     phase_switch: int | None = None
     # Both of the known parent's homologs, as in a trisomy: imputation forced into two copies
     # reads either of them at each site.
@@ -39,7 +41,8 @@ class Child:
     sex: str = "female"
 
     def homolog_at(self, pos: int) -> int:
-        return 1 - self.homolog if self.crossover is not None and pos >= self.crossover else self.homolog
+        crossed = self.crossover is not None and self.crossover <= pos < self.back
+        return 1 - self.homolog if crossed else self.homolog
 
     def in_file_order(self, pos: int, known: int, donor: int) -> tuple[int, int]:
         switched = self.phase_switch is not None and pos >= self.phase_switch
@@ -73,14 +76,15 @@ def _analysis(
     children: dict[str, Child],
     *,
     first_alleles: tuple[int, int] = (0, 1),
+    step: int = 5_000,
 ) -> PgtIndicationOut:
     """The family's analysis at its autosomal indication, from a phased file of 60 Mb with a site
-    every 5 kb. ``first_alleles``: the known parent's at the file's first site, which are what its
+    every ``step``. ``first_alleles``: the known parent's at the file's first site, which are what its
     stored blocks hold."""
     rng = random.Random(7)
     names = ["KNOWN", *children]
     genotypes: Genotypes = []
-    for pos in range(5_000, 60 * MB, 5_000):
+    for pos in range(step, 60 * MB, step):
         known = first_alleles if not genotypes else (rng.randint(0, 1), rng.randint(0, 1))
         calls = [f"{known[0]}|{known[1]}"]
         for child in children.values():
@@ -159,6 +163,24 @@ def test_a_crossover_of_the_known_parent_near_the_roi_is_reported(monkeypatch, r
     assert abs(position - crossover) <= 100_000
 
 
+@pytest.mark.parametrize("role", ["father", "mother"])
+def test_an_embryo_s_block_is_held_against_at_least_its_nearest_twenty_markers(monkeypatch, role: str) -> None:
+    # A site every 15 kb. E2 has the disease haplotype over 1.5 Mb around the ROI, too few markers for its
+    # block to change: it names the other homolog. Fewer than 20 of the markers lie within 250 kb of the ROI.
+    crossed = Child(0, crossover=ROI_START - 700_000, back=ROI_END + 700_000)
+    indication = _analysis(monkeypatch, role, {**CARRIED, "E2": crossed}, step=15_000)
+
+    assert [(embryo.call, embryo.markers_off_block) for embryo in indication.embryos] == [
+        ("affected_or_at_risk", []),
+        ("uninformative", [SIDE[role]]),
+    ]
+    qc = _embryo(indication, "E2").qc
+    assert qc is not None
+    markers = {"father": qc.paternal_block_markers, "mother": qc.maternal_block_markers}[role]
+    discordance = {"father": qc.paternal_block_discordance, "mother": qc.maternal_block_discordance}[role]
+    assert (markers, discordance) == (20, 1.0)
+
+
 # --- chrX, the X-linked dominant haplotype on the known parent's X ------------------------------
 
 X_ROI = {"roi_query": "GENEX", "roi_label": "GENEX", "roi_source": "gene", "roi_chr": "X",
@@ -217,6 +239,55 @@ def test_a_known_father_s_daughters_carry_his_one_x_whichever_of_his_samples_the
     assert {name: calls[name] for name in ("E1", "E2")} == dict.fromkeys(("E1", "E2"), "affected_or_at_risk")
     # A son's X is the donor's, which nothing in the family tells of.
     assert {name: calls[name] for name in ("E3", "E4")} == dict.fromkeys(("E3", "E4"), "uninformative")
+
+
+PAR1_END = 2_781_479
+
+
+def _past_par1(
+    monkeypatch: pytest.MonkeyPatch, role: str, children: dict[str, Child], *, start: int, step: int
+) -> PgtIndicationOut:
+    """The analysis of daughters at an X-linked dominant indication that starts at ``start``, past PAR1, where the
+    known father gives his one X, written as one allele; in PAR1 he has two homologs, as a mother has throughout."""
+    rng = random.Random(5)
+    genotypes: Genotypes = []
+    for pos in range(step, 8 * MB, step):
+        one_x = role == "father" and pos > PAR1_END
+        known = (rng.randint(0, 1), rng.randint(0, 1))
+        calls = [str(known[0]) if one_x else f"{known[0]}|{known[1]}"]
+        for child in children.values():
+            carried, donor = known[0 if one_x else child.homolog_at(pos)], rng.randint(0, 1)
+            calls.append(f"{carried}|{donor}" if role == "father" else f"{donor}|{carried}")
+        genotypes.append((pos, ["KNOWN", *children], calls))
+    context = _context(role, children)
+    blocks = stored_blocks(context, genotypes, chrom="X", chrom_size=156_040_895)
+    roi = {**X_ROI, "roi_start": start, "roi_end": start + 30_000}
+    return analysed_indication(monkeypatch, context, genotypes, blocks, model="XLD", roi=roi)
+
+
+@pytest.mark.parametrize("crossed", ["E1", "INDEX"])
+def test_a_father_s_crossover_in_the_par_says_nothing_of_the_one_x_he_gives(monkeypatch, crossed: str) -> None:
+    # The block of the daughter who crossed over reads through it, off her markers in PAR1, which are her nearest.
+    children = {name: Child(0) for name in ("INDEX", "E1", "E2")}
+    children[crossed] = Child(1, crossover=2_500_000)
+    indication = _past_par1(monkeypatch, "father", children, start=2_935_000, step=5_000)
+
+    assert indication.gated_members == []
+    assert [(embryo.call, embryo.markers_off_block) for embryo in indication.embryos] == [
+        ("affected_or_at_risk", []),
+        ("affected_or_at_risk", []),
+    ]
+
+
+def test_markers_in_a_par_whose_block_is_not_read_are_not_held_against_the_block_past_it(monkeypatch) -> None:
+    # A site every 20 kb: too few markers lie in the window's part of PAR1 for a block to be read there.
+    indication = _past_par1(monkeypatch, "mother", CARRIED, start=3_200_000, step=20_000)
+
+    assert indication.gated_members == []
+    assert [(embryo.call, embryo.markers_off_block) for embryo in indication.embryos] == [
+        ("affected_or_at_risk", []),
+        ("unaffected_non_carrier", []),
+    ]
 
 
 def test_the_tracks_draw_the_known_parent_s_homolog_on_its_lane(monkeypatch) -> None:

@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.schemas import PgtEmbryoQcOut, PgtQcThresholdsOut
+from backend.app.schemas import PgtEmbryoQcOut, PgtQcThresholdsOut, PhasedMarkerResponse, PhasedMarkerSample
 from backend.app.services import pgt_analysis
 from backend.app.services import pgt_embryo_qc as qc_check
+from backend.app.services.pgt_haplotype_blocks import Region
 
 
 def _qc(
@@ -292,6 +293,33 @@ def test_markers_no_block_names_a_homolog_for_are_not_compared() -> None:
     blocks = _blocks((100, 500, "1"))
     assert qc_check.block_discordance([(50, 0), (600, 0), (200, 1)], blocks, "hap1") == (1, 0.0)
     assert qc_check.block_discordance([(200, 0)], blocks, "hap2") == (0, 0.0)
+
+
+def test_the_markers_near_the_roi_are_those_within_250_kb_or_the_nearest_number_asked_for() -> None:
+    region = Region("1", 1_000_000, 1_100_000)
+    markers = [(600_000, "far"), (749_999, "past"), (750_000, "edge"), (1_050_000, "in"), (1_350_000, "edge")]
+    markers += [(1_350_002, "past"), (1_700_000, "far")]
+
+    def near(at_least: int) -> list[int]:
+        return sorted(pos for pos, _ in qc_check.markers_near(markers, region, at_least=at_least))
+
+    assert near(0) == near(3) == [750_000, 1_050_000, 1_350_000]
+    assert near(4) == [749_999, 750_000, 1_050_000, 1_350_000]
+    assert near(5) == [749_999, 750_000, 1_050_000, 1_350_000, 1_350_002]
+    assert near(20) == [pos for pos, _ in markers]
+
+
+@pytest.mark.parametrize(
+    ("parents", "one"),
+    [({"FATHER": True, "MOTHER": True}, False), ({"MOTHER": True}, True), ({"FATHER": False, "MOTHER": True}, True)],
+)
+def test_one_parent_is_known_where_one_alone_has_blocks(parents: dict[str, bool], one: bool) -> None:
+    # A father the file holds without a genotype has no block.
+    samples = [PhasedMarkerSample(sample=name, markers=[], reference=True) for name in parents]
+    samples.append(PhasedMarkerSample(sample="EMB1", markers=[]))
+    markers = PhasedMarkerResponse(chr="1", start=0, end=1_000, samples=samples, sites=[])
+    blocks = {name: _blocks((0, 1_000, "0")) if held else [] for name, held in {**parents, "EMB1": True}.items()}
+    assert qc_check.one_known_parent(markers, blocks) is one
 
 
 def _off_block(maternal: float, *, markers: int = 40, paternal: float = 0.0, sides=BOTH):

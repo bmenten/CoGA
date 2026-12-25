@@ -115,10 +115,13 @@ from .pgt_haplotype_blocks import (
     segment_map,
 )
 from .pgt_embryo_qc import (
+    MIN_DISCORDANCE_MARKERS,
     QC_THRESHOLDS,
     block_discordance,
     embryo_qc_verdict,
     marker_discordance,
+    markers_near,
+    one_known_parent,
     qc_gates,
 )
 from .pgt_recessive_haplotype import counts_by_status
@@ -395,48 +398,48 @@ def _read_on(
     return on_side
 
 
-def _embryo_qc(
-    markers: PhasedMarkerResponse, roi: PgtRegionOfInterestOut, blocks: SegmentMap
-) -> dict[str, PgtEmbryoQcOut]:
+def _embryo_qc(markers: PhasedMarkerResponse, region: Region, blocks: SegmentMap) -> dict[str, PgtEmbryoQcOut]:
     """Each child's phasing QC over the window the call reads (the ROI and its flanks), as the
     ROI marker review reads its ``markers``, with those left and right of the ROI apart, the
-    discordance of each side's markers, and that of its markers within the recombination flank
-    of the ROI against its ``blocks``."""
+    discordance of each side's markers, and that of its markers near the ROI (``markers_near``)
+    against its ``blocks``."""
+    one_parent = one_known_parent(markers, blocks)
+    one_x = [range(start, end + 1) for start, end in markers.hemizygous_x_ranges]
+
+    def outside_pars(pos: int) -> bool:
+        return any(pos in stretch for stretch in one_x)
+
+    roi_stretches = {outside_pars(region.start), outside_pars(region.end)}
+
+    def near(read: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        if not one_parent:
+            return markers_near(read, region)
+        # On chrX the blocks are read apart in and outside the PARs: only the ROI's own stretch bears its block out.
+        own = [one for one in read if outside_pars(one[0]) in roi_stretches]
+        return markers_near(own, region, at_least=MIN_DISCORDANCE_MARKERS)
+
     by_sample: dict[str, PgtEmbryoQcOut] = {}
     for sample in markers.samples:
         if sample.qc is None:
             continue
         ordered = sorted(sample.markers, key=lambda marker: marker.pos)
-        paternal = [marker.pos for marker in ordered if marker.hap1 is not None]
-        maternal = [marker.pos for marker in ordered if marker.hap2 is not None]
-        near = [
-            marker
-            for marker in ordered
-            if roi.start - ROI_RECOMBINATION_FLANK <= marker.pos <= roi.end + ROI_RECOMBINATION_FLANK
-        ]
+        paternal = [(marker.pos, marker.hap1) for marker in ordered if marker.hap1 is not None]
+        maternal = [(marker.pos, marker.hap2) for marker in ordered if marker.hap2 is not None]
         own_blocks = blocks.get(sample.sample, [])
-        paternal_block = block_discordance(
-            [(marker.pos, marker.hap1) for marker in near if marker.hap1 is not None], own_blocks, "hap1"
-        )
-        maternal_block = block_discordance(
-            [(marker.pos, marker.hap2) for marker in near if marker.hap2 is not None], own_blocks, "hap2"
-        )
+        paternal_block = block_discordance(near(paternal), own_blocks, "hap1")
+        maternal_block = block_discordance(near(maternal), own_blocks, "hap2")
         by_sample[sample.sample] = PgtEmbryoQcOut(
             informative_sites=sample.qc.informative_sites,
             mendel_errors=sample.qc.mendel_errors,
             mendel_rate=sample.qc.mendel_rate,
             paternal_markers=len(paternal),
             maternal_markers=len(maternal),
-            paternal_markers_left=sum(1 for pos in paternal if pos < roi.start),
-            paternal_markers_right=sum(1 for pos in paternal if pos > roi.end),
-            maternal_markers_left=sum(1 for pos in maternal if pos < roi.start),
-            maternal_markers_right=sum(1 for pos in maternal if pos > roi.end),
-            paternal_discordance=marker_discordance(
-                [marker.hap1 for marker in ordered if marker.hap1 is not None]
-            ),
-            maternal_discordance=marker_discordance(
-                [marker.hap2 for marker in ordered if marker.hap2 is not None]
-            ),
+            paternal_markers_left=sum(pos < region.start for pos, _ in paternal),
+            paternal_markers_right=sum(pos > region.end for pos, _ in paternal),
+            maternal_markers_left=sum(pos < region.start for pos, _ in maternal),
+            maternal_markers_right=sum(pos > region.end for pos, _ in maternal),
+            paternal_discordance=marker_discordance([homolog for _, homolog in paternal]),
+            maternal_discordance=marker_discordance([homolog for _, homolog in maternal]),
             paternal_block_markers=paternal_block[0],
             paternal_block_discordance=paternal_block[1],
             maternal_block_markers=maternal_block[0],
@@ -552,7 +555,7 @@ async def _indication_analysis(
         else None
     )
     truncated = bool(markers and markers.truncated)
-    qc_by_sample = _embryo_qc(markers, roi, blocks) if markers else {}
+    qc_by_sample = _embryo_qc(markers, region, blocks) if markers else {}
     failing = failing_relatives(members, markers, blocks, region, context.phase_corrections) if markers else {}
     # ``read``: the samples but for the relatives not used, whose blocks tell nothing from here on.
     model, read, rests_on = infer_from_checked(
