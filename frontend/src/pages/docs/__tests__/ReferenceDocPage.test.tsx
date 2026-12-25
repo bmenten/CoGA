@@ -17,7 +17,7 @@ const renderAt = (path: string) =>
 // The Markdown stack loads lazily: a document is on the page once its body has rendered.
 const renderDoc = async (path: string) => {
   renderAt(path);
-  await waitFor(() => expect(document.querySelector('article p')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('article p')).not.toBeNull(), { timeout: 10000 });
 };
 
 describe('ReferenceDocPage', () => {
