@@ -391,6 +391,20 @@ def test_markers_near_the_roi_off_the_block_the_call_reads_leave_the_embryo_unca
     assert ("paternal", "1") in [(h.origin, h.homolog) for h in risk_out.inherited]
 
 
+def test_with_both_parents_known_no_marker_past_250_kb_is_held_against_the_block(monkeypatch) -> None:
+    # 18 markers within 250 kb of the ROI are too few to judge E_RISK's block by, and the 30 further out are not read.
+    markers = _markers()
+    markers.samples[1].markers = [
+        PhasedMarker(pos=first + index * 10_000, hap1=0, hap2=None)
+        for first, count in ((29_600_000, 30), (30_260_000, 18))
+        for index in range(count)
+    ]
+    _patch_reads(monkeypatch, markers=markers)
+    risk_out = _only(asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))).embryos[1]
+
+    assert (risk_out.sample, risk_out.markers_off_block, risk_out.qc.paternal_block_markers) == ("E_RISK", [], 18)
+
+
 def test_markers_off_the_block_on_a_side_the_call_does_not_read_leave_the_call(monkeypatch) -> None:
     markers = _markers()
     risk = markers.samples[1]

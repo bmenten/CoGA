@@ -558,7 +558,7 @@ pull request updates this list only when it adds clinical behaviour that no area
     each side (informative sites, Mendelian error rate, markers on each flank of the ROI on
     each side the call reads); and that are not called where their markers at the ROI mix both
     of a parent's homologs (a trisomy the blocks cannot show), where their markers within
-    250 kb of the ROI disagree with their block there, or where a side the call reads has no
+    250 kb of the ROI (with one known parent, at least the nearest 20) disagree with their block there, or where a side the call reads has no
     marker over the ROI and 1 Mb on each side (on a father's one X: his daughter no informative
     site); read from blocks that follow the fewest disagreeing sites, a switch counting as 100.
   - The embryos of a parent sampled twice, recorded under either sample, called from the sample

@@ -56,7 +56,13 @@ that the markers there do not, the call would read the wrong one. Within
 ``pgt_embryo_calls.ROI_RECOMBINATION_FLANK`` (250 kb) of the ROI, each of a side's markers is
 compared with the embryo's block over it (``block_discordance``), so a crossover the blocks show
 there does not raise it; above ``MAX_MARKER_DISCORDANCE`` of them off the block, over at least
-``MIN_DISCORDANCE_MARKERS``, on a side the call reads, the embryo is not called. It catches a
+``MIN_DISCORDANCE_MARKERS``, on a side the call reads, the embryo is not called. With one known
+parent (``one_known_parent``) a child's block may read through a crossover, or a switch in that
+parent's phase (it changes only after 50 markers over 500 kb, ``haplotype_lineage_service``),
+which in a sparse file shows only further out. There the nearest ``MIN_DISCORDANCE_MARKERS`` are
+compared where fewer lie within the 250 kb (``markers_near``), as a relative's are
+(``pgt_relative_markers``); on chrX those of the ROI's own side of a PAR's edge alone, as each
+side is read apart there. It catches a
 block whose switch is misplaced, or a short stretch read through (two crossovers close
 together, which the penalty of a switch smooths over; a short swap in a parent's phase that
 enough of the couple's children read through together is swapped back before the blocks are
@@ -82,16 +88,18 @@ Pure: no I/O.
 from __future__ import annotations
 
 import bisect
-from typing import Any, Collection, Iterable, Mapping, NamedTuple, Sequence
+from typing import Any, Collection, Iterable, Mapping, NamedTuple, Sequence, TypeVar
 
 from ..schemas import (
+    PhasedMarkerResponse,
     PgtEmbryoQcFindingOut,
     PgtEmbryoQcOut,
     PgtEmbryoQcVerdictOut,
     PgtQcFlank,
     PgtQcThresholdsOut,
 )
-from .pgt_haplotype_blocks import Homolog, Origin
+from .pgt_embryo_calls import ROI_RECOMBINATION_FLANK
+from .pgt_haplotype_blocks import Homolog, Origin, Region, SegmentMap
 
 # The Mendelian error rate in the window above which a call is warned. 2% is where CoGA's
 # genome-wide Sample QC starts to warn (``sample_integrity_qc.MENDEL_WARN_RATE``) and what the
@@ -137,6 +145,8 @@ QC_THRESHOLDS = PgtQcThresholdsOut(
     max_marker_discordance=MAX_MARKER_DISCORDANCE,
     min_discordance_markers=MIN_DISCORDANCE_MARKERS,
 )
+
+T = TypeVar("T")
 
 _SIDES: tuple[Origin, Origin] = ("paternal", "maternal")
 _FLANKS: tuple[PgtQcFlank, PgtQcFlank] = ("left", "right")
@@ -212,6 +222,23 @@ def marker_discordance(homologs: Sequence[int]) -> float:
         off = min(left_ones, split - left_ones) + min(right_ones, total - split - right_ones)
         best = min(best, off)
     return best / total
+
+
+def one_known_parent(markers: PhasedMarkerResponse, blocks: SegmentMap) -> bool:
+    """Whether one of the embryos' parents alone has blocks from the phased file: a parent recorded without a
+    genotype there tells nothing, as one who is not known."""
+    return sum(bool(one.reference and blocks.get(one.sample)) for one in markers.samples) == 1
+
+
+def markers_near(markers: Iterable[tuple[int, T]], region: Region, *, at_least: int = 0) -> list[tuple[int, T]]:
+    """Of ``markers``, each its position and what it tells, those within ``ROI_RECOMBINATION_FLANK`` of the region,
+    or the nearest ``at_least`` where that is more. The nearest come first."""
+
+    def distance(marker: tuple[int, T]) -> int:
+        return max(region.start - marker[0], marker[0] - region.end, 0)
+
+    by_distance = sorted(markers, key=distance)
+    return by_distance[: max(sum(distance(one) <= ROI_RECOMBINATION_FLANK for one in by_distance), at_least)]
 
 
 def block_discordance(

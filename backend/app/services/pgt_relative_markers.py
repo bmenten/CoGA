@@ -56,7 +56,13 @@ from .genotypes import call_alleles, one_copy_alleles, phased_haplotype_alleles
 from .haplotype_pedigree import founder_shade_map
 from .haplotype_phase_correction import corrected_genotype_rows
 from .pgt_embryo_calls import ROI_RECOMBINATION_FLANK
-from .pgt_embryo_qc import MAX_MARKER_DISCORDANCE, MIN_DISCORDANCE_MARKERS, MIN_MARKERS_PER_FLANK
+from .pgt_embryo_qc import (
+    MAX_MARKER_DISCORDANCE,
+    MIN_DISCORDANCE_MARKERS,
+    MIN_MARKERS_PER_FLANK,
+    markers_near,
+    one_known_parent,
+)
 from .pgt_haplotype_blocks import (
     SIDES,
     Member,
@@ -196,16 +202,16 @@ class _Flank(NamedTuple):
 
 
 def _flanks(markers: Sequence[_Marker], region: Region) -> list[_Flank]:
-    beside: list[tuple[PgtQcFlank, list[_Marker]]] = [
-        ("left", sorted((max(0, region.start - pos), off) for pos, off in markers if pos <= region.end)),
-        ("right", sorted((max(0, pos - region.end), off) for pos, off in markers if pos >= region.start)),
+    left = [one for one in markers if one[0] <= region.end]
+    right = [one for one in markers if one[0] >= region.start]
+
+    def read(beside: Sequence[_Marker]) -> list[bool]:
+        return [off for _, off in markers_near(beside, region, at_least=MIN_DISCORDANCE_MARKERS)]
+
+    return [
+        _Flank("left", sum(pos < region.start for pos, _ in left), read(left)),
+        _Flank("right", sum(pos > region.end for pos, _ in right), read(right)),
     ]
-    flanks: list[_Flank] = []
-    for flank, by_distance in beside:
-        near = sum(distance <= ROI_RECOMBINATION_FLANK for distance, _ in by_distance)
-        read = [off for _, off in by_distance[: max(near, MIN_DISCORDANCE_MARKERS)]]
-        flanks.append(_Flank(flank, sum(distance > 0 for distance, _ in by_distance), read))
-    return flanks
 
 
 def _failure(
@@ -286,6 +292,7 @@ def failing_relatives(
             return _shared_markers(parents[side], order.index(sample), named)
         return [], []
 
+    one_parent = one_known_parent(markers, segments)
     failing: dict[tuple[str, Origin], PgtUnusedRelativeOut] = {}
     for member, side in product(members, SIDES):
         sample = str(member["sample_id"])
@@ -295,7 +302,7 @@ def failing_relatives(
             continue
         if sample in children[side] and father_one_x and side == "paternal":
             continue  # He has one X to give: her block cannot name another one.
-        if len(parents) == 1 and changes_near(member, side, segments, region, markers):
+        if one_parent and changes_near(member, side, segments, region, markers):
             failing[(sample, side)] = PgtUnusedRelativeOut(sample=sample, side=side, reason="block_changes")
             continue
         told, heterozygous = (

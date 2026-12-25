@@ -188,7 +188,7 @@ class PgtEmbryoQcOut(BaseModel):
     # parent, high where its markers mix both, as where it carries both (a trisomy).
     paternal_discordance: float = 0.0
     maternal_discordance: float = 0.0
-    # Each side's markers within ``rules.recombination_flank`` of the ROI that the embryo's block
+    # Each side's markers near the ROI (``pgt_embryo_qc.markers_near``) that the embryo's block
     # over them names a homolog for, and the share of those that name the other one
     # (``pgt_embryo_qc.block_discordance``): near 0 where the block at the ROI is read as its
     # markers there read it, high where it names a homolog they do not.

@@ -1302,12 +1302,12 @@ analysis at each of the family's indications, the object the family page reads i
   - per embryo, its phasing QC at the ROI, counted over the same window as the ROI marker review:
     informative sites, Mendelian errors and their rate, the sites read on each parent's side (in
     all and on each ROI flank), the share of each side's markers off one homolog, or two either
-    side of one crossover, and, of each side's markers within 250 kb of the ROI, the ones its
-    blocks name a homolog for and the share of those off its block;
+    side of one crossover, and, of each side's markers within 250 kb of the ROI (with one known
+    parent, at least the nearest 20), the ones its blocks name a homolog for and the share of those off its block;
   - the parental sides whose markers mix both of that parent's homologs (`mixed_homologs`): the
     embryo is then not called, since it may carry both, as in a trisomy, which its blocks cannot
     show;
-  - the parental sides whose markers within 250 kb of the ROI disagree with its block there
+  - the parental sides on which those markers near the ROI disagree with its block there
     (`markers_off_block`): the embryo is then not called, since its block may name the wrong
     homolog at the ROI;
   - the parental sides the call reads on which its block names a homolog without a single marker at
@@ -2836,7 +2836,11 @@ anchors can be deleted without trace unless a copy is kept outside the database.
   - **Gate: markers off the block.** An embryo whose markers within 250 kb of the ROI, on a
     parental side the call reads, disagree with its block there (more than 10 % of at least 20
     markers off it, `off_block_sides`) is not called either (the owner's decision of 2026-12-18):
-    its block may name the wrong homolog at the ROI.
+    its block may name the wrong homolog at the ROI. With one known parent at least the nearest 20 are
+    read (`markers_near`, the owner's decision of 2026-12-25), since a sparse file shows only
+    further out that the block reads through a crossover or a switch in that parent's phase; on chrX
+    those on the ROI's own side of a PAR's edge alone. A parent without a phased genotype there counts
+    as not known (`one_known_parent`).
   - **Gate: no markers.** An embryo without a single marker at the ROI or its flanks, on a parental
     side the call reads, is not called (`sides_without_markers`): the other gates have nothing to
     judge there. On a father's one X, which no marker can show, his daughter's informative sites

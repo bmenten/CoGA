@@ -827,7 +827,10 @@ The blocks are read from all of an embryo's sites along the chromosome. Where no
 or a short stretch on the other homolog is read through, a block can name a homolog at the ROI that the
 markers there do not. (A short stretch that enough of the embryos read through together is a swap in the
 parent's phase, which CoGA swaps back first: see [Phase switches in a parent](#phase-switches-in-a-parent).) So each side's markers within 250 kb of the ROI are compared with the block over
-each of them (a crossover the blocks show there does not count). Where **more than 10% of them, over at
+each of them (a crossover the blocks show there does not count). In a family with one known parent, at least the
+nearest 20 are compared: there an embryo's block changes only after 50 markers over 500 kb, and in a sparse file
+a crossover or a switch in that parent's phase that it reads through shows only further out. On chrX only those on the
+ROI's own side of a PAR's edge count then. A parent without a phased genotype there counts as not known. Where **more than 10% of them, over at
 least 20 markers, on a parent's side the call reads**, are off the block, the embryo is not called: it
 reads *Uninformative* with **⚠ markers off block**, and its haplotype tracks show no risk state (the
 owner's decision of 2026-12-18). The call would otherwise read a homolog its own markers at the ROI do
@@ -978,9 +981,11 @@ In a window wider than 5 Mb it reads *Phased markers: zoom in to 5 Mb or less*.
   and on the statement that the donor is not a carrier (see [A donor without the
   disease](#a-donor-without-the-disease)).
 - **One known parent and a sparse phased file.** An embryo's block switches only after 50 markers over
-  500 kb on the other homolog, and a chromosome's end is not left unread. With a site every 3 to 10 kb a
-  crossover within about 700 kb of the ROI, or near a chromosome's end, can be missed, and the call then
-  be wrong without a warning.
+  500 kb on the other homolog, and a chromosome's end is not left unread. So it can read through a crossover
+  within about 700 kb of the ROI or near a chromosome's end, or through a switch in that parent's phase. Where its
+  nearest 20 markers show this, the embryo is not called. It can still be missed, and the call then be wrong
+  without a warning, mostly where fewer than 20 markers lie at the ROI and 1 Mb on each side. The check also
+  leaves right calls *Uninformative*, the more so the sparser the file.
 - **Children recorded with one parent of a couple.** CoGA colours such a child as a half-sibling of the embryos:
   its other homolog is grey. That this homolog may be the couple's counts under a dominant model (see [Finding
   the disease haplotype](#finding-the-disease-haplotype)) and, under X-linked recessive, for an affected
